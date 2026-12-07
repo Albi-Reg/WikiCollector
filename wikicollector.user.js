@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.4.0
+// @version      0.5.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -50,7 +50,9 @@
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
   /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
   const DESIGN_DEFAULT = {
-    v: 2, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.4, ratio: "4/3", nsz: 1.15,
+    v: 3, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.4, ratio: "4/3",
+    big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true },
+    mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42 },
     typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
     finDefault: "standard",
     rar: {
@@ -75,15 +77,18 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   function mergeDesign(d) {
     const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
-    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "nsz", "finDefault", "css"]) if (d[k] != null) out[k] = d[k];
+    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "finDefault", "css"]) if (d[k] != null) out[k] = d[k];
+    if (d.big) Object.assign(out.big, d.big); if (d.mini) Object.assign(out.mini, d.mini);
+    if (d.nsz != null && !d.big) out.big.nsz = d.nsz;
     if (d.typo) Object.assign(out.typo, d.typo);
     for (const r of Object.keys(out.rar)) if (d.rar && d.rar[r]) Object.assign(out.rar[r], d.rar[r]);
     for (const f of Object.keys(out.fin)) if (d.fin && d.fin[f]) Object.assign(out.fin[f], d.fin[f]);
     if (!(d.v >= 2)) { // ancien format : finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
       if (d.rar && d.rar.UR && d.rar.UR.fin === "poly") out.rar.UR.fin = "";
       if (d.rar && d.rar.L && d.rar.L.fin === "nuit") out.rar.L.fin = "";
-      out.fin.verre = clone(DESIGN_DEFAULT.fin.verre); out.v = 2;
+      out.fin.verre = clone(DESIGN_DEFAULT.fin.verre);
     }
+    out.v = 3;
     return out;
   }
   let D = mergeDesign(load("design", null));
@@ -147,13 +152,21 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
 #wcx .cd{border-radius:${D.rad}em;font-family:${F(T.body)}}
 #wcx .pp{inset:${D.frame}em;border-radius:${D.inner}em}#wcx .sh{inset:${D.frame}em;border-radius:${D.inner}em}
 #wcx .im{border-radius:${D.imgRad}em;aspect-ratio:${D.ratio}}
-#wcx .nm{font-size:${D.nsz}em;font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
-#wcx .cd.mini .nm{font-size:${(D.nsz * 1.3).toFixed(2)}em}
+#wcx .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
 #wcx .sb b{font-family:${F(T.num)}}
+${sizeCSS("#wcx .cd:not(.mini)", D.big)}${sizeCSS("#wcx .cd.mini", D.mini)}#wcx .cd.mini .pp,#wcx .cd.mini .sh{inset:${D.mini.frame}em}
 `;
     for (const r of RAR) c += rarCSS(r, D.rar[r]);
     for (const f of Object.keys(FINS)) c += finCSS(f, D.fin[f]);
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
+  }
+  function sizeCSS(sel, z) {
+    return `${sel} .nm{font-size:${z.nsz}em;-webkit-line-clamp:${z.title}}
+${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1}}
+${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}
+${sel} .sb{font-size:${z.stat}em}
+${sel} .pr{display:${z.price ? "block" : "none"}}
+`;
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); };
   const saveCards = () => { if (!dbReady) return; clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => store("prices", PRICES), saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
@@ -336,7 +349,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
     let L = all().filter(e =>
       (!v.rar.length || v.rar.includes(rarOf(e))) &&
       (!v.tags.length || (e.tags || []).some(t => v.tags.includes(t.id))) &&
-      (!v.fav || e.starred) && (!v.priced || priceOf(e)) &&
+      (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.notag || !(e.tags || []).length) && (!v.priced || priceOf(e)) &&
       (!v.img || v.img === "all" || (v.img === "with") === hasImg(e)) &&
       (!q || (e.card.wikipedia_title + " " + (e.card.category || "")).toLowerCase().includes(q)));
     const by = {
@@ -367,21 +380,45 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
   const ago = t => { if (!t) return ""; const d = (Date.now() - t) / 864e5; return d < 1 ? "aujourd'hui" : d < 2 ? "hier" : `il y a ${Math.floor(d)} j`; };
+  const THEMES = [
+    ["sport", "⚽", "#3FA36B", /football|joueu|cycliste|athl|sport|club|championnat|coupe du|ballon|tennis|rugby|handball|basket|boxe|karat|judo|aïkido|olymp|équipe d/],
+    ["cine", "🎬", "#C2547A", /film|série|feuilleton|réalisat|acteur|actrice|cinéma|télévis|animat(eur|rice) de|émission|documentaire|dessin animé|anime|manga/],
+    ["musique", "🎵", "#9B5DE5", /groupe de|chanteu|musici|album|chanson|compositeu|rock|rap|jazz|opéra|orchestre|disque|single|rappeu|dj /],
+    ["lieu", "📍", "#2E86AB", /commune|ville|village|départe|région|pays|province|île|rivière|fleuve|montagne|lac|quartier|capitale|arrondissement|canton|château|église|cathédrale|monument|gare|aéroport|rue |place |pont |parc |musée|stade/],
+    ["nature", "🌿", "#5B8C2A", /espèce|genre d|plante|animal|oiseau|insecte|araign|poisson|mammif|reptile|arbre|champignon|fleur|bactérie|virus|famille d/],
+    ["science", "🔬", "#3A7CA5", /mathémat|physi|chimi|astronom|molécul|composé|théorème|maladie|médic|biolog|astéroïde|galaxie|étoile|planète|comète|gène|protéine|hormone|cancer|syndrome|unité de/],
+    ["arts", "🎨", "#D17A22", /peintre|sculpt|écrivain|roman|poète|poème|livre|littér|manuscrit|typograph|graphiste|architect|tableau|illustrat|dessinat|bande dessinée|imprim|gravure|photograph|œuvre/],
+    ["histoire", "🏛", "#8C6A4F", /guerre|bataille|homme d'état|femme d'état|politique|parti |révolution|émeutes|empire|roi |reine|président|ministre|traité|dynastie|siècle|militaire|général|massacre|attentat|loi |police/],
+    ["religion", "🕯", "#6D5BB5", /relig|dieu|divinité|philosoph|ésotér|théolog|mystique|bible|biblique|saint |sainte|prophète|culte|spiritu|mythologi|talmud|coran|bouddh|hindou/],
+    ["tech", "💻", "#4A6FA5", /logiciel|site |site internet|informati|ordinateur|internet|jeu vidéo|langage de|application|réseau|processeur|smartphone|technolog|robot|algorithme|système d'exploitation/],
+    ["orga", "🏢", "#7A7A7A", /entreprise|société|marque|organisation|association|syndicat|fondation|institution|agence|banque|compagnie|école|université|journal|magazine|chaîne de/],
+    ["cuisine", "🍽", "#C0392B", /plat |cuisine|fromage|vin |boisson|fruit|légume|recette|pâtisserie|bière|alcool|épice|sauce|cépage/],
+    ["personne", "👤", "#A08F6E", /journaliste|humoriste|homme|femme|personnalité|militant|avocat|médecin|chercheu|professeu|ingénieu|explorateu|aventuri|influenceu|youtubeu|mannequin|entrepreneu|écrivaine|né |née /]
+  ];
+  const themeOf = c => { const t = ((c.category || "") + " " + (c.wikipedia_title || "")).toLowerCase(); for (const th of THEMES) if (th[3].test(t)) return th; return null; };
   const prox = u => "/_next/image?url=" + encodeURIComponent(u) + "&w=384&q=75";
+  const IC_ATK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5 20.5 3.5 20.5 9.5 10 20 6.5 16.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 14.5l5.5 5.5M3 21l3-3M5.5 16l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const IC_DEF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 19.5 5.5V11c0 5-3.3 8.6-7.5 10.2C7.8 19.6 4.5 16 4.5 11V5.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function tagLine(tags, mini) {
+    if (!tags.length) return "";
+    const budget = mini ? 14 : 30; let used = 0, out = [];
+    for (const t of tags) { const n = t.name.length + 3; if (out.length && used + n > budget) { out.push('<i class="more">…</i>'); break; } used += n; out.push(`<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`); }
+    return `<div class="tg">${out.join("")}</div>`;
+  }
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     return `<div class="cd r-${r} f-${finOf(r)}${mini ? " mini" : ""}"><div class="pp">
       <div class="top"><span class="rb">${r}</span>${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}</div>
-      <div class="im">${hasImg(e) ? `<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}">` : "W"}</div>
+      ${hasImg(e) ? `<div class="im"><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (th => th ? `<div class="im th" style="--th:${th[2]}" title="${th[0]}"><span>${th[1]}</span></div>` : `<div class="im">W</div>`)(themeOf(c))}
       <div class="nm">${esc(c.wikipedia_title)}</div>
-      ${mini ? "" : `<div class="ca">${esc(c.category || "")}</div>`}
-      ${(e.tags || []).length ? `<div class="tg">${e.tags.slice(0, mini ? 2 : 6).map(t => `<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`).join("")}</div>` : ""}
-      <div class="sb"><b title="Attaque"><u>⚔</u>${nf(c.atk)}</b><b title="Défense">${nf(c.def)}<u>⛉</u></b></div>
+      <div class="ca">${esc(c.category || "")}</div>
+      ${tagLine(e.tags || [], mini)}
+      <div class="sb"><b title="Attaque"><span>${nf(c.atk)}</span><u>${IC_ATK}</u></b><b title="Défense"><u>${IC_DEF}</u><span>${nf(c.def)}</span></b></div>
       ${p ? `<div class="pr">${nf(p.avg)} W</div>` : ""}
     </div><div class="sh"></div></div>`;
   }
   const $ = s => root.querySelector(s);
-  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "cadres", dRar = "SR", dFin = "standard";
+  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "cadres", dRar = "SR", dFin = "standard", dSize = "big";
   function tagSheetHTML() {
     const ids = ficheId ? [ficheId] : [...(SEL || [])];
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
@@ -474,9 +511,16 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
       <h4>Rareté</h4><div class="row">${RAR.map(r => chip("rar", r, RN[r], v.rar.includes(r))).join("")}</div>
       <h4>Tags</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
       <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
-      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>
+      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>
       <h4>Synchronisation</h4><div class="row"><button class="chip" data-a="fullsync">⟳ Synchro complète</button><span class="sm" style="align-self:center">${META.fullAt ? "dernière " + ago(META.fullAt) + " · " : ""}relit tout et retire les cartes vendues ou recyclées</span></div>
-      <div class="row end">${v.id !== "tous" ? `<button class="btn ghost" data-a="delview">Supprimer « ${esc(v.name)} »</button>` : ""}<button class="btn" data-a="sheetx">OK</button></div></div>`;
+      <div class="row end">${v.id !== "tous" ? `<button class="btn ghost" data-a="renview">Renommer</button><button class="btn ghost" data-a="delview">Supprimer</button>` : ""}<button class="btn" data-a="sheetx">OK</button></div></div>`;
+  }
+  function ficheTags(e) {
+    const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
+    for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
+    for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
+    const list = [...use.values()].sort((a, b) => (on.has(b.id) - on.has(a.id)) || b.n - a.n || a.name.localeCompare(b.name, "fr"));
+    return list.map(t => `<button class="ft${on.has(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" title="${esc(t.name)}" ${busy ? "disabled" : ""}>${esc(t.name)}</button>`).join("");
   }
   function ficheHTML() {
     const e = DB[ficheId]; if (!e) return "";
@@ -489,8 +533,8 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
           <a class="ib" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire sur Wikipédia">W</a>
           <button class="ib" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen">₩</button>
           <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}">★</button>
-          <button class="ib" data-a="tagsheet" title="Étiquettes">#</button>
-          <div class="ftags">${(e.tags || []).map(t => `<i style="--c:${esc(t.color)}" title="${esc(t.name)}">${esc(t.name)}</i>`).join("")}</div>
+          <button class="ib" data-a="tagsheet" title="Chercher ou créer une étiquette">#</button>
+          <div class="ftags">${ficheTags(e)}</div>
         </div></div>
       <div class="finfo">
         <div class="pz"><span>Prix moy. ${r}</span><b>${p[r] ? nf(p[r].avg) + " W" : "—"}</b><small>${p[r] ? ago(p[r].at) : "touche ₩"}</small></div>
@@ -504,11 +548,11 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   }
 
   /* ---------- panneau Design des cartes / mode développeur ---------- */
-  function getD(p) { const [a, b] = p.split("."); if (a === "R") return D.rar[dRar][b]; if (a === "F") return D.fin[dFin][b]; if (a === "T") return D.typo[b]; return D[a]; }
+  function getD(p) { const [a, b] = p.split("."); if (a === "R") return D.rar[dRar][b]; if (a === "F") return D.fin[dFin][b]; if (a === "T") return D.typo[b]; if (a === "Z") return D[dSize][b]; if (b && D[a] && typeof D[a] === "object") return D[a][b]; return D[a]; }
   function dset(p, v, t) {
     if (t === "n") v = +v; else if (t === "b") v = v === true || v === "true";
     const [a, b] = p.split(".");
-    if (a === "R") D.rar[dRar][b] = v; else if (a === "F") D.fin[dFin][b] = v; else if (a === "T") { D.typo[b] = v; D.typo.preset = ""; } else D[a] = v;
+    if (a === "R") D.rar[dRar][b] = v; else if (a === "F") D.fin[dFin][b] = v; else if (a === "T") { D.typo[b] = v; D.typo.preset = ""; } else if (a === "Z") D[dSize][b] = v; else if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
     saveDesign(); applyDesignSoon();
   }
   let dRaf = 0;
@@ -525,7 +569,8 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   }
   function designHTML() {
     const R2 = D.rar[dRar], F = D.fin[dFin], e = sampleFor(dRar);
-    const TABS = [["cadres", "Cadres"], ["finitions", "Finitions"], ["typo", "Typo"], ["forme", "Forme"], ["dev", "Développeur"]];
+    const TABS = [["cadres", "Cadres"], ["finitions", "Finitions"], ["texte", "Texte"], ["typo", "Typo"], ["forme", "Forme"], ["dev", "Développeur"]];
+    const SZ = dSize === "mini" ? "vignette" : "grande carte";
     let body = "";
     if (dTab === "cadres") body = `<div class="grp"><span>Cadre · ${RN[dRar]}</span><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
       <div class="cols">${R2.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", R2.style === "arc" ? "Couleur 1" : "Sombre") + dcol("R.mid", R2.style === "arc" ? "Couleur 2" : "Moyen") + dcol("R.light", R2.style === "arc" ? "Couleur 3" : "Clair")}</div>
@@ -543,9 +588,12 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
       <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${FINS[dFin]}</button></div>`;
     if (dTab === "typo") body = `<div class="grp"><span>Style typographique</span><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${k}</button>`).join("")}</div></div>
       <div class="grp"><span>Polices</span><div class="tri"><label>Titre${dsel("T.title", Object.keys(FONTS).map(f => [f, f]), "Police du titre")}</label><label>Texte${dsel("T.body", Object.keys(FONTS).map(f => [f, f]), "Police du texte")}</label><label>Chiffres${dsel("T.num", Object.keys(FONTS).map(f => [f, f]), "Police des chiffres")}</label></div></div>
-      <div class="grp"><span>Titre</span><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}</div><div class="row2">${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}<span></span></div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}${drng("nsz", "Taille du nom", 0.8, 1.6, 0.05)}</div>
+      <div class="grp"><span>Titre</span><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}</div><div class="row2">${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}<span></span></div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}</div>
       <p class="sm">Polices disponibles sur iPhone et Mac. Sur un autre appareil, une police proche les remplace.</p>`;
-    if (dTab === "forme") body = `<div class="grp"><span>Forme</span>${drng("rad", "Arrondi de la carte", 0, 2, 0.05)}${drng("frame", "Épaisseur du cadre", 0, 1.2, 0.02)}${drng("inner", "Arrondi intérieur", 0, 1.5, 0.05)}${drng("imgRad", "Arrondi des images", 0, 1.5, 0.05)}
+    if (dTab === "texte") body = `<div class="grp"><span>Densité de texte · ${SZ}</span>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.tags", true, "Étiquettes affichées", "b")}${dchip("Z.tags", false, "Sans étiquettes", "b")}${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}</div></div>
+      <div class="grp"><span>Tailles · ${SZ}</span>${drng("Z.nsz", "Titre", 0.8, 2.2, 0.05)}${drng("Z.stat", "Stats", 0.7, 1.8, 0.05)}${drng("Z.tag", "Étiquettes", 0.4, 1.2, 0.05)}</div>
+      <p class="sm">Bascule « Grande » / « Vignette » au-dessus de l'aperçu pour régler l'un ou l'autre.</p>`;
+    if (dTab === "forme") body = `<div class="grp"><span>Forme</span>${drng("rad", "Arrondi de la carte", 0, 2, 0.05)}${drng("frame", "Épaisseur du cadre", 0, 1.2, 0.02)}${drng("mini.frame", "Cadre des vignettes", 0, 1.2, 0.02)}${drng("inner", "Arrondi intérieur", 0, 1.5, 0.05)}${drng("imgRad", "Arrondi des images", 0, 1.5, 0.05)}
       <div class="row2">${dsel("ratio", [["4/3", "Image 4:3"], ["3/2", "Image 3:2"], ["1/1", "Image carrée"], ["16/9", "Image 16:9"]], "Format de l'image")}<span></span></div></div>`;
     if (dTab === "dev") body = `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
       <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (finitions), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
@@ -553,7 +601,8 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
       <p class="sm">Envoie le fichier à Claude pour en faire le design par défaut de la prochaine version.</p><input class="dfile" type="file" accept="application/json,.json" hidden></div>
       <div class="row"><button class="btn danger" data-a="dreset">Revenir au design livré</button></div>`;
     return `<div class="design"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Design des cartes</b><small>appliqué à toute ta collection</small></div></header>
-      <div class="dprev"><div class="dcard">${card(e, false)}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
+      <div class="dsz">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div>
+      <div class="dprev"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
       <div class="tabs">${TABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}</div>
       <div class="dbody">${body}</div></div>`;
   }
@@ -580,15 +629,23 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
         const nv = Object.assign({}, v, { id: "v" + Date.now().toString(36), name });
         VIEWS.push(nv); UI.view = nv.id; saveViews(); saveUI(); break;
       }
+      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; v.name = name.trim(); saveViews(); break; }
       case "delview": if (!confirm(`Supprimer la vue « ${v.name} » ?`)) return; VIEWS = VIEWS.filter(x => x !== v); UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SHOWN = 150;
         if (k === "rar" || k === "tags") { const s = new Set(v[k]); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
-        else if (k === "fav" || k === "priced") v[k] = !v[k];
+        else if (k === "fav" || k === "priced" || k === "nofav" || k === "notag") { v[k] = !v[k]; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
         saveViews(); break;
       }
-      case "fiche": ficheId = el.dataset.id; break;
+      case "fiche": ficheId = el.dataset.id; if (!TAGS.length) loadTags().then(() => { if (ficheId) render(); }); break;
+      case "ftag": {
+        if (busy || !ficheId) return; const e = DB[ficheId]; const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        const on = !(e.tags || []).some(t => t.id === tag.id); busy = true;
+        const sc = root.querySelector(".ftags"), y = sc ? sc.scrollTop : 0;
+        setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
+        return;
+      }
       case "fichex": ficheId = null; break;
       case "nav": { const L = listFor(v), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
       case "price": refreshPrice(el.dataset.id); return;
@@ -612,6 +669,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; break;
       case "dfin": dFin = el.dataset.v; break;
+      case "dsize": dSize = el.dataset.v; break;
       case "dset": dset(el.dataset.p, el.dataset.v, el.dataset.t); break;
       case "dpre": D.typo = Object.assign({ preset: el.dataset.v }, TPRE[el.dataset.v]); saveDesign(); applyDesign(); break;
       case "dresetpart": if (dTab === "cadres") D.rar[dRar] = clone(DESIGN_DEFAULT.rar[dRar]); else if (dTab === "finitions") D.fin[dFin] = clone(DESIGN_DEFAULT.fin[dFin]); saveDesign(); applyDesign(); break;
@@ -644,7 +702,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   const CSS = `
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:#F2EFE8;-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
-  #wcx .fab{pointer-events:auto;position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));border:0;border-radius:99px;background:#111316;color:#F5B544;font:700 13px Inter,system-ui,sans-serif;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455}
+  #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:#F5B544;font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #wcx.open .fab{display:none}
   #wcx .app{display:none;pointer-events:auto;position:absolute;inset:0;background:#111316;flex-direction:column}
   #wcx.open .app{display:flex}
@@ -659,7 +717,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   #wcx .views{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none;flex:none}#wcx .views::-webkit-scrollbar{display:none}
   #wcx .chip{flex:none;border:1px solid #2E333A;background:#1C1F24;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
   #wcx .chip.on{background:#F2EFE8;color:#111316;border-color:#F2EFE8}#wcx .chip.add{color:#F5B544;border-style:dashed}
-  #wcx .chip.tagc{border-color:var(--c)}#wcx .chip.tagc.on{background:var(--c);color:#111316}
+  #wcx .chip.tagc{border-color:var(--c);font-size:11px;padding:4px 9px;font-weight:600}#wcx .chip.tagc small{opacity:.6}#wcx .chip.tagc.on{background:var(--c);color:#111316}
   #wcx .body{flex:1;min-height:0;overflow-y:auto;padding:4px 12px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
   #wcx .gh{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;padding:12px 2px 8px;font:600 13px Inter,sans-serif;color:#B9B4AA;text-transform:uppercase;letter-spacing:.05em;text-align:left}#wcx .gh small{color:#6E6A63}#wcx .gh span{display:inline-block;transition:transform .15s}#wcx .gh.f span{transform:rotate(-90deg)}
   #wcx .tile.sel .cd{outline:3px solid #F5B544;outline-offset:2px}#wcx .tile.sel::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:#F5B544;color:#111316;font-weight:800;display:grid;place-items:center}#wcx .tile{position:relative}
@@ -680,10 +738,12 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   #wcx .im{flex:none;aspect-ratio:4/3;border-radius:.4em;background:var(--stat);display:grid;place-items:center;font:700 3em Georgia,serif;color:var(--line,#CFC9BD);overflow:hidden;position:relative}#wcx .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   #wcx .nm{flex:none;font:700 1.15em/1.08 'Space Grotesk',Inter,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #wcx .ca{font-size:.62em;color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  #wcx .tg{display:flex;flex-wrap:wrap;gap:.25em;font-size:.55em}#wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b:last-child{text-align:right}#wcx .sb u{text-decoration:none;font-size:.7em;opacity:.55;margin:0 .25em}#wcx .cd.mini .sb u{display:none}
+  #wcx .im.th{background:linear-gradient(145deg,color-mix(in srgb,var(--th) 22%,transparent),color-mix(in srgb,var(--th) 50%,transparent))}#wcx .im.th span{font-size:.75em;line-height:1;filter:saturate(.9)}
+  #wcx .tg{display:flex;flex-wrap:nowrap;overflow:hidden;gap:.25em;font-size:.5em;margin-top:auto}#wcx .tg i.more{background:none;border:0;padding:.15em .2em;flex:none}#wcx .tg+.sb{margin-top:0}#wcx .tg i{flex:0 1 auto;min-width:0}
+  #wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b{display:flex;align-items:center;justify-content:space-between;gap:.2em;min-width:0}#wcx .sb b span{overflow:hidden;text-overflow:clip;white-space:nowrap}#wcx .sb u{text-decoration:none;line-height:0;opacity:.75;flex:none;display:block}#wcx .sb u svg{width:1.05em;height:1.05em;display:block}
   #wcx .pr{position:absolute;right:.5em;top:.5em;font:700 .6em Inter,sans-serif;background:#111316;color:#F5B544;padding:.2em .6em;border-radius:99px}
-  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .nm{font-size:1.5em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .tg{font-size:.85em}#wcx .cd.mini .sb{font-size:1.3em}#wcx .cd.mini .pr{font-size:.9em;top:auto;bottom:2.4em}
+  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .pr{font-size:.9em;top:auto;bottom:2.4em}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
   @keyframes wcxholo{from{background-position:0 0}to{background-position:100% 100%}}@keyframes wcxsw{0%{background-position:100% 0}100%{background-position:-100% 0}}@keyframes wcxtw{from{opacity:.35}to{opacity:1}}
@@ -698,6 +758,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   #wcx .design{position:absolute;inset:0;display:flex;flex-direction:column;background:#111316}
   #wcx .dprev{flex:none;display:flex;gap:10px;justify-content:center;padding:4px 12px 10px;height:36vh;min-height:220px}
   #wcx .dcard{height:100%;aspect-ratio:5/7;container-type:inline-size}
+  #wcx .dsz{flex:none;display:flex;gap:6px;justify-content:center;padding:0 12px 6px}#wcx .dcard.small{height:52%;align-self:center}
   #wcx .dside{display:flex;flex-direction:column;gap:6px;justify-content:center}#wcx .dside .chip{width:46px;padding:7px 0;text-align:center}
   #wcx .tabs{flex:none;display:flex;gap:2px;border-bottom:1px solid #262A30;overflow-x:auto;scrollbar-width:none;padding:0 8px}#wcx .tabs::-webkit-scrollbar{display:none}
   #wcx .tabs button{flex:1;border:0;background:none;color:#8E8A82;font-weight:600;font-size:13px;padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}#wcx .tabs button[aria-pressed=true]{color:#F2EFE8;border-bottom-color:#F5B544}
@@ -723,7 +784,9 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   #wcx .fcol{flex:none;width:48px;display:flex;flex-direction:column;gap:8px;align-items:center}
   #wcx .ib{width:44px;height:44px;border-radius:14px;border:0;background:#1C1F24;display:grid;place-items:center;font:700 18px Georgia,serif;color:#F2EFE8;text-decoration:none}
   #wcx .ib.ro{color:#4A4E55}#wcx .ib.ro.on{color:#F5B544}
-  #wcx .ftags{flex:1;min-height:0;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;font-size:10px;width:48px}#wcx .ftags i{color:#F2EFE8;text-align:center}
+  #wcx .fcol{overflow:hidden;contain:size}#wcx .ftags{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;width:52px;padding-bottom:6px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
+  #wcx .ft{flex:none;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);background:transparent;color:#D8D4CC;border-radius:99px;font:600 9px Inter,sans-serif;padding:4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}#wcx .ft.on{background:var(--c);color:#111316;border-color:var(--c)}
+  #wcx .fmain .fcol{align-self:stretch}
   #wcx .finfo{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0 6px;align-content:start}
   #wcx .finfo div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .finfo .pz{grid-row:span 2;justify-content:center}#wcx .finfo span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .finfo b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .finfo .pz b{font-size:16px;color:#F5B544}#wcx .finfo small{font-size:10px;color:#6E6A63}
   #wcx .ib.star{color:#4A4E55}#wcx .ib.star.on{color:#F5B544}
