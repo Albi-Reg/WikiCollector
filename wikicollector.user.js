@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.3.0
+// @version      0.4.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
 // @run-at       document-start
 // @inject-into  page
 // @grant        none
-// @updateURL    https://albi-reg.github.io/WikiCollector/wikicollector.user.js
-// @downloadURL  https://albi-reg.github.io/WikiCollector/wikicollector.user.js
+// @updateURL    https://raw.githubusercontent.com/Albi-Reg/WikiCollector/main/wikicollector.user.js
+// @downloadURL  https://raw.githubusercontent.com/Albi-Reg/WikiCollector/main/wikicollector.user.js
 // ==/UserScript==
 (function () {
   "use strict";
@@ -50,7 +50,7 @@
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
   /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
   const DESIGN_DEFAULT = {
-    v: 1, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.4, ratio: "4/3", nsz: 1.15,
+    v: 2, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.4, ratio: "4/3", nsz: 1.15,
     typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
     finDefault: "standard",
     rar: {
@@ -58,17 +58,17 @@
       PC: { style: "metal", dark: "#6E3415", mid: "#D98C5C", light: "#FFD2B0", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
       R: { style: "metal", dark: "#6E757F", mid: "#B8BEC6", light: "#FFFFFF", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
       SR: { style: "metal", dark: "#7A5210", mid: "#E9C46A", light: "#FFF4C8", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false, fin: "poly" },
-      L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true, fin: "nuit" }
+      UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false, fin: "" },
+      L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true, fin: "" }
     },
     fin: {
-      standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true },
-      relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true },
-      negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true },
-      poly: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "holo", shO: 0.5, blend: "overlay", anim: true },
-      verre: { paper: "#FFFFFF", alpha: 0.18, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true },
-      letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false },
-      nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true }
+      standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+      relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
+      negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+      poly: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "holo", shO: 0.5, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+      verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3 },
+      letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
+      nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
     },
     css: ""
   };
@@ -79,6 +79,11 @@
     if (d.typo) Object.assign(out.typo, d.typo);
     for (const r of Object.keys(out.rar)) if (d.rar && d.rar[r]) Object.assign(out.rar[r], d.rar[r]);
     for (const f of Object.keys(out.fin)) if (d.fin && d.fin[f]) Object.assign(out.fin[f], d.fin[f]);
+    if (!(d.v >= 2)) { // ancien format : finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
+      if (d.rar && d.rar.UR && d.rar.UR.fin === "poly") out.rar.UR.fin = "";
+      if (d.rar && d.rar.L && d.rar.L.fin === "nuit") out.rar.L.fin = "";
+      out.fin.verre = clone(DESIGN_DEFAULT.fin.verre); out.v = 2;
+    }
     return out;
   }
   let D = mergeDesign(load("design", null));
@@ -110,16 +115,28 @@
     const sel = `#wcx .cd.f-${name}`, base = f.alpha < 1 ? mix(f.paper, f.alpha * 100) : f.paper, t = texLayer(f), [sh, sz, an] = shineOf(f);
     return `${sel}{--paper:${t ? t + "," : ""}${base};--ink:${f.ink};--soft:${mix(f.ink, 62)};--stat:${mix(f.ink, 9)};--line:${mix(f.ink, 22)};--shine:${sh};--blend:${f.blend};--so:${f.shine === "paillettes" ? 1 : f.shO}}
 ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
+${name === "verre" ? `${sel}{background:none!important;box-shadow:0 .5em 1.2em rgba(0,0,0,.35)}
+${sel}::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:${D.frame}em;background:var(--frame);background-size:inherit;animation:inherit;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+${sel} .pp{-webkit-backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 .08em .2em rgba(255,255,255,.12)}
+${sel} .pp *{text-shadow:0 .05em .2em rgba(0,0,0,.35)}
+` : ""}${f.img ? imgFx(sel, f) : `${sel} .im::after{content:none}`}
 `;
+  }
+  function imgFx(sel, f) {
+    const k = +f.imgI || 0, t = f.tex !== "none" ? texLayer(f) : "";
+    const gloss = f.shine === "reflet" || f.alpha < 1 ? `linear-gradient(155deg,rgba(255,255,255,${(0.45 * k).toFixed(2)}),rgba(255,255,255,0) 42%)` : "";
+    const layers = [gloss, t].filter(Boolean).join(",") || "none";
+    return `${sel} .im::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:${layers};mix-blend-mode:${gloss && !t ? "screen" : "multiply"};opacity:${Math.min(1, 0.4 + k * 0.6).toFixed(2)};box-shadow:inset 0 ${(0.07 * k).toFixed(3)}em ${(0.14 * k).toFixed(3)}em rgba(255,255,255,${(0.6 * k).toFixed(2)}),inset 0 -${(0.09 * k).toFixed(3)}em ${(0.18 * k).toFixed(3)}em rgba(0,0,0,${(0.45 * k).toFixed(2)})}
+${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) contrast(${(1 + 0.05 * k).toFixed(2)})}` : ""}`;
   }
   function rarCSS(n, r) {
     let g; const m = `color-mix(in srgb,${r.dark},${r.mid})`;
     if (r.style === "uni") g = r.mid;
     else if (r.style === "degrade") g = `linear-gradient(${r.angle}deg,${r.light},${r.mid} 55%,${r.dark})`;
-    else if (r.style === "arc") g = `linear-gradient(${r.angle}deg,#FF7EB6 0%,#FFD36E 14%,#8CF0B4 28%,#7CC8FF 42%,#C59BFF 56%,#FF7EB6 70%,#FFD36E 84%,#8CF0B4 100%)`;
+    else if (r.style === "arc") g = `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 16%,${r.light} 33%,${r.dark} 50%,${r.mid} 66%,${r.light} 83%,${r.dark} 100%)`;
     else g = `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 20%,${m} 38%,${r.light} 50%,${m} 62%,${r.mid} 80%,${r.dark} 100%)`;
     const an = r.anim && r.style !== "uni";
-    const glow = r.halo > 0 ? `0 0 ${(1.8 * r.halo).toFixed(2)}em ${r.style === "arc" ? "rgba(255,190,240,.7)" : mix(r.light, 80)},` : "";
+    const glow = r.halo > 0 ? `0 0 ${(1.8 * r.halo).toFixed(2)}em ${mix(r.style === "arc" ? r.mid : r.light, 80)},` : "";
     return `#wcx .cd.r-${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
 #wcx .cd.r-${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
 `;
@@ -434,7 +451,7 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
       <header class="hd"><button class="ic" data-a="close" aria-label="Revenir à WikiMasters">✕</button>
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
         <button class="ic" data-a="design" aria-label="Réglages : design des cartes">⚙</button>
-        <button class="ic" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)"><span class="${syncing ? "spin" : ""}">⟳</span></button></header>
+        <button class="ic" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
       ${syncing ? `<div class="bar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
       <div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic${SEL ? " on" : ""}" data-a="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>
@@ -492,12 +509,15 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
     if (t === "n") v = +v; else if (t === "b") v = v === true || v === "true";
     const [a, b] = p.split(".");
     if (a === "R") D.rar[dRar][b] = v; else if (a === "F") D.fin[dFin][b] = v; else if (a === "T") { D.typo[b] = v; D.typo.preset = ""; } else D[a] = v;
-    saveDesign(); applyDesign();
+    saveDesign(); applyDesignSoon();
   }
+  let dRaf = 0;
+  const applyDesignSoon = () => { if (dRaf) return; dRaf = requestAnimationFrame(() => { dRaf = 0; applyDesign(); }); };
   const dfmt = (v, st) => (+v).toFixed(st < 0.1 ? 2 : st < 1 ? 1 : 0);
   const drng = (p, l, min, max, st, u) => `<label class="rng"><span>${l}</span><input type="range" min="${min}" max="${max}" step="${st}" value="${getD(p)}" data-dp="${p}" data-t="n"><b>${dfmt(getD(p), st)}${u || ""}</b></label>`;
   const dchip = (p, v, l, t, on) => `<button class="chip${(on != null ? on : String(getD(p)) === String(v)) ? " on" : ""}" data-a="dset" data-p="${p}" data-v="${v}" data-t="${t || ""}">${l}</button>`;
-  const dcol = (p, l) => `<label class="col"><input type="color" value="${getD(p)}" data-dp="${p}"><span>${l}</span></label>`;
+  const QUICK = ["#FFFFFF", "#FBFAF7", "#F2EDE2", "#E9C46A", "#D98C5C", "#B8BEC6", "#7CC8FF", "#8CF0B4", "#FF7EB6", "#1D2B4A", "#14121C", "#000000"];
+  const dcol = (p, l) => `<div class="col"><input type="color" value="${getD(p)}" data-dp="${p}" aria-label="${l}"><span>${l}</span><input class="hex" value="${getD(p)}" data-hex="${p}" maxlength="7" autocapitalize="off" spellcheck="false" aria-label="${l} en hexadécimal"><div class="qk">${QUICK.map(c => `<button style="background:${c}" data-a="dset" data-p="${p}" data-v="${c}" aria-label="${c}"></button>`).join("")}</div></div>`;
   const dsel = (p, opts, l, t) => `<select class="dsel" data-dp="${p}" data-t="${t || ""}" aria-label="${l}">${opts.map(([v, x]) => `<option value="${esc(v)}" ${String(getD(p)) === String(v) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
   function sampleFor(r) {
     const L = all().filter(e => rarOf(e) === r); const withImg = L.find(hasImg);
@@ -508,15 +528,16 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
     const TABS = [["cadres", "Cadres"], ["finitions", "Finitions"], ["typo", "Typo"], ["forme", "Forme"], ["dev", "Développeur"]];
     let body = "";
     if (dTab === "cadres") body = `<div class="grp"><span>Cadre · ${RN[dRar]}</span><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
-      ${R2.style === "arc" ? "" : `<div class="cols">${dcol("R.dark", "Sombre")}${dcol("R.mid", "Moyen")}${R2.style === "uni" ? "" : dcol("R.light", "Clair")}</div>`}
+      <div class="cols">${R2.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", R2.style === "arc" ? "Couleur 1" : "Sombre") + dcol("R.mid", R2.style === "arc" ? "Couleur 2" : "Moyen") + dcol("R.light", R2.style === "arc" ? "Couleur 3" : "Clair")}</div>
       ${R2.style === "uni" ? "" : drng("R.angle", "Angle", 0, 360, 5, "°")}</div>
       <div class="grp"><span>Brillance du cadre</span><div class="row">${dchip("R.anim", true, "Animée", "b")}${dchip("R.anim", false, "Fixe", "b")}${dchip("R.spark", true, "✦ Étincelles", "b")}${dchip("R.spark", false, "Sans étincelles", "b")}</div>${drng("R.speed", "Vitesse (s)", 1, 14, 0.5)}${drng("R.halo", "Halo", 0, 1, 0.05)}</div>
-      <div class="grp"><span>Finition de cette rareté</span><div class="row">${dchip("R.fin", "", "Celle par défaut")}${Object.entries(FINS).map(([v, l]) => dchip("R.fin", v, l)).join("")}</div></div>
+      <div class="grp"><span>Finition de cette rareté</span><p class="sm">Appliquée : <b>${FINS[finOf(dRar)]}</b> ${R2.fin ? "(propre à " + RN[dRar] + ")" : "(finition par défaut)"}</p><div class="row">${dchip("R.fin", "", "Celle par défaut")}${Object.entries(FINS).map(([v, l]) => dchip("R.fin", v, l)).join("")}</div></div>
       <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${RN[dRar]}</button></div>`;
     if (dTab === "finitions") body = `<div class="grp"><span>Finition par défaut (toutes raretés)</span><div class="row">${Object.entries(FINS).map(([v, l]) => dchip("finDefault", v, l)).join("")}</div></div>
       <div class="grp"><span>Modifier une finition</span><div class="row">${Object.entries(FINS).map(([v, l]) => `<button class="chip${dFin === v ? " on" : ""}" data-a="dfin" data-v="${v}">${l}</button>`).join("")}</div></div>
       <div class="grp"><span>${FINS[dFin]} · intérieur</span><div class="cols">${dcol("F.paper", "Papier")}${dcol("F.ink", "Encre")}</div>${drng("F.alpha", "Opacité du papier", 0, 1, 0.05)}</div>
       <div class="grp"><span>Texture</span><div class="row">${Object.entries(TEX).map(([v, l]) => dchip("F.tex", v, l)).join("")}</div>${F.tex === "none" ? "" : drng("F.texO", "Intensité", 0, 1, 0.05) + drng("F.texS", "Échelle", 0.4, 3, 0.1)}</div>
+      <div class="grp"><span>Effet sur l'image</span><div class="row">${dchip("F.img", true, "Appliquer à l'image", "b")}${dchip("F.img", false, "Image intacte", "b")}</div>${F.img ? drng("F.imgI", "Intensité", 0, 1, 0.05) : ""}${dFin === "verre" ? drng("F.blur", "Flou du verre", 0, 1, 0.05) : ""}</div>
       <div class="grp"><span>Brillance</span><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}</div>
       <p class="sm">Pour voir une finition sur la carte d'aperçu, choisis-la dans « Finition de cette rareté » (onglet Cadres) ou comme finition par défaut.</p>
       <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${FINS[dFin]}</button></div>`;
@@ -631,7 +652,7 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
   #wcx .hd{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
   #wcx .tt{flex:1;min-width:0}#wcx .tt b{display:block;font:700 18px 'Space Grotesk',Inter,sans-serif}#wcx .tt small{color:#8E8A82;font-size:12px}
   #wcx .ic{width:40px;height:40px;border-radius:12px;border:0;background:#1C1F24;font-size:18px;display:grid;place-items:center;flex:none}
-  #wcx .ic.on{background:#F5B544;color:#111316}#wcx .ic .spin{display:inline-block;animation:wcxspin 1s linear infinite}@keyframes wcxspin{to{transform:rotate(360deg)}}
+  #wcx .ic.on{background:#F5B544;color:#111316}#wcx .ic .sy{display:block;transform-origin:50% 50%}#wcx .ic .sy.spin{animation:wcxspin 1s linear infinite}@keyframes wcxspin{to{transform:rotate(360deg)}}
   #wcx .bar{margin:0 12px 6px;padding:7px 10px;border-radius:10px;background:#1C1F24;color:#F5B544;font-size:12px}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;padding:0 12px;font:15px Inter,system-ui,sans-serif}
@@ -652,7 +673,7 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
   #wcx .cd{--s:calc(100cqw / 15);font-size:var(--s);position:relative;aspect-ratio:5/7;border-radius:.9em;padding:.42em;background:var(--frame);box-shadow:0 .5em 1.2em rgba(0,0,0,.4);overflow:hidden}
   #wcx .cd{--paper:#FBFAF7;--ink:#1B1A17;--soft:#6E6A63;--stat:rgba(27,26,23,.07);--shine:none;--blend:overlay;--so:1}
   #wcx .pp{position:absolute;inset:.42em;border-radius:.55em;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;gap:.35em;padding:.6em;overflow:hidden}
-  #wcx .f-verre .pp{-webkit-backdrop-filter:blur(.5em);backdrop-filter:blur(.5em)}
+
   #wcx .top{display:flex;align-items:center;gap:.4em;font-size:.62em;font-weight:700}
   #wcx .rb{padding:.15em .55em;border-radius:99px;background:var(--ink);color:var(--paper);letter-spacing:.05em}#wcx .f-verre .rb,#wcx .f-nuit .rb,#wcx .f-negatif .rb{color:#111316}
   #wcx .st{color:#C9921E;font-size:1.3em;line-height:1}#wcx .nb{margin-left:auto;color:var(--soft)}
@@ -683,7 +704,9 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
   #wcx .dbody{flex:1;min-height:0;overflow-y:auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
   #wcx .grp{display:flex;flex-direction:column;gap:8px}#wcx .grp>span{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82}
   #wcx .rng{display:grid;grid-template-columns:120px 1fr 48px;align-items:center;gap:8px;font-size:13px;color:#D8D4CC}#wcx .rng input{width:100%;accent-color:#F5B544}#wcx .rng b{font:600 12px Menlo,ui-monospace,monospace;text-align:right}
-  #wcx .cols{display:flex;gap:16px;flex-wrap:wrap}#wcx .col{display:flex;align-items:center;gap:8px;font-size:13px;color:#D8D4CC}#wcx .col input{width:40px;height:40px;border:1px solid #2E333A;border-radius:10px;padding:2px;background:#1C1F24}
+  #wcx .cols{display:flex;flex-direction:column;gap:12px}#wcx .col{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:#D8D4CC;width:100%}#wcx .col input[type=color]{width:40px;height:40px;border:1px solid #2E333A;border-radius:10px;padding:2px;background:#1C1F24}#wcx .col span{min-width:56px}
+  #wcx .col .hex{width:92px;height:36px;border:1px solid #2E333A;border-radius:10px;background:#1C1F24;color:#F2EFE8;font:13px Menlo,ui-monospace,monospace;padding:0 8px;text-transform:uppercase}
+  #wcx .qk{display:flex;gap:4px;flex-wrap:wrap;width:100%;padding-left:48px}#wcx .qk button{width:20px;height:20px;border-radius:50%;border:1px solid #3A3F46;padding:0}
   #wcx .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}#wcx .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#wcx .tri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8E8A82}
   #wcx .dsel{width:100%;background:#1C1F24;color:#F2EFE8;border:1px solid #2E333A;border-radius:10px;padding:9px 8px;font:500 13px Inter,sans-serif}
   #wcx textarea.css{width:100%;min-height:140px;background:#0D0F12;color:#DCE6F0;border:1px solid #2E333A;border-radius:10px;padding:10px;font:12px/1.45 Menlo,ui-monospace,monospace}
@@ -720,12 +743,15 @@ ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
     root.addEventListener("input", ev => {
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
       dset(p, t.value, t.dataset.t);
+      if (t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; }
       if (t.type === "range") { const b = t.parentNode.querySelector("b"); if (b) b.textContent = dfmt(t.value, +t.step) + ((b.textContent.match(/[°a-z]+$/) || [""])[0]); }
     });
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.tagName === "SELECT" && t.dataset.dp) { dset(t.dataset.dp, t.value, t.dataset.t); render(); return; }
-      if (t.dataset && t.dataset.dp && (t.type === "range" || t.type === "color")) { render(); return; }
+      if (t.dataset && t.dataset.dp && t.type === "range") { render(); return; }
+      if (t.dataset && t.dataset.dp && t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; return; }
+      if (t.dataset && t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (/^#[0-9a-f]{6}$/i.test(v)) { dset(t.dataset.hex, v.toUpperCase()); render(); } else { toast("Code couleur attendu : #RRGGBB"); t.value = getD(t.dataset.hex); } return; }
       if (t.classList.contains("dfile") && t.files && t.files[0]) {
         t.files[0].text().then(txt => { const j = JSON.parse(txt); if (!j || !j.rar || !j.fin) throw 0; D = mergeDesign(j); saveDesign(); applyDesign(); toast("Design importé"); render(); }).catch(() => toast("Ce fichier n'est pas un design WikiCollector."));
       }
