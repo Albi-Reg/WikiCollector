@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.1.0
+// @version      0.2.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -22,7 +22,7 @@
   let DB = load("cards", {});            // user_card id -> entrée de collection (telle que WikiMasters la renvoie)
   let META = load("meta", { syncedAt: 0, total: null });
   let PRICES = load("prices", {});       // card id -> { RAR: {avg, n, week, at} }
-  let VIEWS = load("views", [{ id: "tous", name: "Toutes", group: "none", sort: "recent", rar: [], tags: [], fav: false, priced: false, cols: 3, q: "" }]);
+  let VIEWS = load("views", [{ id: "tous", name: "Toutes", group: "none", sort: "recent", rar: [], tags: [], fav: false, priced: false, cols: 3, q: "", img: "all", fold: [] }]);
   let UI = load("ui", { view: "tous", open: false });
   const saveCards = () => store("cards", DB), saveMeta = () => store("meta", META), savePrices = () => store("prices", PRICES), saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
 
@@ -54,8 +54,63 @@
     }
     PRICES[cardId] = rec; savePrices();
   }
+  /* identifiants de session : recopiés des requêtes que le site envoie lui-même à sa base Supabase */
+  const SB_DEFAULT = "https://cyrxjeppjqsxxjayfrur.supabase.co";
+  let AUTH = Object.assign({ base: SB_DEFAULT, apikey: null, token: null }, load("auth", {}));
+  delete AUTH.token; // le jeton n'est gardé qu'en mémoire
+  function hdr(h, k) { if (!h) return null; if (typeof h.get === "function") return h.get(k); const f = Object.keys(h).find(x => x.toLowerCase() === k); return f ? h[f] : null; }
+  function captureAuth(url, input, init) {
+    const m = url.match(/^(https:\/\/[^/]+)\/rest\/v1\//); if (!m) return;
+    const h = (init && init.headers) || (input && input.headers);
+    const key = hdr(h, "apikey"), au = hdr(h, "authorization");
+    if (key) AUTH.apikey = key;
+    if (au && /^Bearer /i.test(au) && au.slice(7) !== key) AUTH.token = au.slice(7);
+    AUTH.base = m[1]; store("auth", { base: AUTH.base, apikey: AUTH.apikey });
+  }
+  function cookieToken() {
+    try {
+      const jar = {}; document.cookie.split(/;\s*/).forEach(c => { const i = c.indexOf("="); jar[c.slice(0, i)] = decodeURIComponent(c.slice(i + 1)); });
+      const name = Object.keys(jar).find(k => /^sb-.*-auth-token(\.0)?$/.test(k)); if (!name) return null;
+      const base = name.replace(/\.0$/, ""); let raw = jar[base] || "";
+      if (!raw) for (let i = 0; jar[base + "." + i] != null; i++) raw += jar[base + "." + i];
+      if (raw.startsWith("base64-")) raw = atob(raw.slice(7).replace(/-/g, "+").replace(/_/g, "/"));
+      const j = JSON.parse(raw); return j.access_token || (Array.isArray(j) ? j[0] : null);
+    } catch (e) { return null; }
+  }
+  async function rest(method, path, body, prefer) {
+    const token = AUTH.token || cookieToken();
+    if (!AUTH.apikey || !token) throw new Error("Connexion pas encore détectée : recharge la page WikiMasters puis réessaie.");
+    const r = await nativeFetch(AUTH.base + "/rest/v1/" + path, { method, headers: { apikey: AUTH.apikey, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: prefer || "return=minimal" }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { AUTH.token = null; throw new Error("Session à rafraîchir : recharge la page WikiMasters."); }
+    if (!r.ok) throw new Error("WikiMasters a refusé (" + r.status + ").");
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  }
+  const uid = () => { const e = Object.values(DB).find(x => x.user_id); return e ? e.user_id : null; };
+  let TAGS = load("tags", []); // toutes tes étiquettes, même celles posées sur aucune carte
+  async function loadTags() {
+    const u = uid(); if (!u) return;
+    try { const t = await rest("GET", `tags?select=*&user_id=eq.${u}&order=name.asc`, null, "return=representation"); if (Array.isArray(t)) { TAGS = t; store("tags", TAGS); } } catch (e) {}
+  }
+  async function setTag(ucIds, tag, on) {
+    if (on) await rest("POST", "user_card_tags?on_conflict=user_card_id,tag_id", ucIds.map(id => ({ user_card_id: id, tag_id: tag.id })), "resolution=ignore-duplicates,return=minimal");
+    else for (const id of ucIds) await rest("DELETE", `user_card_tags?user_card_id=eq.${id}&tag_id=eq.${tag.id}`);
+    for (const id of ucIds) { const e = DB[id]; if (!e) continue; e.tags = (e.tags || []).filter(t => t.id !== tag.id); if (on) e.tags.push(tag); }
+    saveCards();
+  }
+  async function createTag(name) {
+    const u = uid(); if (!u) throw new Error("Synchronise d'abord ta collection.");
+    const cols = ["#38bdf8", "#4ade80", "#f4a4c0", "#c084fc", "#ffd977", "#fb923c", "#86efac", "#9ba50e"];
+    const t = await rest("POST", "tags?select=*", { user_id: u, name: name.trim().slice(0, 48), color: cols[Math.floor(Math.random() * cols.length)] }, "return=representation");
+    const tag = Array.isArray(t) ? t[0] : t; if (tag) { TAGS.push(tag); store("tags", TAGS); } return tag;
+  }
+  async function setStar(id, on) {
+    await rest("PATCH", `user_cards?id=eq.${id}`, { starred: on });
+    if (DB[id]) { DB[id].starred = on; saveCards(); }
+  }
+
   window.fetch = function (input, init) {
-    const url = typeof input === "string" ? input : (input && input.url) || "";
+    const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
+    try { captureAuth(url, input, init); } catch (e) {}
     const p = nativeFetch(input, init);
     try {
       if (/\/api\/my-collection(\?|$)/.test(url)) {
@@ -109,6 +164,7 @@
   const rarOf = e => e.snapshot_rarity || e.card.rarity;
   const priceOf = e => { const p = PRICES[e.card.id]; return p && p[rarOf(e)] ? p[rarOf(e)] : null; };
   const all = () => Object.values(DB);
+  const hasImg = e => !!(e.card.image_url && !e.card.hide_image);
   function allTags() {
     const m = new Map();
     for (const e of all()) for (const t of e.tags || []) { const x = m.get(t.id) || Object.assign({ n: 0 }, t); x.n++; m.set(t.id, x); }
@@ -121,6 +177,7 @@
       (!v.rar.length || v.rar.includes(rarOf(e))) &&
       (!v.tags.length || (e.tags || []).some(t => v.tags.includes(t.id))) &&
       (!v.fav || e.starred) && (!v.priced || priceOf(e)) &&
+      (!v.img || v.img === "all" || (v.img === "with") === hasImg(e)) &&
       (!q || (e.card.wikipedia_title + " " + (e.card.category || "")).toLowerCase().includes(q)));
     const by = {
       recent: (a, b) => (b.obtained_at || "").localeCompare(a.obtained_at || ""),
@@ -143,19 +200,19 @@
     let keys = [...g.keys()];
     if (v.group === "rarity") keys.sort((a, b) => RAR.indexOf(b) - RAR.indexOf(a));
     else keys.sort((a, b) => (a === "∅") - (b === "∅") || g.get(b).length - g.get(a).length);
-    return keys.map(k => [v.group === "rarity" ? RN[k] : k === "∅" ? "Sans tag" : k, g.get(k)]);
+    return keys.map(k => [v.group === "rarity" ? RN[k] : k === "∅" ? "Sans tag" : k, g.get(k), k]);
   }
 
   /* ---------- rendu ---------- */
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
   const ago = t => { if (!t) return ""; const d = (Date.now() - t) / 864e5; return d < 1 ? "aujourd'hui" : d < 2 ? "hier" : `il y a ${Math.floor(d)} j`; };
-  const img = u => u ? `background-image:url("${String(u).replace(/"/g, "%22")}")` : "";
+  const prox = u => "/_next/image?url=" + encodeURIComponent(u) + "&w=384&q=75";
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     return `<div class="cd r-${r}${mini ? " mini" : ""}"><div class="pp">
       <div class="top"><span class="rb">${r}</span>${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}</div>
-      <div class="im${c.image_url && !c.hide_image ? "" : " no"}" style="${c.hide_image ? "" : img(c.image_url)}">${c.image_url && !c.hide_image ? "" : "W"}</div>
+      <div class="im">${hasImg(e) ? `<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}">` : "W"}</div>
       <div class="nm">${esc(c.wikipedia_title)}</div>
       ${mini ? "" : `<div class="ca">${esc(c.category || "")}</div>`}
       ${(e.tags || []).length ? `<div class="tg">${e.tags.slice(0, mini ? 2 : 6).map(t => `<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`).join("")}</div>` : ""}
@@ -164,7 +221,22 @@
     </div><div class="sh"></div></div>`;
   }
   const $ = s => root.querySelector(s);
-  let root, sheet = null, ficheId = null, toastT;
+  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false;
+  function tagSheetHTML() {
+    const ids = ficheId ? [ficheId] : [...(SEL || [])];
+    const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
+    for (const t of TAGS) used.set(t.id, Object.assign({}, used.get(t.id), t));
+    const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    const has = t => ids.length && ids.every(id => (DB[id].tags || []).some(x => x.id === t.id));
+    const f = (tagSheet.q || "").toLowerCase();
+    return `<div class="scrim" data-a="tagx"></div><div class="sheet"><div class="grab"></div>
+      <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
+      <div class="tools" style="padding:0 0 8px"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"></div>
+      <div class="row">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${has(t) ? "✓ " : ""}${esc(t.name)}</button>`).join("")}
+      ${f && !list.some(t => t.name.toLowerCase() === f) ? `<button class="chip add" data-a="tagnew">＋ Créer « ${esc(tagSheet.q)} »</button>` : ""}</div>
+      ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
+      <div class="row end"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
+  }
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200); }
 
   function render() {
@@ -179,11 +251,11 @@
         <button class="ic${syncing ? " spin" : ""}" data-a="sync" aria-label="Synchroniser">${syncing ? "↻" : "⟳"}</button></header>
       ${syncing ? `<div class="bar">Synchronisation… page ${syncing.page} · ${syncing.n} cartes</div>` : ""}
       <div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
-        <button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>
+        <button class="ic${SEL ? " on" : ""}" data-a="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>
       <div class="views">${VIEWS.map(x => `<button class="chip${x.id === v.id ? " on" : ""}" data-a="view" data-id="${x.id}">${esc(x.name)}</button>`).join("")}<button class="chip add" data-a="saveview">＋ Enregistrer la vue</button></div>
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
-        G.map(([t, arr]) => `${t ? `<h3 class="gh">${esc(t)} <small>${arr.length}</small></h3>` : ""}<div class="grid c${v.cols}">${arr.map(e => `<button class="tile" data-a="fiche" data-id="${e.id}">${card(e, v.cols > 1)}</button>`).join("")}</div>`).join("")}
-      </div>${sheet ? sheetHTML(v) : ""}${ficheId ? ficheHTML() : ""}`;
+        G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}</button>`).join("")}</div>`}`; }).join("")}
+      </div>${SEL ? `<div class="selbar"><button class="btn ghost" data-a="selmode">Annuler</button><button class="btn" data-a="tagsheet" ${SEL.size ? "" : "disabled"}>Étiqueter ${SEL.size || ""}</button></div>` : ""}${sheet ? sheetHTML(v) : ""}${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}`;
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
   }
   function sheetHTML(v) {
@@ -195,6 +267,7 @@
       <h4>Densité</h4><div class="row">${[1, 2, 3, 4].map(c => chip("cols", c, c + " par ligne", v.cols === c)).join("")}</div>
       <h4>Rareté</h4><div class="row">${RAR.map(r => chip("rar", r, RN[r], v.rar.includes(r))).join("")}</div>
       <h4>Tags</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
+      <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
       <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>
       <div class="row end">${v.id !== "tous" ? `<button class="btn ghost" data-a="delview">Supprimer « ${esc(v.name)} »</button>` : ""}<button class="btn" data-a="sheetx">OK</button></div></div>`;
   }
@@ -208,14 +281,15 @@
         <div class="fcol">
           <a class="ib" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire sur Wikipédia">W</a>
           <button class="ib" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen">₩</button>
-          <span class="ib ro${e.starred ? " on" : ""}" title="${e.starred ? "Favori (verrouillée) dans WikiMasters" : "Pas en favori"}">★</span>
+          <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}">★</button>
+          <button class="ib" data-a="tagsheet" title="Étiquettes">#</button>
           <div class="ftags">${(e.tags || []).map(t => `<i style="--c:${esc(t.color)}" title="${esc(t.name)}">${esc(t.name)}</i>`).join("")}</div>
         </div></div>
       <div class="finfo">
-        <div><span>Prix moyen ${r}</span><b>${p[r] ? nf(p[r].avg) + " W" : "inconnu"}</b><small>${p[r] ? "vu " + ago(p[r].at) : "touche ₩ pour l'actualiser"}</small></div>
-        ${rows.filter(([k]) => k !== r).map(([k, x]) => `<div><span>Prix moyen ${k}</span><b>${nf(x.avg)} W</b><small>vu ${ago(x.at)}</small></div>`).join("")}
-        <div><span>Qualité</span><b>${c.q_score ?? "—"}</b></div><div><span>Vues / mois</span><b>${nf(c.pageviews)}</b></div>
-        <div><span>Exemplaires</span><b>${e.count || 1}</b></div><div><span>Obtenue</span><b>${e.obtained_at ? new Date(e.obtained_at).toLocaleDateString("fr-FR") : "—"}</b></div>
+        <div class="pz"><span>Prix moy. ${r}</span><b>${p[r] ? nf(p[r].avg) + " W" : "—"}</b><small>${p[r] ? ago(p[r].at) : "touche ₩"}</small></div>
+        <div><span>Qualité</span><b>${c.q_score ?? "—"}</b></div><div><span>Vues/mois</span><b>${nf(c.pageviews)}</b></div>
+        <div><span>Exempl.</span><b>${e.count || 1}</b></div><div><span>Obtenue</span><b>${e.obtained_at ? new Date(e.obtained_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—"}</b></div>
+        ${rows.filter(([k]) => k !== r).map(([k, x]) => `<div><span>Prix ${k}</span><b>${nf(x.avg)}</b></div>`).join("")}
       </div>
       <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
         <button class="back" data-a="fichex">Retour <small>${i + 1}/${L.length}</small></button>
@@ -249,6 +323,26 @@
       case "fichex": ficheId = null; break;
       case "nav": { const L = listFor(v), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
       case "price": refreshPrice(el.dataset.id); return;
+      case "fold": { const k = el.dataset.k, s2 = new Set(v.fold || []); s2.has(k) ? s2.delete(k) : s2.add(k); v.fold = [...s2]; saveViews(); break; }
+      case "selmode": SEL = SEL ? null : new Set(); break;
+      case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); break; }
+      case "tagsheet": tagSheet = { q: "" }; loadTags().then(() => { if (tagSheet) render(); }); break;
+      case "tagx": tagSheet = null; if (!ficheId && SEL) { SEL = null; } break;
+      case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).then(() => toast(e.starred ? "Ajoutée aux favoris (verrouillée)" : "Retirée des favoris")).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+      case "tagtoggle": {
+        if (busy) return; const ids = ficheId ? [ficheId] : [...SEL];
+        const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(e => e.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        const on = ficheId ? !(DB[ficheId].tags || []).some(t => t.id === tag.id) : true;
+        busy = true; render();
+        setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); });
+        return;
+      }
+      case "tagnew": {
+        if (busy) return; const name = (tagSheet.q || "").trim(); if (!name) return; const ids = ficheId ? [ficheId] : [...SEL];
+        busy = true; render();
+        createTag(name).then(t => t && setTag(ids, t, true)).then(() => { tagSheet.q = ""; toast(`« ${name} » créée`); }).catch(err => toast(err.message)).finally(() => { busy = false; render(); });
+        return;
+      }
     }
     render();
   }
@@ -265,7 +359,7 @@
   #wcx .hd{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
   #wcx .tt{flex:1;min-width:0}#wcx .tt b{display:block;font:700 18px 'Space Grotesk',Inter,sans-serif}#wcx .tt small{color:#8E8A82;font-size:12px}
   #wcx .ic{width:40px;height:40px;border-radius:12px;border:0;background:#1C1F24;font-size:18px;display:grid;place-items:center;flex:none}
-  #wcx .ic.spin{animation:wcxspin 1s linear infinite}@keyframes wcxspin{to{transform:rotate(360deg)}}
+  #wcx .ic.on{background:#F5B544;color:#111316}#wcx .ic.spin{animation:wcxspin 1s linear infinite}@keyframes wcxspin{to{transform:rotate(360deg)}}
   #wcx .bar{margin:0 12px 6px;padding:7px 10px;border-radius:10px;background:#1C1F24;color:#F5B544;font-size:12px}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;padding:0 12px;font:15px Inter,system-ui,sans-serif}
@@ -274,7 +368,9 @@
   #wcx .chip.on{background:#F2EFE8;color:#111316;border-color:#F2EFE8}#wcx .chip.add{color:#F5B544;border-style:dashed}
   #wcx .chip.tagc{border-color:var(--c)}#wcx .chip.tagc.on{background:var(--c);color:#111316}
   #wcx .body{flex:1;min-height:0;overflow-y:auto;padding:4px 12px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
-  #wcx .gh{font:600 13px Inter,sans-serif;color:#B9B4AA;margin:14px 2px 8px;text-transform:uppercase;letter-spacing:.05em}#wcx .gh small{color:#6E6A63}
+  #wcx .gh{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;padding:12px 2px 8px;font:600 13px Inter,sans-serif;color:#B9B4AA;text-transform:uppercase;letter-spacing:.05em;text-align:left}#wcx .gh small{color:#6E6A63}#wcx .gh span{display:inline-block;transition:transform .15s}#wcx .gh.f span{transform:rotate(-90deg)}
+  #wcx .tile.sel .cd{outline:3px solid #F5B544;outline-offset:2px}#wcx .tile.sel::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:#F5B544;color:#111316;font-weight:800;display:grid;place-items:center}#wcx .tile{position:relative}
+  #wcx .selbar{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px;border-radius:16px;background:#1C1F24;box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .selbar .btn{flex:1}
   #wcx .grid{display:grid;gap:10px}#wcx .grid.c1{grid-template-columns:minmax(0,1fr)}#wcx .grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}#wcx .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}#wcx .grid.c4{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   #wcx .grid.c1 .tile{max-width:340px;margin:0 auto;width:100%}
   #wcx .tile{border:0;background:none;padding:0;display:block;container-type:inline-size;content-visibility:auto;contain-intrinsic-size:auto 200px;text-align:left}
@@ -282,11 +378,11 @@
   #wcx .btn{border:0;border-radius:12px;background:#F5B544;color:#111316;font-weight:700;padding:11px 16px}#wcx .btn.ghost{background:#22262C;color:#F2EFE8}
   /* carte */
   #wcx .cd{--s:calc(100cqw / 15);font-size:var(--s);position:relative;aspect-ratio:5/7;border-radius:.9em;padding:.42em;background:var(--frame);box-shadow:0 .5em 1.2em rgba(0,0,0,.4);overflow:hidden}
-  #wcx .pp{position:relative;height:100%;border-radius:.55em;background:#FBFAF7;color:#1B1A17;display:flex;flex-direction:column;gap:.35em;padding:.6em;overflow:hidden}
+  #wcx .pp{position:absolute;inset:.42em;border-radius:.55em;background:#FBFAF7;color:#1B1A17;display:flex;flex-direction:column;gap:.35em;padding:.6em;overflow:hidden}
   #wcx .top{display:flex;align-items:center;gap:.4em;font-size:.62em;font-weight:700}
   #wcx .rb{padding:.15em .55em;border-radius:99px;background:#1B1A17;color:#FBFAF7;letter-spacing:.05em}
   #wcx .st{color:#C9921E;font-size:1.3em;line-height:1}#wcx .nb{margin-left:auto;color:#6E6A63}
-  #wcx .im{flex:none;aspect-ratio:4/3;border-radius:.4em;background:#E7E3DA center/cover no-repeat;display:grid;place-items:center;font:700 3em Georgia,serif;color:#CFC9BD}
+  #wcx .im{flex:none;aspect-ratio:4/3;border-radius:.4em;background:#E7E3DA;display:grid;place-items:center;font:700 3em Georgia,serif;color:#CFC9BD;overflow:hidden;position:relative}#wcx .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   #wcx .nm{flex:none;font:700 1.15em/1.08 'Space Grotesk',Inter,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #wcx .ca{font-size:.62em;color:#6E6A63;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #wcx .tg{display:flex;flex-wrap:wrap;gap:.25em;font-size:.55em}#wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -312,13 +408,14 @@
   /* fiche */
   #wcx .fiche{position:absolute;inset:0;background:#111316;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px 0}
   #wcx .fmain{display:flex;gap:10px;flex:none}
-  #wcx .fcard{flex:1;min-width:0;container-type:inline-size;perspective:900px}
+  #wcx .fcard{flex:1;min-width:0;container-type:inline-size;perspective:900px;max-width:calc((100dvh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 1.4);margin:0 auto}
   #wcx .fcol{flex:none;width:48px;display:flex;flex-direction:column;gap:8px;align-items:center}
   #wcx .ib{width:44px;height:44px;border-radius:14px;border:0;background:#1C1F24;display:grid;place-items:center;font:700 18px Georgia,serif;color:#F2EFE8;text-decoration:none}
   #wcx .ib.ro{color:#4A4E55}#wcx .ib.ro.on{color:#F5B544}
   #wcx .ftags{flex:1;min-height:0;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;font-size:10px;width:48px}#wcx .ftags i{color:#F2EFE8;text-align:center}
-  #wcx .finfo{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0;align-content:start}
-  #wcx .finfo div{background:#1C1F24;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}#wcx .finfo span{font-size:11px;color:#8E8A82}#wcx .finfo b{font:700 16px 'IBM Plex Mono',ui-monospace,monospace}#wcx .finfo small{font-size:11px;color:#6E6A63}
+  #wcx .finfo{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0 6px;align-content:start}
+  #wcx .finfo div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .finfo .pz{grid-row:span 2;justify-content:center}#wcx .finfo span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .finfo b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .finfo .pz b{font-size:16px;color:#F5B544}#wcx .finfo small{font-size:10px;color:#6E6A63}
+  #wcx .ib.star{color:#4A4E55}#wcx .ib.star.on{color:#F5B544}
   #wcx .fbar{flex:none;display:flex;gap:8px;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
   #wcx .fbar button{height:48px;border:0;border-radius:14px;background:#1C1F24;font-size:22px;width:56px}#wcx .fbar .back{flex:1;font-size:15px;font-weight:700}#wcx .fbar small{color:#8E8A82;font-weight:500;margin-left:6px}#wcx .fbar button:disabled{opacity:.3}
   #wcx .toast{position:absolute;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;background:#F2EFE8;color:#111316;font-weight:600;padding:9px 14px;border-radius:99px;pointer-events:none;white-space:nowrap}#wcx .toast.on{opacity:1;transform:translateX(-50%)}
@@ -331,9 +428,10 @@
     root = document.createElement("div"); root.id = "wcx";
     root.innerHTML = `<button class="fab" data-a="open">◈ Ma collection</button><div class="app"></div><div class="toast"></div>`;
     document.body.appendChild(root);
+    root.addEventListener("error", ev => { const im = ev.target; if (im.tagName !== "IMG" || !im.dataset.raw) return; if (!im.dataset.tried) { im.dataset.tried = "1"; im.src = im.dataset.raw; } else im.remove(); }, true);
     root.addEventListener("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !root.contains(el)) return; if (el.tagName === "A") return; ev.preventDefault(); act(el.dataset.a, el); });
     let qT;
-    root.addEventListener("input", ev => { if (ev.target.dataset.c === "q") { const v = cur(); v.q = ev.target.value; clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
+    root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { const v = cur(); v.q = ev.target.value; clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
     root.addEventListener("touchstart", ev => { if (!ev.target.closest(".fiche")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
