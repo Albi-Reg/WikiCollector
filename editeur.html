@@ -85,7 +85,8 @@ h3{margin:0;font:600 15px/1.2 'Space Grotesk',sans-serif}
 .st{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
 .st div{background:var(--stat);border-radius:.4em;padding:.25em .5em;display:flex;justify-content:space-between;align-items:center}
 .st i small{font-size:.5em;font-weight:600;opacity:.7}.st b{font-size:.5em;letter-spacing:.06em}.st i{font:600 1.2em 'IBM Plex Mono',monospace;font-style:normal}
-.ft{display:flex;justify-content:space-between;align-items:center;gap:.5em;font-size:.3em;color:var(--soft);opacity:.85}
+.ft{display:flex;justify-content:space-between;align-items:center;gap:.5em;font-size:.36em;color:var(--soft);opacity:.85}
+.ftl{font-weight:600;letter-spacing:.04em;white-space:nowrap}
 .ftf{display:inline-block;width:2.2em;height:2.2em;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line)}
 .ftf.cs-letterpress{background:#1D2B4A}.ftf.cs-nuit{background:radial-gradient(circle at 30% 30%,#fff 0 6%,transparent 7%),#2A2A78}.ftf.cs-verre{background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(190,225,255,.4))}
 .sh{position:absolute;inset:0;pointer-events:none;border-radius:.55em;background-image:var(--shine,none);mix-blend-mode:var(--blend,normal);opacity:var(--so,1)}
@@ -420,12 +421,22 @@ body.fixpg{overflow:hidden}body.fixpg main{height:calc(100dvh - var(--hdh,60px) 
 .mxg .cell .cd{--s:calc(88px / 15)}
 .mxg .cell{cursor:pointer;border-radius:8px}
 .mxg .cell.on{outline:2px solid #F5B544;outline-offset:3px}
-.panel{flex:none;max-height:46%;overflow-y:auto;background:#16191D;border-top:1px solid #262A30;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.panel{flex:none;height:48%;display:flex;flex-direction:column;background:#16191D;border-top:1px solid #262A30}
+.phead{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 16px 0}
+.pbody{flex:1;min-height:0;overflow-y:auto;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid #262A30;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:1;border:0;background:none;color:#8E8A82;font:600 13px Inter,sans-serif;padding:9px 6px;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.tabs button[aria-pressed=true]{color:#F2EFE8;border-bottom-color:#F5B544}
+.ch.mod::after,.colh.mod::after,.lab.mod::after{content:"";width:6px;height:6px;border-radius:50%;background:#F5B544;display:inline-block;margin-left:2px}
+.cols{display:flex;gap:14px;flex-wrap:wrap}
+.col{display:flex;align-items:center;gap:7px;font-size:13px;color:#D8D4CC}
+.col input{width:38px;height:38px;border:1px solid #2E333A;border-radius:10px;padding:2px;background:#1C1F24}
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#8E8A82}.tri .ed-sel{padding:8px 6px;font-size:13px}
 .grp{display:flex;flex-direction:column;gap:6px}
 .grp>span{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8E8A82}
 .strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
 .strip::-webkit-scrollbar{display:none}
-.ch{flex:none;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;font:600 13px Inter,sans-serif;padding:8px 12px;border-radius:99px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ch{flex:none;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;font:600 13px Inter,sans-serif;padding:7px 11px;border-radius:99px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .ch[aria-pressed=true]{background:#F2EFE8;color:#111316;border-color:#F2EFE8}
 .ch i{width:12px;height:12px;border-radius:50%;display:inline-block}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -437,8 +448,9 @@ textarea.css{width:100%;min-height:120px;background:#0D0F12;color:#DCE6F0;border
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .ebtn{border:0;background:#22262C;color:#F2EFE8;font:600 13px Inter,sans-serif;padding:9px 12px;border-radius:10px;cursor:pointer}
 .hint{font-size:12px;color:#8E8A82;margin:0;line-height:1.4}
-@media(min-width:900px){#ed{flex-direction:row}.edmain{flex:1;display:flex;flex-direction:column;min-width:0}.panel{max-height:none;width:380px;border-top:0;border-left:1px solid #262A30}}
+@media(min-width:900px){#ed{flex-direction:row}.edmain{flex:1;display:flex;flex-direction:column;min-width:0}.panel{height:auto;width:400px;border-top:0;border-left:1px solid #262A30}}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Roboto+Slab:wght@500;800&family=Playfair+Display:wght@700;900&family=Courier+Prime:wght@400;700&family=Archivo:wght@500;800;900&display=swap">
 <style id="edcss"></style>
 </head>
 <body>
@@ -635,7 +647,7 @@ function card(c,o={}){
   const B=bonusOf(c),x=v=>Math.min(99,Math.round(v*(1+B.tot)));
   const badges=!o.mini&&(c.q||B.m)?`<div class="bdgs">${c.q?'<span class="q">★ Qualité +10 %</span>':""}${B.m?`<span class="q">◆ Maîtrise ${Math.round(ownedIn(TH[c.theme])/16*100)} % · +${Math.round(B.m*100)} %</span>`:""}</div>`:"";
   const stats=`<div class="st"><div><b>ATQ</b><i>${c.atk}${!o.mini&&B.tot?`<small> (${x(c.atk)})</small>`:""}</i></div><div><b>DÉF</b><i>${c.def}${!o.mini&&B.tot?`<small> (${x(c.def)})</small>`:""}</i></div></div>`;
-  const foot=`<div class="ft"><span>Wikipédia · CC BY-SA${c.img?" · image Commons":""}</span><span class="ftf sw sw-${f}${f==="prestige"?" cs-"+cs:""}" title="Finition ${TL[f]}${f==="prestige"?" · "+CL[cs]:""}" aria-label="Finition ${TL[f]}${f==="prestige"?" "+CL[cs]:""}"></span></div>`;
+  const foot=`<div class="ft"><span>Wikipédia · CC BY-SA${c.img?" · image Commons":""}</span><span class="ftl">${f==="prestige"?CL[cs]:TL[f]}</span></div>`;
   const faB=!o.mini&&(c.q||B.m)?`<div class="bdgs">${c.q?'<span class="q ic" title="Qualité +10 %" aria-label="Qualité +10 %">★</span>':""}${B.m?`<span class="q ic" title="Maîtrise du thème +${Math.round(B.m*100)} %" aria-label="Maîtrise du thème +${Math.round(B.m*100)} %">◆</span>`:""}</div>`:"";
   const faS=`<div class="st fas"><i aria-label="Attaque ${x(c.atk)}">${x(c.atk)}</i><i aria-label="Défense ${x(c.def)}">${x(c.def)}</i></div>`;
   const top=`<div class="top"><span class="ty">${svg(ICON[c.type])}<span>${c.type.toUpperCase()}</span></span><span class="ra">${o.mini?(o.badge||""):`<span class="rl">${fa?"FULL ART · ":""}${RN[c.r].toUpperCase()}</span>`}</span></div>`;
@@ -1114,71 +1126,158 @@ window.addEventListener("scroll",onScroll,{passive:true});
 window.addEventListener("deviceorientation",e=>{if(!S.gyro||!ui.sheet||e.beta==null)return;const cd=document.querySelector(".fiche .fcard .cd");if(!cd)return;const x=clamp((e.gamma||0)/30,-1,1),y=clamp(((e.beta||0)-45)/30,-1,1);cd.style.transform=`perspective(900px) rotateX(${(-y*12).toFixed(1)}deg) rotateY(${(x*16).toFixed(1)}deg)`});
 setInterval(()=>{if(tick()&&S.tab==="boosters"&&!S.reveal)render()},30e3);
 const h=location.hash.slice(1);if(TABS.some(t=>t.id===h))S.tab=h;
-
 S.tab="collection";
-const EK="wc-editeur-v1";
+const EK="wc-editeur-v2";
 const FINS=[["standard",null,"Standard"],["relief",null,"Relief"],["negatif",null,"Négatif"],["poly",null,"Polychrome"],["prestige","verre","Verre"],["prestige","letterpress","Letterpress"],["prestige","nuit","Nuit étoilée"]];
 const RCOL={1:"#B9B4AA",2:"#D98C5C",3:"#D9DDE2",4:"#E9C46A",5:"linear-gradient(90deg,#FF7EB6,#FFD36E,#8CF0B4,#7CC8FF)"};
-const FONTS={"Space Grotesk":"'Space Grotesk',sans-serif","Inter":"Inter,sans-serif","Serif (Georgia)":"Georgia,'Times New Roman',serif","Clarendon-like":"'Clarendon','Rockwell','Roboto Slab',Georgia,serif","Mono":"'IBM Plex Mono',monospace"};
-const DEF={mode:"one",id:"sci-3",img:true,r:3,fi:3,fa:false,mini:false,q:true,m:.06,rad:.9,frame:.45,inner:.55,font:"Space Grotesk",nsz:1.3,ratio:"4/3",paper:"#FBFAF7",css:""};
-let E=Object.assign({},DEF);
+const FONTS={"Space Grotesk":"'Space Grotesk',sans-serif","Inter":"Inter,sans-serif","IBM Plex Mono":"'IBM Plex Mono',monospace","Fraunces":"Fraunces,Georgia,serif","Roboto Slab":"'Roboto Slab',Rockwell,serif","Playfair Display":"'Playfair Display',Georgia,serif","Courier Prime":"'Courier Prime','Courier New',monospace","Archivo":"Archivo,'Arial Black',sans-serif","Georgia":"Georgia,serif"};
+const TPRE={"Actuel":{title:"Space Grotesk",body:"Inter",num:"IBM Plex Mono",upper:false,weight:700,track:0},
+ "Éditorial":{title:"Fraunces",body:"Inter",num:"Fraunces",upper:false,weight:800,track:-.01},
+ "Imprimerie":{title:"Roboto Slab",body:"Roboto Slab",num:"Roboto Slab",upper:false,weight:800,track:0},
+ "Classique":{title:"Playfair Display",body:"Georgia",num:"Playfair Display",upper:false,weight:700,track:0},
+ "Machine à écrire":{title:"Courier Prime",body:"Courier Prime",num:"Courier Prime",upper:false,weight:700,track:0},
+ "Affiche":{title:"Archivo",body:"Archivo",num:"Archivo",upper:true,weight:800,track:.02}};
+const RADEF={1:{style:"degrade",dark:"#B9B4AA",mid:"#DCD8D0",light:"#EFECE6",angle:160,anim:false,speed:6,halo:0,spark:false},
+ 2:{style:"metal",dark:"#6E3415",mid:"#D98C5C",light:"#FFD2B0",angle:115,anim:true,speed:6,halo:0,spark:false},
+ 3:{style:"metal",dark:"#6E757F",mid:"#B8BEC6",light:"#FFFFFF",angle:115,anim:true,speed:6,halo:0,spark:false},
+ 4:{style:"metal",dark:"#7A5210",mid:"#E9C46A",light:"#FFF4C8",angle:115,anim:true,speed:6,halo:0,spark:false},
+ 5:{style:"arc",dark:"#FF7EB6",mid:"#8CF0B4",light:"#7CC8FF",angle:115,anim:true,speed:4,halo:.6,spark:true}};
+const FIDEF=[{paper:"#FBFAF7",alpha:1,ink:"#1B1A17",tex:"none",texO:.4,texS:1,shine:"none",shO:.8,blend:"overlay",anim:true},
+ {paper:"#F2EEE6",alpha:1,ink:"#1B1A17",tex:"hachures",texO:.3,texS:1,shine:"none",shO:.8,blend:"overlay",anim:true},
+ {paper:"#16171A",alpha:1,ink:"#F4F1EA",tex:"none",texO:.4,texS:1,shine:"none",shO:.8,blend:"overlay",anim:true},
+ {paper:"#FBFAF7",alpha:1,ink:"#1B1A17",tex:"none",texO:.4,texS:1,shine:"holo",shO:1,blend:"overlay",anim:true},
+ {paper:"#FFFFFF",alpha:.18,ink:"#FFFFFF",tex:"none",texO:.4,texS:1,shine:"reflet",shO:1,blend:"screen",anim:true},
+ {paper:"#F2EDE2",alpha:1,ink:"#1D2B4A",tex:"toile",texO:.5,texS:1,shine:"none",shO:.8,blend:"multiply",anim:false},
+ {paper:"#10153A",alpha:1,ink:"#EEF0FF",tex:"none",texO:.4,texS:1,shine:"paillettes",shO:1,blend:"screen",anim:true}];
+const TEX={none:"Aucune",grain:"Grain",lignes:"Lignes",hachures:"Hachures",points:"Points",toile:"Toile"};
+const SHI={none:"Aucune",holo:"Holographique",reflet:"Reflet",paillettes:"Paillettes",brosse:"Métal brossé"};
+const RST={metal:"Métal",degrade:"Dégradé",uni:"Uni",arc:"Arc-en-ciel"};
+/* photos factices (dossier photos/ à côté de la page) */
+const PHOTOS=[["montagnes","Montagnes au lever du soleil"],["foret","Forêt dans la brume"],["ville-nuit","Ville la nuit"],["portrait","Portrait studio"],["plage","Plage"],["neige","Paysage enneigé (clair)"],["marche","Marché coloré (saturé)"]];
+const TIMG=Object.fromEntries(PHOTOS.map(([k])=>[k,"photos/"+k+".jpg"]));
+const IMGS=[...PHOTOS.map(([k,l])=>[k,"Photo · "+l]),["wiki","Image Wikipédia"],["none","Sans image"]];
+const DEF={mode:"one",tab:"carte",id:"sci-3",imgSrc:"montagnes",r:3,fi:3,fa:false,mini:false,q:true,m:.06,rad:.9,frame:.45,inner:.55,nsz:1.3,ratio:"4/3",typo:Object.assign({preset:"Actuel"},TPRE["Actuel"]),rar:{},fin:{},css:""};
+let E=JSON.parse(JSON.stringify(DEF));
 try{Object.assign(E,JSON.parse(localStorage.getItem(EK)||"{}"))}catch(e){}
+if(!(E.imgSrc in TIMG)&&E.imgSrc!=="wiki"&&E.imgSrc!=="none")E.imgSrc="montagnes";
 const keep=()=>{try{localStorage.setItem(EK,JSON.stringify(E))}catch(e){}};
-function mk(r){const b=BY[E.id]||ALL[0];return Object.assign({},b,{ed:1,r,q:E.q,m:+E.m,img:E.img?b.img:null})}
-function one(r,fi,mini){const[f,cs]=FINS[fi];return card(mk(r),{fin:f,cos:cs||"verre",fa:E.fa&&!!(E.img&&(BY[E.id]||{}).img),mini})}
-function designCSS(){
-  return `.cd{border-radius:${E.rad}em;padding:${E.frame}em}
-.pp{border-radius:${E.inner}em}
-${E.paper.toLowerCase()!=="#fbfaf7"?`.cd{--paper:${E.paper}}`:""}
-.nm{font-family:${FONTS[E.font]||FONTS["Space Grotesk"]};font-size:${E.nsz}em}
+const cl=o=>JSON.parse(JSON.stringify(o));
+function imgOf(){const b=BY[E.id]||ALL[0];return E.imgSrc==="none"?null:E.imgSrc==="wiki"?b.img||null:TIMG[E.imgSrc]}
+function mk(r){const b=BY[E.id]||ALL[0];return Object.assign({},b,{ed:1,r,q:E.q,m:+E.m,img:imgOf()})}
+function one(r,fi,mini){const[f,cs]=FINS[fi];return card(mk(r),{fin:f,cos:cs||"verre",fa:E.fa&&!!imgOf(),mini})}
+/* génération du CSS */
+const mix=(c,p)=>`color-mix(in srgb,${c} ${Math.round(p)}%,transparent)`;
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+function texLayer(f){const s=f.texS,C=mix(f.ink,f.texO*45);
+ switch(f.tex){
+  case"lignes":return`repeating-linear-gradient(45deg,${C} 0 .05em,transparent .05em ${(.3*s).toFixed(2)}em)`;
+  case"hachures":return`repeating-linear-gradient(45deg,${C} 0 .05em,transparent .05em ${(.32*s).toFixed(2)}em),repeating-linear-gradient(-45deg,${C} 0 .05em,transparent .05em ${(.32*s).toFixed(2)}em)`;
+  case"points":return`radial-gradient(circle,${C} ${(.05*s).toFixed(3)}em,transparent ${(.065*s).toFixed(3)}em) 0 0/${(.32*s).toFixed(2)}em ${(.32*s).toFixed(2)}em`;
+  case"toile":return`repeating-linear-gradient(0deg,${C} 0 1px,transparent 1px ${(.16*s).toFixed(2)}em),repeating-linear-gradient(90deg,${C} 0 1px,transparent 1px ${(.22*s).toFixed(2)}em)`;
+  case"grain":{const[r,g,b]=rgb(f.ink);const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r.toFixed(3)} 0 0 0 0 ${g.toFixed(3)} 0 0 0 0 ${b.toFixed(3)} 0 0 0 ${(f.texO*1.4).toFixed(2)} 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`;return`url("data:image/svg+xml,${svg.replace(/"/g,"'").replace(/</g,"%3C").replace(/>/g,"%3E")}") 0 0/${(6*s).toFixed(1)}em`}
+  default:return""}}
+function shineOf(f){const a=f.shO;switch(f.shine){
+  case"holo":return[`linear-gradient(125deg,rgba(255,120,200,.5),rgba(120,210,255,.5),rgba(170,255,150,.5),rgba(255,230,140,.5),rgba(200,160,255,.5),rgba(255,120,200,.5))`,"220% 220%","holo 5s ease-in-out infinite alternate"];
+  case"reflet":return[`linear-gradient(115deg,transparent 18%,rgba(255,255,255,.45) 26%,transparent 32%,transparent 60%,rgba(255,255,255,.22) 66%,transparent 71%)`,"250% 100%","sw 7s ease-in-out infinite"];
+  case"paillettes":return[[[18,22,1.3],[70,14,1],[42,46,1.4],[86,38,1],[12,62,1.2],[58,70,1],[90,82,1.3],[30,88,1.1],[64,30,.9]].map(([x,y,r])=>`radial-gradient(${r*1.3}px ${r*1.3}px at ${x}% ${y}%,#fff,transparent)`).join(","),"auto","tw 3s ease-in-out infinite alternate"];
+  case"brosse":return[`linear-gradient(115deg,transparent 30%,rgba(255,255,255,.4) 45%,transparent 60%),repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 1px,transparent 1px 3px)`,"250% 100%,auto","sw 6s ease-in-out infinite"];
+  default:return["none","auto","none"]}}
+function finCSS(i,f){const[id,cs]=FINS[i],sel=cs?`.cd.c-${cs}`:`.cd.f-${id}`;
+ const base=f.alpha<1?mix(f.paper,f.alpha*100):f.paper,t=texLayer(f),[sh,sz,an]=shineOf(f);
+ return `${sel}{--paper:${t?t+",":""}${base};--ink:${f.ink};--soft:${mix(f.ink,72)};--stat:${mix(f.ink,9)};--line:${mix(f.ink,22)};--shine:${sh};--blend:${f.blend};--so:${f.shine==="paillettes"?1:f.shO}}
+${sel} .sh{background-size:${sz};animation:${f.anim?an:"none"}}
+`}
+function rarCSS(n,r){let g;const m=`color-mix(in srgb,${r.dark},${r.mid})`;
+ if(r.style==="uni")g=r.mid;else if(r.style==="degrade")g=`linear-gradient(${r.angle}deg,${r.light},${r.mid} 55%,${r.dark})`;
+ else if(r.style==="arc")g=`linear-gradient(${r.angle}deg,#FF7EB6 0%,#FFD36E 14%,#8CF0B4 28%,#7CC8FF 42%,#C59BFF 56%,#FF7EB6 70%,#FFD36E 84%,#8CF0B4 100%)`;
+ else g=`linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 20%,${m} 38%,${r.light} 50%,${m} 62%,${r.mid} 80%,${r.dark} 100%)`;
+ const an=r.anim&&r.style!=="uni";
+ const glow=r.halo>0?`0 0 ${(1.8*r.halo).toFixed(2)}em ${r.style==="arc"?"rgba(255,190,240,.7)":mix(r.light,80)},`:"";
+ return `.cd.r-${n}{--frame:${g};background-size:${an?(r.style==="arc"?"400% 100%":"300% 100%"):"100% 100%"};animation:${an?`fr ${r.speed}s ${r.style==="arc"?"linear":"ease-in-out"} infinite alternate`:"none"};box-shadow:${glow}0 .7em 1.6em rgba(0,0,0,.4)}
+.cd.r-${n}::after{${r.spark?`content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:tw 1.6s ease-in-out infinite alternate`:"content:none"}}
+`}
+function designCSS(){const T=E.typo;
+ let c=`/* WikiCollector · design des cartes */
+.cd{border-radius:${E.rad}em;padding:${E.frame}em;font-family:${FONTS[T.body]}}
+.pp,.sh{border-radius:${E.inner}em}
+.nm{font-size:${E.nsz}em;font-family:${FONTS[T.title]};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper?"uppercase":"none"}}
+.st i,.st.fas i,.mbg{font-family:${FONTS[T.num]}}
 .il.img{aspect-ratio:${E.ratio}}
-`+(E.css||"")}
-function rng(k,l,min,max,st,u){return `<label class="rng"><span>${l}</span><input type="range" min="${min}" max="${max}" step="${st}" value="${E[k]}" data-k="${k}"><b>${(+E[k]).toFixed(st<1?2:0)}${u||""}</b></label>`}
-const ch=(k,v,l,ex)=>`<button class="ch" data-k="${k}" data-v="${v}" aria-pressed="${String(E[k])===String(v)}">${ex||""}${l}</button>`;
+`;
+ for(const n of [1,2,3,4,5])if(E.rar[n])c+=rarCSS(n,E.rar[n]);
+ FINS.forEach((_,i)=>{if(E.fin[i])c+=finCSS(i,E.fin[i])});
+ return c+(E.css?"/* CSS libre */\n"+E.css:"")}
+const upd=()=>{document.getElementById("edcss").textContent=designCSS()};
+/* interface */
+const fmt=(v,st)=>(+v).toFixed(st<.1?2:st<1?1:0);
+function rng(p,l,min,max,st,u){const v=getP(p);return `<label class="rng"><span>${l}</span><input type="range" min="${min}" max="${max}" step="${st}" value="${v}" data-p="${p}" data-t="n"><b>${fmt(v,st)}${u||""}</b></label>`}
+const chip=(p,v,l,t,ex)=>`<button class="ch" data-p="${p}" data-v="${v}" data-t="${t||""}" aria-pressed="${String(getP(p))===String(v)}">${ex||""}${l}</button>`;
+const col=(p,l)=>`<label class="col"><input type="color" value="${getP(p)}" data-p="${p}"><span>${l}</span></label>`;
+const sel=(p,opts,l,t)=>`<select class="ed-sel" data-p="${p}" data-t="${t||""}" aria-label="${l}">${opts.map(([v,x])=>`<option value="${v}" ${String(getP(p))===String(v)?"selected":""}>${x}</option>`).join("")}</select>`;
+function tgt(p,make){const[k,f]=p.includes(".")?p.split("."):[null,p];
+ if(k==="R"){if(!E.rar[E.r]){if(!make)return[RADEF[E.r],f];E.rar[E.r]=cl(RADEF[E.r])}return[E.rar[E.r],f]}
+ if(k==="F"){if(!E.fin[E.fi]){if(!make)return[FIDEF[E.fi],f];E.fin[E.fi]=cl(FIDEF[E.fi])}return[E.fin[E.fi],f]}
+ if(k==="T")return[E.typo,f];return[E,f]}
+const getP=p=>{const[o,f]=tgt(p,false);return o[f]};
+function setP(p,v,t){if(t==="n")v=+v;else if(t==="b")v=v===true||v==="true";const[o,f]=tgt(p,true);o[f]=v;if(p.startsWith("T.")&&p!=="T.preset")E.typo.preset="";keep()}
+function tabBody(){const rn=RN[E.r],fn=FINS[E.fi][2],hasImg=!!imgOf(),R=getP("R.style"),F=E.fin[E.fi]||FIDEF[E.fi];
+ switch(E.tab){
+ case"carte":return `<div class="grp"><span>Variante</span><div class="strip">${chip("fa",false,"Normale","b")}${chip("fa",true,"✦ Full art","b")}${E.mode==="one"?chip("mini",false,"Grande","b")+chip("mini",true,"Vignette","b"):""}</div>${E.fa&&!hasImg?`<p class="hint">Choisis une image : la full art n'existe qu'avec un visuel.</p>`:""}</div>
+<div class="grp"><span>Contenu</span><div class="row2">${sel("id",THEMES.flatMap(t=>t.cards.map(c=>[c.id,esc(c.name)])),"Carte")}${sel("imgSrc",IMGS,"Image")}</div>
+<div class="row2">${sel("m",[[0,"Sans maîtrise"],[.03,"Maîtrise +3 %"],[.06,"Maîtrise +6 %"],[.1,"Maîtrise +10 %"],[.15,"Maîtrise +15 %"]],"Maîtrise","n")}${sel("q",[[true,"★ Qualité"],[false,"Sans qualité"]],"Qualité","b")}</div>
+${E.imgSrc==="wiki"?`<p class="hint">Les images Wikipédia ne s'affichent que sur la version en ligne, pas dans l'aperçu Claude.</p>`:""}</div>`;
+ case"rar":return `<div class="grp"><span>Cadre · ${rn}${E.rar[E.r]?" · modifié":""}</span><div class="strip">${Object.entries(RST).map(([v,l])=>chip("R.style",v,l)).join("")}</div>
+${R==="arc"?"":`<div class="cols">${col("R.dark","Sombre")}${col("R.mid","Moyen")}${R==="uni"?"":col("R.light","Clair")}</div>`}
+${R==="uni"?"":rng("R.angle","Angle",0,360,5,"°")}</div>
+<div class="grp"><span>Brillance du cadre</span><div class="strip">${chip("R.anim",true,"Animée","b")}${chip("R.anim",false,"Fixe","b")}${chip("R.spark",true,"✦ Étincelles","b")}${chip("R.spark",false,"Sans étincelles","b")}</div>
+${rng("R.speed","Vitesse (s)",1,14,.5)}${rng("R.halo","Halo",0,1,.05)}</div>
+<div class="acts"><button class="ebtn" data-do="rres">Rétablir ${rn}</button></div>`;
+ case"fin":return `<div class="grp"><span>Intérieur · ${fn}${E.fin[E.fi]?" · modifié":""}</span><div class="cols">${col("F.paper","Papier")}${col("F.ink","Encre")}</div>${rng("F.alpha","Opacité du papier",0,1,.05)}</div>
+<div class="grp"><span>Texture</span><div class="strip">${Object.entries(TEX).map(([v,l])=>chip("F.tex",v,l)).join("")}</div>${F.tex==="none"?"":rng("F.texO","Intensité",0,1,.05)+rng("F.texS","Échelle",.4,3,.1)}</div>
+<div class="grp"><span>Brillance</span><div class="strip">${Object.entries(SHI).map(([v,l])=>chip("F.shine",v,l)).join("")}</div>${F.shine==="none"?"":`${F.shine==="paillettes"?"":rng("F.shO","Intensité",0,1,.05)}<div class="row2">${sel("F.blend",[["overlay","Superposition"],["screen","Écran"],["soft-light","Lumière douce"],["color-dodge","Densité −"],["multiply","Produit"],["normal","Normal"]],"Mélange")}${sel("F.anim",[[true,"Animée"],[false,"Fixe"]],"Animation","b")}</div>`}</div>
+<div class="acts"><button class="ebtn" data-do="fres">Rétablir ${fn}</button></div>`;
+ case"typo":return `<div class="grp"><span>Style typographique</span><div class="strip">${Object.keys(TPRE).map(k=>`<button class="ch" data-do="tpre" data-v="${k}" aria-pressed="${E.typo.preset===k}">${k}</button>`).join("")}</div></div>
+<div class="grp"><span>Polices</span><div class="tri"><label>Titre${sel("T.title",Object.keys(FONTS).map(f=>[f,f]),"Police du titre")}</label><label>Texte${sel("T.body",Object.keys(FONTS).map(f=>[f,f]),"Police du texte")}</label><label>Chiffres${sel("T.num",Object.keys(FONTS).map(f=>[f,f]),"Police des chiffres")}</label></div></div>
+<div class="grp"><span>Titre</span><div class="strip">${chip("T.upper",false,"Normal","b")}${chip("T.upper",true,"MAJUSCULES","b")}</div>
+<div class="row2">${sel("T.weight",[[500,"Medium"],[600,"Semi-gras"],[700,"Gras"],[800,"Extra-gras"],[900,"Black"]],"Graisse","n")}<span></span></div>
+${rng("T.track","Interlettrage",-.05,.2,.01,"em")}${rng("nsz","Taille du nom",.9,1.8,.05)}</div>
+<p class="hint">Hors ligne (aperçu Claude), les polices autres que Space Grotesk, Inter et IBM Plex Mono peuvent être remplacées par une police proche.</p>`;
+ case"forme":return `<div class="grp"><span>Forme</span>${rng("rad","Arrondi",0,2,.05)}${rng("frame","Épaisseur du cadre",0,1.2,.05)}${rng("inner","Arrondi intérieur",0,1.5,.05)}
+<div class="row2">${sel("ratio",[["4/3","Image 4:3"],["3/2","Image 3:2"],["1/1","Image carrée"],["16/9","Image 16:9"]],"Format de l'image")}<span></span></div></div>`;
+ case"css":return `<div class="grp"><span>CSS libre</span><textarea class="css" data-p="css" spellcheck="false" placeholder=".cd.r-4{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(E.css||"")}</textarea>
+<p class="hint">S'ajoute après tous les réglages. Classes : .cd (carte), .pp (intérieur), .r-1 à .r-5 (raretés, --frame), .f-standard .f-relief .f-negatif .f-poly, .c-verre .c-letterpress .c-nuit, .cd.fa (full art), .nm (nom), .il.img (image), .st (stats), .ft (mentions), .sh (calque de brillance).</p></div>
+<div class="acts"><button class="ebtn" data-do="copy">Copier tout le design en CSS</button><button class="ebtn" data-do="reset">Tout rétablir</button></div>`}}
 function render(){
-  document.getElementById("edcss").textContent=designCSS();
-  const hasImg=!!(BY[E.id]||{}).img;
-  const stage=E.mode==="one"
-    ?`<div class="stage one"><div class="tilt">${one(E.r,E.fi,E.mini)}</div></div>`
-    :`<div class="stage mx"><div class="mxg" style="--nc:${FINS.length}"><span></span>${FINS.map(f=>`<span class="colh">${f[2]}</span>`).join("")}${[1,2,3,4,5].map(r=>`<span class="lab">${RN[r]}</span>${FINS.map((f,i)=>`<div class="cell${r===E.r&&i===E.fi?" on":""}" data-pick="${r},${i}" title="${RN[r]} · ${f[2]}">${one(r,i,true)}</div>`).join("")}`).join("")}</div></div>`;
-  const ed=document.getElementById("ed"),pv=ed.querySelector(".panel"),st=pv?pv.scrollTop:0,ta=document.activeElement&&document.activeElement.matches("textarea.css");
-  if(ta){ed.querySelector(".stage").outerHTML=stage;return}
-  ed.innerHTML=`<div class="edmain"><div class="eh"><h1>Atelier des cartes</h1><div class="seg">${[["one","Une carte"],["mx","Matrice"]].map(([v,l])=>`<button data-k="mode" data-v="${v}" aria-pressed="${E.mode===v}">${l}</button>`).join("")}</div></div>${stage}</div>
-<div class="panel">
-<div class="grp"><span>Rareté</span><div class="strip">${[1,2,3,4,5].map(r=>ch("r",r,RN[r],`<i style="background:${RCOL[r]}"></i>`)).join("")}</div></div>
-<div class="grp"><span>Finition</span><div class="strip">${FINS.map((f,i)=>ch("fi",i,f[2])).join("")}</div></div>
-<div class="grp"><span>Variante</span><div class="strip">${ch("fa",false,"Normale")}${ch("fa",true,"✦ Full art")}${E.mode==="one"?ch("mini",false,"Grande")+ch("mini",true,"Vignette"):""}</div>${E.fa&&!hasImg?`<p class="hint">Cette carte n'a pas d'image : la full art n'est possible qu'avec un visuel.</p>`:""}</div>
-<div class="grp"><span>Contenu</span><div class="row2"><select class="ed-sel" data-k="id" aria-label="Carte">${THEMES.map(t=>`<optgroup label="${esc(t.name)}">${t.cards.map(c=>`<option value="${c.id}" ${c.id===E.id?"selected":""}>${esc(c.name)}${c.img?"":" (sans image)"}</option>`).join("")}</optgroup>`).join("")}</select>
-<select class="ed-sel" data-k="m" aria-label="Maîtrise">${[[0,"Sans maîtrise"],[.03,"Maîtrise +3 %"],[.06,"Maîtrise +6 %"],[.10,"Maîtrise +10 %"],[.15,"Maîtrise +15 %"]].map(([v,l])=>`<option value="${v}" ${+E.m===v?"selected":""}>${l}</option>`).join("")}</select></div>
-<div class="strip">${ch("img",true,"Avec image")}${ch("img",false,"Sans image")}${ch("q",true,"★ Qualité")}${ch("q",false,"Sans qualité")}</div></div>
-<div class="grp"><span>Dessin de la carte</span>
-${rng("rad","Arrondi",0,2,.05,"")}${rng("frame","Cadre",0,1.2,.05,"")}${rng("inner","Arrondi intérieur",0,1.5,.05,"")}${rng("nsz","Taille du nom",.9,1.8,.05,"")}
-<div class="row2"><select class="ed-sel" data-k="font" aria-label="Police du nom">${Object.keys(FONTS).map(f=>`<option ${f===E.font?"selected":""}>${f}</option>`).join("")}</select>
-<select class="ed-sel" data-k="ratio" aria-label="Format de l'image">${[["4/3","Image 4:3"],["3/2","Image 3:2"],["1/1","Image carrée"],["16/9","Image 16:9"]].map(([v,l])=>`<option value="${v}" ${v===E.ratio?"selected":""}>${l}</option>`).join("")}</select></div>
-<label class="rng"><span>Couleur du papier</span><input type="color" value="${E.paper}" data-k="paper" style="height:30px;border:0;background:none"><b></b></label></div>
-<div class="grp"><span>CSS libre</span><textarea class="css" data-k="css" spellcheck="false" placeholder=".r-4{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}&#10;.f-poly .pp{...}">${esc(E.css||"")}</textarea>
-<p class="hint">Classes utiles : .cd (carte), .pp (intérieur), .r-1 à .r-5 (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-prestige, .c-verre .c-letterpress .c-nuit, .cd.fa (full art), .nm (nom), .il.img (image), .st (stats), .ft (mentions).</p>
-<div class="acts"><button class="ebtn" data-do="copy">Copier les réglages en CSS</button><button class="ebtn" data-do="reset">Revenir au design actuel</button></div></div>
-</div>`;
-  const np=ed.querySelector(".panel");if(np)np.scrollTop=st;
-}
-function set(k,v){
-  if(k==="r"||k==="fi")v=+v;else if(k==="fa"||k==="mini"||k==="img"||k==="q")v=v===true||v==="true";
-  else if(["rad","frame","inner","nsz"].includes(k))v=+v;
-  E[k]=v;keep();render();
+ upd();
+ const stage=E.mode==="one"
+  ?`<div class="stage one"><div class="tilt">${one(E.r,E.fi,E.mini)}</div></div>`
+  :`<div class="stage mx"><div class="mxg" style="--nc:${FINS.length}"><span></span>${FINS.map((f,i)=>`<span class="colh${E.fin[i]?" mod":""}">${f[2]}</span>`).join("")}${[1,2,3,4,5].map(r=>`<span class="lab${E.rar[r]?" mod":""}">${RN[r]}</span>${FINS.map((f,i)=>`<div class="cell${r===E.r&&i===E.fi?" on":""}" data-pick="${r},${i}" title="${RN[r]} · ${f[2]}">${one(r,i,true)}</div>`).join("")}`).join("")}</div></div>`;
+ const ed=document.getElementById("ed"),pv=ed.querySelector(".pbody"),st=pv?pv.scrollTop:0;
+ const TABS=[["carte","Carte"],["rar","Rareté"],["fin","Finition"],["typo","Typo"],["forme","Forme"],["css","CSS"]];
+ ed.innerHTML=`<div class="edmain"><div class="eh"><h1>Atelier des cartes</h1><div class="seg">${[["one","Une carte"],["mx","Matrice"]].map(([v,l])=>`<button data-p="mode" data-v="${v}" aria-pressed="${E.mode===v}">${l}</button>`).join("")}</div></div>${stage}</div>
+<div class="panel"><div class="phead">
+<div class="strip">${[1,2,3,4,5].map(r=>chip("r",r,RN[r],"n",`<i style="background:${RCOL[r]}"></i>`).replace('class="ch"',`class="ch${E.rar[r]?" mod":""}"`)).join("")}</div>
+<div class="strip">${FINS.map((f,i)=>chip("fi",i,f[2],"n").replace('class="ch"',`class="ch${E.fin[i]?" mod":""}"`)).join("")}</div>
+<div class="tabs">${TABS.map(([v,l])=>`<button data-p="tab" data-v="${v}" aria-pressed="${E.tab===v}">${l}</button>`).join("")}</div></div>
+<div class="pbody">${tabBody()}</div></div>`;
+ const np=ed.querySelector(".pbody");if(np)np.scrollTop=st;
 }
 const ed=document.getElementById("ed");
 ed.addEventListener("click",e=>{
-  const p=e.target.closest("[data-pick]");if(p){const[r,i]=p.dataset.pick.split(",").map(Number);E.r=r;E.fi=i;E.mode="one";keep();render();return}
-  const b=e.target.closest("button[data-k]");if(b){set(b.dataset.k,b.dataset.v);return}
-  const d=e.target.closest("[data-do]");if(!d)return;
-  if(d.dataset.do==="reset"){const c=E.css;E=Object.assign({},DEF,{mode:E.mode,id:E.id,r:E.r,fi:E.fi,fa:E.fa,mini:E.mini,img:E.img,q:E.q,m:E.m});if(c&&!confirm("Effacer aussi le CSS libre ?"))E.css=c;keep();render()}
-  if(d.dataset.do==="copy"){const t=designCSS();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{d.textContent="Copié !";setTimeout(()=>d.textContent="Copier les réglages en CSS",1500)},()=>prompt("Copie ce CSS :",t))}
-});
-ed.addEventListener("input",e=>{const t=e.target;if(!t.dataset||!t.dataset.k)return;
-  if(t.type==="range"){E[t.dataset.k]=+t.value;keep();const b=t.parentNode.querySelector("b");if(b)b.textContent=(+t.value).toFixed(2);document.getElementById("edcss").textContent=designCSS();return}
-  if(t.matches("textarea.css")||t.type==="color"){E[t.dataset.k]=t.value;keep();document.getElementById("edcss").textContent=designCSS();return}});
-ed.addEventListener("change",e=>{const t=e.target;if(t.matches("select[data-k]"))set(t.dataset.k,t.value)});
+ const pk=e.target.closest("[data-pick]");if(pk){const[r,i]=pk.dataset.pick.split(",").map(Number);E.r=r;E.fi=i;E.mode="one";keep();render();return}
+ const b=e.target.closest("button[data-p]");if(b){setP(b.dataset.p,b.dataset.v,b.dataset.t);render();return}
+ const d=e.target.closest("[data-do]");if(!d)return;const k=d.dataset.do;
+ if(k==="tpre"){E.typo=Object.assign({preset:d.dataset.v},TPRE[d.dataset.v])}
+ if(k==="rres")delete E.rar[E.r];
+ if(k==="fres")delete E.fin[E.fi];
+ if(k==="reset"&&confirm("Revenir au design actuel du jeu ? Tous les réglages et le CSS libre seront effacés.")){const v={mode:E.mode,tab:E.tab,id:E.id,imgSrc:E.imgSrc,r:E.r,fi:E.fi,fa:E.fa,mini:E.mini,q:E.q,m:E.m};E=Object.assign(cl(DEF),v)}
+ if(k==="copy"){const t=designCSS();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{d.textContent="Copié !";setTimeout(()=>d.textContent="Copier tout le design en CSS",1500)},()=>prompt("Copie ce CSS :",t));return}
+ keep();render()});
+ed.addEventListener("input",e=>{const t=e.target,p=t.dataset&&t.dataset.p;if(!p||t.tagName==="SELECT")return;
+ setP(p,t.value,t.dataset.t);
+ if(t.type==="range"){const b=t.parentNode.querySelector("b");if(b)b.textContent=fmt(t.value,+t.step)+(b.textContent.match(/[°a-z]+$/)||[""])[0]}
+ upd()});
+ed.addEventListener("change",e=>{const t=e.target;if(t.tagName==="SELECT"&&t.dataset.p){setP(t.dataset.p,t.value,t.dataset.t);render()}else if(t.type==="range"||t.type==="color"){render()}});
 render();loadWiki(false);
 
 }
