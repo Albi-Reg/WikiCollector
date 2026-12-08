@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.8.0
+// @version      0.8.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -588,7 +588,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <div class="body"><div class="views">${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}<button class="chip add" data-a="saveview" data-hint="saveview" aria-label="Enregistrer la vue">${IC.disk} Vue</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => tileHTML(e, v)).join("")}</div>`}`; }).join("")}
       ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
-        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? `<div class="selbar"><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">${PI.per ? "Page" : "Tout"}</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
+        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? `<div class="selbar"><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">☑ ${PI.per ? "Page" : "Tout"}</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     watchMore();
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
     restore();
@@ -878,7 +878,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;padding:0 12px;font:15px Inter,system-ui,sans-serif}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
-  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:34px 0 calc(8px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;padding:0 12px}
+  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:30px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .dock .tools .ic{background:#2A2E35}#wcx .dock .q{border-color:#2E333A}
   #wcx .lay{display:contents}
   #wcx .fiche,#wcx .scrim,#wcx .sheet,#wcx .selbar{z-index:10}
   #wcx .vchip i{font-style:normal;margin-right:5px}#wcx .vchip.ico{padding:5px 10px;font-size:16px;line-height:1.2}#wcx .vchip.ico i{margin:0}
@@ -932,7 +932,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* pagination, sélection, actions */
   #wcx .pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:16px 0 70px;color:#B9B4AA;font-weight:600}#wcx .pager .ic:disabled{opacity:.3}
   #wcx .more,#wcx .endl{text-align:center;padding:18px 0 70px;color:#6E6A63;font-size:12px}
-  #wcx .selbar{align-items:center}#wcx .selbar .btn{flex:none;padding:10px 12px}#wcx .selbar .selc{flex:1;color:#B9B4AA;font-size:13px}#wcx .selbar .selc b{color:#F2EFE8;font-size:15px}
+  #wcx .selbar{align-items:center}#wcx .selbar .ic{background:#2A2E35}#wcx .selbar .btn{flex:none;padding:10px 12px}#wcx .selbar .selc{flex:1;color:#B9B4AA;font-size:13px}#wcx .selbar .selc b{color:#F2EFE8;font-size:15px}
   #wcx .btn.danger{background:#E5484D;color:#fff}#wcx .btn:disabled{opacity:.4}
   #wcx .alist{display:flex;flex-direction:column;gap:4px;margin-top:4px}#wcx .alist button{display:flex;align-items:center;gap:12px;border:0;background:#1C1F24;border-radius:12px;padding:13px 14px;font-weight:600;text-align:left}#wcx .alist b{width:22px;text-align:center;color:#F5B544}#wcx .alist .dz{color:#FF8A8E}#wcx .alist .dz b{color:#FF8A8E}#wcx .alist button:disabled{opacity:.35}
   #wcx .big{font-size:16px;margin:6px 0 10px}#wcx .warn{color:#FFB224;font-weight:600;font-size:13px}
@@ -965,6 +965,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* retour au toucher */
   #wcx button,#wcx .ib{transition:transform .08s ease,filter .08s ease,box-shadow .2s}#wcx button:active:not(:disabled),#wcx a.ib:active{transform:scale(.93);filter:brightness(1.25)}
   #wcx .tile:active .cd{transform:scale(.97)}
+  #wcx .sec:active,#wcx .gh:active,#wcx .finfo:active{transform:none!important;filter:none!important}
   #wcx .wait{pointer-events:none;position:relative;color:transparent!important}#wcx .wait::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid #F5B544;border-right-color:transparent;animation:wcxspin .8s linear infinite}
   #wcx .ib.pulse{box-shadow:0 0 0 0 rgba(245,181,68,.7);animation:wcxpulse 1.4s ease-out infinite;color:#F5B544}@keyframes wcxpulse{0%{box-shadow:0 0 0 0 rgba(245,181,68,.6)}100%{box-shadow:0 0 0 12px rgba(245,181,68,0)}}
   /* file de prix */
