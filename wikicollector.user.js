@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.5.0
+// @version      0.5.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -32,7 +32,7 @@
   let PRICES = load("prices", {});       // card id -> { RAR: {avg, n, week, at} }
   let VIEWS = load("views", [{ id: "tous", name: "Toutes", group: "none", sort: "recent", rar: [], tags: [], fav: false, priced: false, cols: 3, q: "", img: "all", fold: [], per: 100 }]);
   let UI = load("ui", { view: "tous", open: false });
-  let PAGE = {}, SHOWN = 150; // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
+  let PAGE = {}, SHOWN = 150, growOK = true; // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
 
   /* ---------- design des cartes (réglages > design, mode développeur) ---------- */
   const FINS = { standard: "Standard", relief: "Relief", negatif: "Négatif", poly: "Polychrome", verre: "Verre", letterpress: "Letterpress", nuit: "Nuit étoilée" };
@@ -435,7 +435,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <div class="row end"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
   }
   function pagerHTML(PI, total) {
-    if (!PI.per) return PI.more ? `<div class="more">Chargement de la suite…</div>` : `<div class="endl">${total} carte${total > 1 ? "s" : ""}</div>`;
+    if (!PI.per) return PI.more ? `<div class="more"><button class="btn ghost" data-a="growmore">Afficher 150 cartes de plus</button><small>${Math.min(SHOWN, total)} / ${total}</small></div>` : `<div class="endl">${total} carte${total > 1 ? "s" : ""}</div>`;
     if (PI.pages < 2) return "";
     return `<nav class="pager"><button class="ic" data-a="pg" data-d="-1" ${PI.page ? "" : "disabled"} aria-label="Page précédente">‹</button><span>Page ${PI.page + 1} / ${PI.pages}</span><button class="ic" data-a="pg" data-d="1" ${PI.page < PI.pages - 1 ? "" : "disabled"} aria-label="Page suivante">›</button></nav>`;
   }
@@ -497,13 +497,20 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}</button>`).join("")}</div>`}`; }).join("")}
       ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? `<div class="selbar"><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">${PI.per ? "Toute la page" : "Tout"}</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button></div>` : ""}${sheet ? sheetHTML(v) : ""}${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}`;
     const sent = root.querySelector(".more");
-    if (sent && "IntersectionObserver" in window) { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); SHOWN += 150; render(); } }, { root: root.querySelector(".body"), rootMargin: "600px" }); io.observe(sent); }
+    if (sent && !sheet && SHOWN < 1500 && "IntersectionObserver" in window) { const io = new IntersectionObserver(es => { if (!growOK || !es.some(x => x.isIntersecting)) return; io.disconnect(); growOK = false; SHOWN += 150; render(); }, { root: root.querySelector(".body"), rootMargin: "400px" }); io.observe(sent); }
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
+  }
+  function renderSheet() {
+    const w = root.querySelector(".sheetwrap"); if (!w) return render();
+    const b = w.querySelector(".sbody"), y = b ? b.scrollTop : 0;
+    w.outerHTML = sheetHTML(cur());
+    const b2 = root.querySelector(".sheetwrap .sbody"); if (b2) b2.scrollTop = y;
   }
   function sheetHTML(v) {
     const tags = allTags();
     const chip = (k, val, label, on) => `<button class="chip${on ? " on" : ""}" data-a="set" data-k="${k}" data-v="${esc(val)}">${label}</button>`;
-    return `<div class="scrim" data-a="sheetx"></div><div class="sheet"><div class="grab"></div>
+    const n = listFor(v).length;
+    return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div><button class="ic" data-a="sheetx" aria-label="Fermer">✕</button></div><div class="sbody">
       <h4>Regrouper</h4><div class="row">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k)).join("")}</div>
       <h4>Trier par</h4><div class="row">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k)).join("")}</div>
       <h4>Densité</h4><div class="row">${[1, 2, 3, 4].map(c => chip("cols", c, c + " par ligne", v.cols === c)).join("")}</div>
@@ -513,7 +520,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
       <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>
       <h4>Synchronisation</h4><div class="row"><button class="chip" data-a="fullsync">⟳ Synchro complète</button><span class="sm" style="align-self:center">${META.fullAt ? "dernière " + ago(META.fullAt) + " · " : ""}relit tout et retire les cartes vendues ou recyclées</span></div>
-      <div class="row end">${v.id !== "tous" ? `<button class="btn ghost" data-a="renview">Renommer</button><button class="btn ghost" data-a="delview">Supprimer</button>` : ""}<button class="btn" data-a="sheetx">OK</button></div></div>`;
+      </div><div class="sfoot">${v.id !== "tous" ? `<button class="btn ghost" data-a="renview">Renommer</button><button class="btn ghost" data-a="delview">Supprimer</button>` : ""}<button class="btn ghost" data-a="saveview">＋ Enregistrer la vue</button><button class="btn" data-a="sheetx">Valider</button></div></div></div>`;
   }
   function ficheTags(e) {
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
@@ -622,21 +629,23 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "sync": sync(false); return;
       case "fullsync": sheet = null; sync(true); return;
       case "sheet": sheet = true; break;
-      case "sheetx": sheet = null; break;
+      case "sheetx": sheet = null; growOK = true; break;
       case "view": UI.view = el.dataset.id; SHOWN = 150; saveUI(); break;
       case "saveview": {
         const name = prompt("Nom de la vue :", v.id === "tous" ? "Ma vue" : v.name); if (!name) return;
         const nv = Object.assign({}, v, { id: "v" + Date.now().toString(36), name });
         VIEWS.push(nv); UI.view = nv.id; saveViews(); saveUI(); break;
       }
-      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; v.name = name.trim(); saveViews(); break; }
+      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; v.name = name.trim(); saveViews(); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
       case "delview": if (!confirm(`Supprimer la vue « ${v.name} » ?`)) return; VIEWS = VIEWS.filter(x => x !== v); UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SHOWN = 150;
         if (k === "rar" || k === "tags") { const s = new Set(v[k]); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
         else if (k === "fav" || k === "priced" || k === "nofav" || k === "notag") { v[k] = !v[k]; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
-        saveViews(); break;
+        saveViews();
+        if (sheet) { renderSheet(); return; }
+        break;
       }
       case "fiche": ficheId = el.dataset.id; if (!TAGS.length) loadTags().then(() => { if (ficheId) render(); }); break;
       case "ftag": {
@@ -663,6 +672,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
       case "recycle": { if (busy) return; const ids = [...SEL].filter(id => DB[id] && !DB[id].starred); busy = true; render();
         recycle(ids).then(j => { toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}`); SEL = new Set(); actSheet = null; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+      case "growmore": SHOWN += 150; break;
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = true; break;
       case "dclose": designOpen = false; break;
@@ -774,6 +784,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* panneau affichage */
   #wcx .scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
   #wcx .sheet{position:absolute;left:0;right:0;bottom:0;max-height:82%;overflow-y:auto;background:#16191D;border-radius:18px 18px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom))}
+  #wcx .sheet.vs{display:flex;flex-direction:column;overflow:hidden;padding:0;max-height:88%}
+  #wcx .shead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 8px;border-bottom:1px solid #262A30}#wcx .shead b{display:block;font-size:15px}#wcx .shead small{color:#8E8A82;font-size:12px}
+  #wcx .sbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
+  #wcx .sfoot{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #262A30;background:#16191D}#wcx .sfoot .btn{padding:10px 12px}
+  #wcx .more{display:flex;flex-direction:column;align-items:center;gap:6px}
   #wcx .grab{width:40px;height:4px;border-radius:9px;background:#3A3F46;margin:4px auto 6px}
   #wcx .sheet h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82}
   #wcx .row{display:flex;flex-wrap:wrap;gap:6px}#wcx .row.end{justify-content:flex-end;margin-top:16px}#wcx .row.tags{max-height:160px;overflow-y:auto}
@@ -824,6 +839,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => root.addEventListener(n, () => clearTimeout(lpT), true));
     root.addEventListener("click", ev => { if (lpFired && ev.target.closest("[data-long]")) { ev.stopImmediatePropagation(); ev.preventDefault(); lpFired = false; } }, true);
     root.addEventListener("contextmenu", ev => { if (ev.target.closest("[data-long]")) ev.preventDefault(); });
+    root.addEventListener("scroll", ev => { if (ev.target.classList && ev.target.classList.contains("body")) growOK = true; }, true);
     root.addEventListener("error", ev => { const im = ev.target; if (im.tagName !== "IMG" || !im.dataset.raw) return; if (!im.dataset.tried) { im.dataset.tried = "1"; im.src = im.dataset.raw; } else im.remove(); }, true);
     root.addEventListener("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !root.contains(el)) return; if (el.tagName === "A") return; ev.preventDefault(); act(el.dataset.a, el); });
     let qT;
