@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.5.1
+// @version      0.6.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -32,7 +32,9 @@
   let PRICES = load("prices", {});       // card id -> { RAR: {avg, n, week, at} }
   let VIEWS = load("views", [{ id: "tous", name: "Toutes", group: "none", sort: "recent", rar: [], tags: [], fav: false, priced: false, cols: 3, q: "", img: "all", fold: [], per: 100 }]);
   let UI = load("ui", { view: "tous", open: false });
-  let PAGE = {}, SHOWN = 150, growOK = true; // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
+  let PAGE = {}, SHOWN = 150, growOK = true;
+  let QUEUE = load("pq", []), qMode = false; const saveQ = () => store("pq", QUEUE);
+  let CS = load("cardstyle", {}); const saveCS = () => store("cardstyle", CS); // style propre à une carte (clé : id de la carte) // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
 
   /* ---------- design des cartes (réglages > design, mode développeur) ---------- */
   const FINS = { standard: "Standard", relief: "Relief", negatif: "Négatif", poly: "Polychrome", verre: "Verre", letterpress: "Letterpress", nuit: "Nuit étoilée" };
@@ -134,12 +136,15 @@ ${sel} .pp *{text-shadow:0 .05em .2em rgba(0,0,0,.35)}
     return `${sel} .im::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:${layers};mix-blend-mode:${gloss && !t ? "screen" : "multiply"};opacity:${Math.min(1, 0.4 + k * 0.6).toFixed(2)};box-shadow:inset 0 ${(0.07 * k).toFixed(3)}em ${(0.14 * k).toFixed(3)}em rgba(255,255,255,${(0.6 * k).toFixed(2)}),inset 0 -${(0.09 * k).toFixed(3)}em ${(0.18 * k).toFixed(3)}em rgba(0,0,0,${(0.45 * k).toFixed(2)})}
 ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) contrast(${(1 + 0.05 * k).toFixed(2)})}` : ""}`;
   }
+  function frameGrad(r) {
+    const m = `color-mix(in srgb,${r.dark},${r.mid})`;
+    if (r.style === "uni") return r.mid;
+    if (r.style === "degrade") return `linear-gradient(${r.angle}deg,${r.light},${r.mid} 55%,${r.dark})`;
+    if (r.style === "arc") return `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 16%,${r.light} 33%,${r.dark} 50%,${r.mid} 66%,${r.light} 83%,${r.dark} 100%)`;
+    return `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 20%,${m} 38%,${r.light} 50%,${m} 62%,${r.mid} 80%,${r.dark} 100%)`;
+  }
   function rarCSS(n, r) {
-    let g; const m = `color-mix(in srgb,${r.dark},${r.mid})`;
-    if (r.style === "uni") g = r.mid;
-    else if (r.style === "degrade") g = `linear-gradient(${r.angle}deg,${r.light},${r.mid} 55%,${r.dark})`;
-    else if (r.style === "arc") g = `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 16%,${r.light} 33%,${r.dark} 50%,${r.mid} 66%,${r.light} 83%,${r.dark} 100%)`;
-    else g = `linear-gradient(${r.angle}deg,${r.dark} 0%,${r.mid} 20%,${m} 38%,${r.light} 50%,${m} 62%,${r.mid} 80%,${r.dark} 100%)`;
+    const g = frameGrad(r);
     const an = r.anim && r.style !== "uni";
     const glow = r.halo > 0 ? `0 0 ${(1.8 * r.halo).toFixed(2)}em ${mix(r.style === "arc" ? r.mid : r.light, 80)},` : "";
     return `#wcx .cd.r-${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
@@ -197,6 +202,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         if (a != null) { rec[rar] = { avg: Math.round(a), n: w.count ?? w.sales ?? w.n ?? null, week: w.start || null, at: Date.now() }; break; }
       }
     }
+    rec._checked = Date.now();
     PRICES[cardId] = rec; savePrices();
   }
   /* identifiants de session : recopiés des requêtes que le site envoie lui-même à sa base Supabase */
@@ -319,14 +325,17 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     } catch (e) { toast(e.message || "Synchronisation impossible."); }
     syncing = null; render();
   }
-  async function refreshPrice(cardId) {
+  async function refreshPrice(cardId, rar) {
+    let ok = false;
     try {
       const r = await nativeFetch(`/api/marketplace/cards/${cardId}/price-history`, { credentials: "same-origin" });
       if (!r.ok) throw 0;
       absorbPrice(cardId, await r.json());
-      toast("Prix actualisé");
-    } catch (e) { toast("Prix indisponible pour le moment."); }
-    render();
+      const x = (PRICES[cardId] || {})[rar];
+      toast(x ? `✓ Prix actualisé : ${nf(x.avg)} W` : "✓ Prix actualisé : aucune vente récente");
+      ok = true;
+    } catch (e) { toast("✕ Prix indisponible pour le moment."); }
+    return ok;
   }
 
   /* ---------- données ---------- */
@@ -407,7 +416,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
-    return `<div class="cd r-${r} f-${finOf(r)}${mini ? " mini" : ""}"><div class="pp">
+    const cs = CS[c.id], fin = (cs && cs.fin) || finOf(r), fr = cs && cs.frame ? `style="--frame:${frameGrad(Object.assign({}, D.rar[r], cs.frame))}"` : "";
+    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs ? " cust" : ""}" ${fr}><div class="pp">
       <div class="top"><span class="rb">${r}</span>${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}</div>
       ${hasImg(e) ? `<div class="im"><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (th => th ? `<div class="im th" style="--th:${th[2]}" title="${th[0]}"><span>${th[1]}</span></div>` : `<div class="im">W</div>`)(themeOf(c))}
       <div class="nm">${esc(c.wikipedia_title)}</div>
@@ -465,9 +475,19 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <button data-a="actmode" data-m="untag"><b>✕</b>Retirer une étiquette</button>
         <button data-a="bstar" data-on="1" ${anyOff ? "" : "disabled"}><b>★</b>Ajouter aux favoris</button>
         <button data-a="bstar" data-on="0" ${anyOn ? "" : "disabled"}><b>☆</b>Retirer des favoris</button>
+        <button data-a="qadd"><b>₩</b>Ajouter à la file de prix</button>
         <button class="dz" data-a="actmode" data-m="recycle"><b>♲</b>Recycler…</button>
         <button data-a="selnone"><b>○</b>Tout désélectionner</button>
       </div></div>`;
+  }
+  let hapEl = null;
+  function haptic() {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(8); return; }
+      // iPhone : Safari (iOS 18+) donne un retour haptique quand on bascule un interrupteur système ; astuce non officielle
+      if (!hapEl) { hapEl = document.createElement("label"); hapEl.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0"; hapEl.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(hapEl); }
+      hapEl.click();
+    } catch (e) {}
   }
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200); }
 
@@ -492,7 +512,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       ${syncing ? `<div class="bar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
       <div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic${SEL ? " on" : ""}" data-a="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>
-      <div class="views">${VIEWS.map(x => `<button class="chip${x.id === v.id ? " on" : ""}" data-a="view" data-id="${x.id}">${esc(x.name)}</button>`).join("")}<button class="chip add" data-a="saveview">＋ Enregistrer la vue</button></div>
+      <div class="views">${VIEWS.map(x => `<button class="chip${x.id === v.id ? " on" : ""}" data-a="view" data-id="${x.id}">${esc(x.name)}</button>`).join("")}<button class="chip add" data-a="saveview">＋ Enregistrer la vue</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}</div>
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}</button>`).join("")}</div>`}`; }).join("")}
       ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? `<div class="selbar"><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">${PI.per ? "Toute la page" : "Tout"}</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button></div>` : ""}${sheet ? sheetHTML(v) : ""}${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}`;
@@ -527,30 +547,39 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
     const list = [...use.values()].sort((a, b) => (on.has(b.id) - on.has(a.id)) || b.n - a.n || a.name.localeCompare(b.name, "fr"));
-    return list.map(t => `<button class="ft${on.has(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" title="${esc(t.name)}" ${busy ? "disabled" : ""}>${esc(t.name)}</button>`).join("");
+    const EMO = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
+    return list.map(t => { const em = t.name.match(EMO); return `<button class="ft${on.has(t.id) ? " on" : ""}${em ? " emo" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
   }
   function ficheHTML() {
     const e = DB[ficheId]; if (!e) return "";
     const c = e.card, p = PRICES[c.id] || {}, r = rarOf(e);
-    const L = listFor(cur()), i = L.findIndex(x => x.id === ficheId);
-    const rows = Object.entries(p).sort((a, b) => RAR.indexOf(b[0]) - RAR.indexOf(a[0]));
-    return `<div class="fiche" data-swipe="1">
+    const L = qMode ? QUEUE.map(id => DB[id]).filter(Boolean) : listFor(cur()), i = L.findIndex(x => x.id === ficheId);
+    const cs = CS[c.id] || {}, rf = Object.assign({}, D.rar[r], cs.frame || {});
+    const rows = Object.entries(p).filter(([k]) => RAR.includes(k)).sort((a, b) => RAR.indexOf(b[0]) - RAR.indexOf(a[0]));
+    return `<div class="fiche${qMode ? " qm" : ""}" data-swipe="1">
+      ${qMode ? `<div class="qbar"><b>₩ File de prix</b><span>${i + 1} / ${QUEUE.length}${p._checked ? " · déjà vérifiée " + ago(p._checked) : ""}</span><button class="chip" data-a="qskip">Passer</button><button class="chip" data-a="qquit">Quitter</button></div>` : ""}
       <div class="fmain"><div class="fcard">${card(e, false)}</div>
         <div class="fcol">
           <a class="ib" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire sur Wikipédia">W</a>
-          <button class="ib" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen">₩</button>
+          <button class="ib${qMode ? " pulse" : ""}" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen">₩</button>
           <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}">★</button>
           <button class="ib" data-a="tagsheet" title="Chercher ou créer une étiquette">#</button>
           <div class="ftags">${ficheTags(e)}</div>
         </div></div>
       <div class="finfo">
-        <div class="pz"><span>Prix moy. ${r}</span><b>${p[r] ? nf(p[r].avg) + " W" : "—"}</b><small>${p[r] ? ago(p[r].at) : "touche ₩"}</small></div>
+        <div class="pz"><span>Prix moy. ${r}</span><b>${p[r] ? nf(p[r].avg) + " W" : p._checked ? "Aucune vente" : "—"}</b><small>${p[r] ? "vérifié " + ago(p[r].at) : p._checked ? "vérifié " + ago(p._checked) : "touche ₩"}</small></div>
         <div><span>Qualité</span><b>${c.q_score ?? "—"}</b></div><div><span>Vues/mois</span><b>${nf(c.pageviews)}</b></div>
         <div><span>Exempl.</span><b>${e.count || 1}</b></div><div><span>Obtenue</span><b>${e.obtained_at ? new Date(e.obtained_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—"}</b></div>
         ${rows.filter(([k]) => k !== r).map(([k, x]) => `<div><span>Prix ${k}</span><b>${nf(x.avg)}</b></div>`).join("")}
+        <section class="fstyle"><h5>Style de cette carte${CS[c.id] ? ' <button class="lnk" data-a="csreset">Rétablir le style de la rareté</button>' : ""}</h5>
+          <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${l}</button>`).join("")}</div>
+          <div class="strip">${[["", "Cadre de la rareté"]].concat(Object.entries(RST)).map(([v, l]) => `<button class="chip${((cs.frame && cs.frame.style) || "") === v ? " on" : ""}" data-a="csframe" data-v="${v}">${l}</button>`).join("")}</div>
+          ${cs.frame ? `<div class="cscol">${(rf.style === "uni" ? [["mid", "Couleur"]] : [["dark", "1"], ["mid", "2"], ["light", "3"]]).map(([k, l]) => `<label><input type="color" value="${rf[k]}" data-cs="${k}"><span>${l}</span></label>`).join("")}</div>` : ""}
+          <div class="frow"><button class="btn danger" data-a="recycle1" ${e.starred ? "disabled" : ""}>♲ Recycler</button>${e.starred ? '<span class="sm">Carte en favori (verrouillée) : retire le favori pour la recycler.</span>' : ""}</div>
+        </section>
       </div>
       <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
-        <button class="back" data-a="fichex">Retour <small>${i + 1}/${L.length}</small></button>
+        <button class="back" data-a="fichex">${qMode ? "Quitter la file" : "Retour"} <small>${i + 1}/${L.length}</small></button>
         <button data-a="nav" data-d="1" ${i >= L.length - 1 ? "disabled" : ""} aria-label="Carte suivante">›</button></nav></div>`;
   }
 
@@ -656,8 +685,29 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         return;
       }
       case "fichex": ficheId = null; break;
-      case "nav": { const L = listFor(v), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
-      case "price": refreshPrice(el.dataset.id); return;
+      case "nav": { const L = qMode ? QUEUE.map(id => DB[id]).filter(Boolean) : listFor(v), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
+      case "qskip": { const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0]; break; }
+      case "qquit": qMode = false; ficheId = null; break;
+      case "qopen": if (!QUEUE.length) return; qMode = true; ficheId = QUEUE.find(id => DB[id]) || null; if (!ficheId) { QUEUE = []; saveQ(); qMode = false; } break;
+      case "qclear": if (!confirm("Vider la file de prix ?")) return; QUEUE = []; saveQ(); break;
+      case "qadd": { const n0 = QUEUE.length; for (const id of SEL) if (!QUEUE.includes(id)) QUEUE.push(id); saveQ(); toast(`₩ ${QUEUE.length - n0} carte(s) ajoutée(s) à la file de prix`); actSheet = null; SEL = null; break; }
+      case "csfin": { const id = DB[ficheId].card.id, o = CS[id] || {}; if (el.dataset.v) o.fin = el.dataset.v; else delete o.fin; if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); break; }
+      case "csframe": { const e = DB[ficheId], id = e.card.id, o = CS[id] || {}; if (el.dataset.v) { const b = D.rar[rarOf(e)]; o.frame = Object.assign({ dark: b.dark, mid: b.mid, light: b.light, angle: b.angle }, o.frame || {}, { style: el.dataset.v }); } else delete o.frame; if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); break; }
+      case "csreset": delete CS[DB[ficheId].card.id]; saveCS(); break;
+      case "recycle1": {
+        const e = DB[ficheId]; if (!e || e.starred || busy) return;
+        if (!confirm(`Recycler « ${e.card.wikipedia_title} » (${RN[rarOf(e)]}, ${e.count || 1} exemplaire${(e.count || 1) > 1 ? "s" : ""}) ? C'est irréversible.`)) return;
+        const L = qMode ? QUEUE.map(id => DB[id]).filter(Boolean) : listFor(v), i = L.findIndex(x => x.id === ficheId), next = L[i + 1] || L[i - 1];
+        busy = true; el.classList.add("wait");
+        recycle([e.id]).then(j => { toast(`✓ Carte recyclée${j.balance != null ? " · solde " + nf(j.balance) : ""}`); QUEUE = QUEUE.filter(x => x !== e.id); saveQ(); ficheId = next && DB[next.id] ? next.id : null; if (!ficheId) qMode = false; }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); });
+        return;
+      }
+      case "price": {
+        if (busy) return; busy = true; el.classList.add("wait");
+        const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        return;
+      }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.fold || []); s2.has(k) ? s2.delete(k) : s2.add(k); v.fold = [...s2]; saveViews(); break; }
       case "selmode": SEL = SEL ? null : new Set(); actSheet = null; break;
       case "selall": { const L = listFor(v), PI = pageInfo(v, L); (PI.per ? PI.slice : L).forEach(e => SEL.add(e.id)); toast(`${SEL.size} cartes sélectionnées`); break; }
@@ -789,6 +839,21 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .sbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
   #wcx .sfoot{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #262A30;background:#16191D}#wcx .sfoot .btn{padding:10px 12px}
   #wcx .more{display:flex;flex-direction:column;align-items:center;gap:6px}
+  /* retour au toucher */
+  #wcx button,#wcx .ib{transition:transform .08s ease,filter .08s ease,box-shadow .2s}#wcx button:active:not(:disabled),#wcx a.ib:active{transform:scale(.93);filter:brightness(1.25)}
+  #wcx .tile:active .cd{transform:scale(.97)}
+  #wcx .wait{pointer-events:none;position:relative;color:transparent!important}#wcx .wait::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid #F5B544;border-right-color:transparent;animation:wcxspin .8s linear infinite}
+  #wcx .ib.pulse{box-shadow:0 0 0 0 rgba(245,181,68,.7);animation:wcxpulse 1.4s ease-out infinite;color:#F5B544}@keyframes wcxpulse{0%{box-shadow:0 0 0 0 rgba(245,181,68,.6)}100%{box-shadow:0 0 0 12px rgba(245,181,68,0)}}
+  /* file de prix */
+  #wcx .qbar{flex:none;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#2A2416;color:#F5B544;font-size:12px}#wcx .qbar b{font-size:13px}#wcx .qbar span{flex:1;color:#D8C9A0}#wcx .qbar .chip{padding:5px 10px;font-size:12px}
+  #wcx .chip.qchip{color:#F5B544;border-color:#F5B54477}
+  /* style de la carte dans la fiche */
+  #wcx .fstyle{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin-top:6px}#wcx .fstyle h5{margin:4px 0 0;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  #wcx .fstyle .strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:1px}#wcx .fstyle .strip::-webkit-scrollbar{display:none}#wcx .fstyle .chip{padding:6px 10px;font-size:12px}
+  #wcx .lnk{border:0;background:none;color:#F5B544;font-size:11px;text-transform:none;letter-spacing:0;padding:0}
+  #wcx .cscol{display:flex;gap:14px}#wcx .cscol label{display:flex;align-items:center;gap:6px;font-size:12px;color:#B9B4AA}#wcx .cscol input{width:34px;height:34px;border:1px solid #2E333A;border-radius:9px;padding:2px;background:#1C1F24}
+  #wcx .frow{display:flex;align-items:center;gap:10px;margin-top:2px}#wcx .frow .btn{flex:none}
+  #wcx .cd.cust .top::after{content:"✎";margin-left:.3em;opacity:.6}
   #wcx .grab{width:40px;height:4px;border-radius:9px;background:#3A3F46;margin:4px auto 6px}
   #wcx .sheet h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82}
   #wcx .row{display:flex;flex-wrap:wrap;gap:6px}#wcx .row.end{justify-content:flex-end;margin-top:16px}#wcx .row.tags{max-height:160px;overflow-y:auto}
@@ -799,11 +864,14 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .fcol{flex:none;width:48px;display:flex;flex-direction:column;gap:8px;align-items:center}
   #wcx .ib{width:44px;height:44px;border-radius:14px;border:0;background:#1C1F24;display:grid;place-items:center;font:700 18px Georgia,serif;color:#F2EFE8;text-decoration:none}
   #wcx .ib.ro{color:#4A4E55}#wcx .ib.ro.on{color:#F5B544}
-  #wcx .fcol{overflow:hidden;contain:size}#wcx .ftags{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;width:52px;padding-bottom:6px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
-  #wcx .ft{flex:none;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);background:transparent;color:#D8D4CC;border-radius:99px;font:600 9px Inter,sans-serif;padding:4px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}#wcx .ft.on{background:var(--c);color:#111316;border-color:var(--c)}
+  #wcx .fcol{overflow:hidden;contain:size;width:54px!important}#wcx .ftags{padding-top:2px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;width:52px;padding-bottom:6px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
+  #wcx .ft{flex:none;display:block;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);background:transparent;color:#D8D4CC;border-radius:99px;font:600 9.5px Inter,sans-serif;letter-spacing:-.02em;padding:4px 3px 4px 6px;white-space:nowrap;overflow:hidden;width:100%;text-align:left}
+  #wcx .ft span{display:block;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 72%,transparent);mask-image:linear-gradient(90deg,#000 72%,transparent)}
+  #wcx .ft.on{background:var(--c);color:#111316;border-color:var(--c)}
+  #wcx .ft.emo{width:32px;height:32px;padding:0;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:15px;text-align:center;border-width:1.5px}
   #wcx .fmain .fcol{align-self:stretch}
   #wcx .finfo{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0 6px;align-content:start}
-  #wcx .finfo div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .finfo .pz{grid-row:span 2;justify-content:center}#wcx .finfo span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .finfo b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .finfo .pz b{font-size:16px;color:#F5B544}#wcx .finfo small{font-size:10px;color:#6E6A63}
+  #wcx .finfo>div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .finfo .pz{grid-row:span 2;justify-content:center}#wcx .finfo>div>span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .finfo>div>b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .finfo .pz b{font-size:16px;color:#F5B544}#wcx .finfo>div>small{font-size:10px;color:#6E6A63}
   #wcx .ib.star{color:#4A4E55}#wcx .ib.star.on{color:#F5B544}
   #wcx .fbar{flex:none;display:flex;gap:8px;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
   #wcx .fbar button{height:48px;border:0;border-radius:14px;background:#1C1F24;font-size:22px;width:56px}#wcx .fbar .back{flex:1;font-size:15px;font-weight:700}#wcx .fbar small{color:#8E8A82;font-weight:500;margin-left:6px}#wcx .fbar button:disabled{opacity:.3}
@@ -819,6 +887,10 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     root.innerHTML = `<button class="fab" data-a="open">◈ Ma collection</button><div class="app"></div><div class="toast"></div>`;
     document.body.appendChild(root);
     root.addEventListener("input", ev => {
+      const t = ev.target;
+      if (t.dataset && t.dataset.cs && ficheId) { const e = DB[ficheId], o = CS[e.card.id]; if (!o || !o.frame) return; o.frame[t.dataset.cs] = t.value; saveCS(); const cd = root.querySelector(".fcard .cd"); if (cd) cd.style.setProperty("--frame", frameGrad(Object.assign({}, D.rar[rarOf(e)], o.frame))); return; }
+    });
+    root.addEventListener("input", ev => {
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
       dset(p, t.value, t.dataset.t);
       if (t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; }
@@ -828,6 +900,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       const t = ev.target;
       if (t.tagName === "SELECT" && t.dataset.dp) { dset(t.dataset.dp, t.value, t.dataset.t); render(); return; }
       if (t.dataset && t.dataset.dp && t.type === "range") { render(); return; }
+      if (t.dataset && t.dataset.cs) { render(); return; }
       if (t.dataset && t.dataset.dp && t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; return; }
       if (t.dataset && t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (/^#[0-9a-f]{6}$/i.test(v)) { dset(t.dataset.hex, v.toUpperCase()); render(); } else { toast("Code couleur attendu : #RRGGBB"); t.value = getD(t.dataset.hex); } return; }
       if (t.classList.contains("dfile") && t.files && t.files[0]) {
@@ -841,6 +914,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     root.addEventListener("contextmenu", ev => { if (ev.target.closest("[data-long]")) ev.preventDefault(); });
     root.addEventListener("scroll", ev => { if (ev.target.classList && ev.target.classList.contains("body")) growOK = true; }, true);
     root.addEventListener("error", ev => { const im = ev.target; if (im.tagName !== "IMG" || !im.dataset.raw) return; if (!im.dataset.tried) { im.dataset.tried = "1"; im.src = im.dataset.raw; } else im.remove(); }, true);
+    root.addEventListener("pointerdown", ev => { if (ev.target.closest("button,a,.tile")) haptic(); });
+    let ftT = null, ftFired = false;
+    root.addEventListener("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
+    ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => root.addEventListener(n, () => clearTimeout(ftT), true));
+    root.addEventListener("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
     root.addEventListener("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !root.contains(el)) return; if (el.tagName === "A") return; ev.preventDefault(); act(el.dataset.a, el); });
     let qT;
     root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { const v = cur(); v.q = ev.target.value; clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
