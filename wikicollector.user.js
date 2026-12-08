@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.7.0
+// @version      0.8.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -438,6 +438,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     sort: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor"><rect x="3" y="15" width="4.5" height="6" rx="1"/><rect x="9.75" y="10" width="4.5" height="11" rx="1"/><rect x="16.5" y="4" width="4.5" height="17" rx="1"/></svg>',
     edit: ico('<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M14 6l4 4"/>', 18),
     trash: ico('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>', 18),
+    tagx: ico('<path d="M3 12V4h8l10 10-8 8z"/><path d="M6 7l3 3M9 7l-3 3"/>'),
+    star: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>',
+    staro: ico('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'),
+    recy: ico('<path d="M7.5 9.5L10 5.2a2.3 2.3 0 0 1 4 0l1.2 2"/><path d="M16.8 5.6l-1.6 1.6-2.2-.6"/><path d="M18.3 12.5l2.1 3.7a2.3 2.3 0 0 1-2 3.4h-2.6"/><path d="M17.3 21.2l-1.5-1.6.6-2.2"/><path d="M9 19.6H5.6a2.3 2.3 0 0 1-2-3.4l1.4-2.4"/><path d="M3.5 13.4l2.2-.3 1.1 2"/>'),
+    unsel: ico('<circle cx="12" cy="12" r="8.5"/>'),
     disk: ico('<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6h9v6"/>', 16),
     dens: n => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor">${Array.from({ length: n }, (_, i) => { const g = 1.6, w = (20 - g * (n - 1)) / n; return `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="${n > 2 ? 4 : 3}" width="${w.toFixed(2)}" height="${n > 2 ? 7 : 18}" rx="1.3"/>${n > 2 ? `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="13" width="${w.toFixed(2)}" height="7" rx="1.3"/>` : ""}`; }).join("")}</svg>`
   };
@@ -470,7 +475,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
     const has = t => ids.length && ids.every(id => (DB[id].tags || []).some(x => x.id === t.id));
     const f = (tagSheet.q || "").toLowerCase();
-    return `<div class="scrim" data-a="tagx"></div><div class="sheet"><div class="grab"></div>
+    return `<div class="scrim" data-a="tagx"></div><div class="sheet${ficheId ? "" : " float"}"><div class="grab"></div>
       <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
       <div class="tools" style="padding:0 0 8px"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"></div>
       <div class="row">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${has(t) ? "✓ " : ""}${esc(t.name)}</button>`).join("")}
@@ -487,7 +492,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const ids = [...SEL], sel = ids.map(id => DB[id]).filter(Boolean);
     if (actSheet.mode === "untag") {
       const m = new Map(); for (const e of sel) for (const t of e.tags || []) { const x = m.get(t.id) || Object.assign({ n: 0 }, t); x.n++; m.set(t.id, x); }
-      return `<div class="scrim" data-a="actx"></div><div class="sheet"><div class="grab"></div><h4>Retirer une étiquette de ${ids.length} carte${ids.length > 1 ? "s" : ""}</h4>
+      return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>Retirer une étiquette de ${ids.length} carte${ids.length > 1 ? "s" : ""}</h4>
         <div class="row">${[...m.values()].sort((a, b) => b.n - a.n).map(t => `<button class="chip tagc" style="--c:${esc(t.color)}" data-a="untag" data-id="${t.id}" ${busy ? "disabled" : ""}>✕ ${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucune étiquette sur ces cartes.</span>'}</div>
         <div class="row end"><button class="btn ghost" data-a="actback">Retour</button></div></div>`;
     }
@@ -495,7 +500,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       const ok = sel.filter(e => !e.starred), fav = sel.length - ok.length, by = {};
       ok.forEach(e => { const r = rarOf(e); by[r] = (by[r] || 0) + 1; });
       const hi = (by.L || 0) + (by.UR || 0) + (by.SR || 0);
-      return `<div class="scrim" data-a="actx"></div><div class="sheet"><div class="grab"></div><h4>Recycler</h4>
+      return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>Recycler</h4>
         <p class="big"><b>${ok.length}</b> carte${ok.length > 1 ? "s" : ""} seront recyclées${fav ? `, ${fav} en favori exclue${fav > 1 ? "s" : ""}` : ""}.</p>
         <div class="row">${RAR.filter(r => by[r]).reverse().map(r => `<span class="chip">${RN[r]} : ${by[r]}</span>`).join("")}</div>
         ${hi ? `<p class="warn">Attention : ${hi} carte${hi > 1 ? "s" : ""} Super rare, Ultra rare ou Légendaire dans le lot.</p>` : ""}
@@ -503,15 +508,15 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <div class="row end"><button class="btn ghost" data-a="actback">Annuler</button><button class="btn danger" data-a="recycle" ${ok.length && !busy ? "" : "disabled"}>Recycler ${ok.length}</button></div></div>`;
     }
     const anyOff = sel.some(e => !e.starred), anyOn = sel.some(e => e.starred);
-    return `<div class="scrim" data-a="actx"></div><div class="sheet"><div class="grab"></div><h4>${ids.length} carte${ids.length > 1 ? "s" : ""} sélectionnée${ids.length > 1 ? "s" : ""}</h4>
-      <div class="alist">
-        <button data-a="tagsheet"><b>#</b>Ajouter une étiquette</button>
-        <button data-a="actmode" data-m="untag"><b>✕</b>Retirer une étiquette</button>
-        <button data-a="bstar" data-on="1" ${anyOff ? "" : "disabled"}><b>★</b>Ajouter aux favoris</button>
-        <button data-a="bstar" data-on="0" ${anyOn ? "" : "disabled"}><b>☆</b>Retirer des favoris</button>
-        <button data-a="qadd"><b>₩</b>Ajouter à la file de prix</button>
-        <button class="dz" data-a="actmode" data-m="recycle"><b>♲</b>Recycler…</button>
-        <button data-a="selnone"><b>○</b>Tout désélectionner</button>
+    return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>${ids.length} carte${ids.length > 1 ? "s" : ""} sélectionnée${ids.length > 1 ? "s" : ""}</h4>
+      <div class="agrid">
+        <button data-a="tagsheet"><b>${IC.tag}</b>Ajouter une étiquette</button>
+        <button data-a="actmode" data-m="untag"><b>${IC.tagx}</b>Retirer une étiquette</button>
+        <button data-a="bstar" data-on="1" ${anyOff ? "" : "disabled"}><b>${IC.star}</b>Ajouter aux favoris</button>
+        <button data-a="bstar" data-on="0" ${anyOn ? "" : "disabled"}><b>${IC.staro}</b>Retirer des favoris</button>
+        <button data-a="qadd"><b>${IC.price}</b>File de prix</button>
+        <button class="dz" data-a="actmode" data-m="recycle"><b>${IC.recy}</b>Recycler…</button>
+        <button class="wide" data-a="selnone"><b>${IC.unsel}</b>Tout désélectionner</button>
       </div></div>`;
   }
   let hapEl = null;
@@ -523,7 +528,9 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       hapEl.click();
     } catch (e) {}
   }
-  function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200); }
+  const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Enregistre les réglages actuels comme une nouvelle vue." };
+  function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
+  function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
 
   function pageInfo(v, L) {
     const per = v.per == null ? 100 : v.per;
@@ -570,18 +577,18 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     // fiche ouverte : seule la couche du dessus est redessinée, la collection derrière ne bouge pas
     if (ficheId && !sheet && lay && root.querySelector(".app .body")) { lay.innerHTML = layHTML(); restore(); return; }
     const v = cur(), L = listFor(v), PI = pageInfo(v, L), G = groupsFor(v, PI.slice), n = all().length;
+    if (SEL && SEL.size) { const ok = new Set(L.map(e => e.id)); for (const id of [...SEL]) if (!ok.has(id)) SEL.delete(id); } // la sélection suit les filtres
     const scroller = root.querySelector(".body"), y = scroller ? scroller.scrollTop : 0;
     root.querySelector(".app").innerHTML = `
       <header class="hd"><button class="ic" data-a="close" aria-label="Revenir à WikiMasters">✕</button>
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
         <button class="ic" data-a="design" aria-label="Réglages : design des cartes">⚙</button>
-        <button class="ic" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
+        <button class="ic" data-a="sync" data-long="fullsync" data-hint="sync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
       ${syncing ? `<div class="bar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
-        <button class="ic${SEL ? " on" : ""}" data-a="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>
-      <div class="body"><div class="views">${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}<button class="chip add" data-a="saveview" aria-label="Enregistrer la vue">${IC.disk} Vue</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
+      <div class="body"><div class="views">${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}<button class="chip add" data-a="saveview" data-hint="saveview" aria-label="Enregistrer la vue">${IC.disk} Vue</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => tileHTML(e, v)).join("")}</div>`}`; }).join("")}
-      ${n ? pagerHTML(PI, L.length) : ""}</div><div class="bfade"></div>${SEL ? `<div class="selbar"><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">${PI.per ? "Toute la page" : "Tout"}</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
+      ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
+        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? `<div class="selbar"><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">${PI.per ? "Page" : "Tout"}</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     watchMore();
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
     restore();
@@ -600,21 +607,24 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const n = listFor(v).length, vi = viewIcon(v);
     const GI = { none: IC.none, rarity: IC.rarity, tag: IC.tag, category: IC.category, qtier: IC.q, vtier: IC.v };
     const SI = { recent: IC.recent, rarity: IC.rarity, atk: IC.atk, def: IC.def, q: IC.q, views: IC.v, price: IC.price, name: IC.name };
+    const SEC = UI.sec || {}, sec = (k, title, html) => { const op = SEC[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="sec" data-v="${k}" aria-expanded="${op}"><span>${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; };
     return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${vi ? esc(vi) + " " : ""}${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div><button class="ic" data-a="sheetx" aria-label="Fermer">✕</button></div><div class="sbody">
-      <h4><i>${IC.group}</i>Regrouper</h4><div class="row">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div>
-      <h4><i>${IC.sort}</i>Trier par</h4><div class="row">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div>
-      <h4>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
-      <h4>Cartes par page</h4><div class="row">${[25, 50, 100, 500, 0].map(c => chip("per", c, c ? String(c) : "∞ Infini", (v.per == null ? 100 : v.per) === c)).join("")}</div>
+      <div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
+        <div><h4><i>${IC.group}</i>Regrouper</h4><div class="colb">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div></div></div>
+      ${sec("filt", "Filtres", `
       <h4>Rareté</h4><div class="row">${RAR.map(r => rchip("rar", r, RN[r], v.rar.includes(r))).join("")}</div>
       <h4><i>${IC.q}</i>Palier qualité</h4><div class="row">${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div>
       <h4><i>${IC.v}</i>Palier popularité</h4><div class="row">${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div>
       <h4>Tags</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
       <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
-      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>
+      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>`)}
+      ${sec("aff", "Affichage", `
+      <h4>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
+      <h4>Cartes par page</h4><div class="row">${[25, 50, 100, 500, 0].map(c => chip("per", c, c ? String(c) : "∞ Infini", (v.per == null ? 100 : v.per) === c)).join("")}</div>`)}
+      ${sec("perso", "Personnalisation de la vue", `
       <h4>Icône de la vue</h4><div class="row emo">${VEMO.map(x => `<button class="chip em${v.icon === x ? " on" : ""}" data-a="vicon" data-v="${x}">${x}</button>`).join("")}<button class="chip" data-a="vicon" data-v="?">Autre…</button><button class="chip${!v.icon ? " on" : ""}" data-a="vicon" data-v="">${!v.icon && vi ? `Auto (${esc(vi)})` : "Aucune"}</button></div>
       <p class="sm">Sans icône choisie, une vue filtrée sur une étiquette à emoji reprend cet emoji.</p>
-      <h4>Barre des vues</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>
-      <h4>Synchronisation</h4><div class="row"><button class="chip" data-a="fullsync">⟳ Synchro complète</button><span class="sm" style="align-self:center">${META.fullAt ? "dernière " + ago(META.fullAt) + " · " : ""}relit tout et retire les cartes vendues ou recyclées</span></div>
+      <h4>Barre des vues</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
       </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}<span class="sp"></span><button class="btn ghost wi" data-a="saveview" aria-label="Enregistrer la vue">${IC.disk} Vue</button><button class="btn" data-a="sheetx">Valider</button></div></div></div>`;
   }
   function ficheTags(e) {
@@ -745,18 +755,19 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     switch (a) {
       case "open": UI.open = true; saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && Date.now() - (META.syncedAt || 0) > 15 * 60e3) setTimeout(() => sync(false), 600); break;
       case "close": UI.open = false; ficheId = null; sheet = null; actSheet = null; designOpen = false; saveUI(); break;
-      case "sync": sync(false); return;
+      case "sync": hintOnce("sync"); sync(false); return;
       case "fullsync": sheet = null; sync(true); return;
-      case "sheet": sheet = true; break;
+      case "sheet": hintOnce("sheet"); sheet = true; break;
       case "sheetx": sheet = null; growOK = true; break;
       case "view": UI.view = el.dataset.id; SHOWN = 150; saveUI(); break;
-      case "saveview": {
+      case "saveview": { hintOnce("saveview");
         const name = prompt("Nom de la vue :", v.id === "tous" ? "Ma vue" : v.name); if (!name) return;
         const nv = Object.assign({}, v, { id: "v" + Date.now().toString(36), name });
         VIEWS.push(nv); UI.view = nv.id; saveViews(); saveUI(); break;
       }
       case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; v.name = name.trim(); saveViews(); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
       case "vicon": { let x = el.dataset.v; if (x === "?") { x = prompt("Emoji ou symbole pour la vue « " + v.name + " » :", v.icon || ""); if (x == null) return; x = x.trim().slice(0, 8); } v.icon = x || ""; if (!v.icon) delete v.icon; saveViews(); render(); return; }
+      case "sec": { UI.sec = UI.sec || {}; UI.sec[el.dataset.v] = UI.sec[el.dataset.v] === false; saveUI(); renderSheet(); return; }
       case "vdisp": UI.vdisp = el.dataset.v; saveUI(); render(); return;
       case "delview": if (!confirm(`Supprimer la vue « ${v.name} » ?`)) return; VIEWS = VIEWS.filter(x => x !== v); UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
@@ -800,7 +811,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.fold || []); s2.has(k) ? s2.delete(k) : s2.add(k); v.fold = [...s2]; saveViews(); break; }
-      case "selmode": SEL = SEL ? null : new Set(); actSheet = null; break;
+      case "selmode": if (!SEL) hintOnce("selmode"); SEL = SEL ? null : new Set(); actSheet = null; break;
       case "selall": { const L = listFor(v), PI = pageInfo(v, L); (PI.per ? PI.slice : L).forEach(e => SEL.add(e.id)); toast(`${SEL.size} cartes sélectionnées`); break; }
       case "selnone": SEL = new Set(); actSheet = null; break;
       case "selacts": actSheet = { mode: "" }; break;
@@ -866,15 +877,20 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .bar{margin:0 12px 6px;padding:7px 10px;border-radius:10px;background:#1C1F24;color:#F5B544;font-size:12px}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;padding:0 12px;font:15px Inter,system-ui,sans-serif}
-  #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 58%,rgba(17,19,22,.75) 78%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
-  #wcx .bfade{position:absolute;left:0;right:0;bottom:0;height:calc(28px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),#111316 85%);pointer-events:none}
+  #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
+  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:34px 0 calc(8px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;padding:0 12px}
   #wcx .lay{display:contents}
   #wcx .fiche,#wcx .scrim,#wcx .sheet,#wcx .selbar{z-index:10}
   #wcx .vchip i{font-style:normal;margin-right:5px}#wcx .vchip.ico{padding:5px 10px;font-size:16px;line-height:1.2}#wcx .vchip.ico i{margin:0}
   #wcx .chip.wi,#wcx .btn.wi{display:inline-flex;align-items:center;gap:6px}#wcx .chip.wi svg,#wcx .chip.add svg{opacity:.85;flex:none}#wcx .chip.add{display:inline-flex;align-items:center;gap:5px}
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:#B9B4AA}
   #wcx .dens{display:flex;gap:4px}#wcx .dens button{border:0;background:none;color:#5E5A54;padding:6px 8px;border-radius:10px;line-height:0}#wcx .dens button.on{color:#F2EFE8;background:#22262C}
-  #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}#wcx .chip.rc.on{background:var(--rg);color:var(--rt);border-color:transparent}
+  #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}#wcx .chip.rc.on{background:var(--rg) border-box;background-origin:border-box;color:var(--rt);border-color:transparent}
+  #wcx .sg{display:grid;grid-template-columns:1fr 1fr;gap:12px}#wcx .colb{display:flex;flex-direction:column;align-items:stretch;gap:6px}#wcx .colb .chip{justify-content:flex-start;width:100%;overflow:hidden;text-overflow:ellipsis}
+  #wcx .sec{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:16px;padding:12px 2px 8px;border:0;border-top:1px solid #262A30;background:none;color:#F2EFE8;font:700 15px Inter,sans-serif;text-align:left}#wcx .sec svg{width:18px;height:18px;transition:transform .15s;color:#8E8A82;transform:rotate(-90deg)}#wcx .sec.op svg{transform:none}
+  #wcx .secb>h4:first-child{margin-top:2px}
+  #wcx .agrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}#wcx .agrid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:0;background:#1C1F24;border-radius:14px;padding:12px;font-weight:600;font-size:13px;text-align:left;line-height:1.2}#wcx .agrid b{color:#F5B544;line-height:0}#wcx .agrid b svg{width:24px;height:24px}#wcx .agrid .dz{color:#FF8A8E}#wcx .agrid .dz b{color:#FF8A8E}#wcx .agrid button:disabled{opacity:.35}#wcx .agrid .wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
+  #wcx .sheet.float{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:22px;padding-bottom:14px;background:rgba(22,25,29,.82);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
   #wcx .row.emo .chip.em{font-size:17px;padding:4px 8px;line-height:1.2}
   #wcx .bdg{display:inline-flex;align-items:center;gap:.18em;padding:.12em .45em .12em .28em;border-radius:99px;background:var(--bg);color:var(--fg);font:800 .9em/1 Inter,sans-serif;font-style:normal;letter-spacing:.02em;flex:none}#wcx .bdg svg{width:1.15em;height:1.15em;display:block}#wcx .bdg b{font:inherit}
   #wcx .cd.mini .bdg{padding:.12em;font-size:.8em}#wcx .cd.mini .bdg b{display:none}
@@ -884,10 +900,10 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .chip{flex:none;border:1px solid #2E333A;background:#1C1F24;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
   #wcx .chip.on{background:#F2EFE8;color:#111316;border-color:#F2EFE8}#wcx .chip.add{color:#F5B544;border-style:dashed}
   #wcx .chip.tagc{border-color:var(--c);font-size:11px;padding:4px 9px;font-weight:600}#wcx .chip.tagc small{opacity:.6}#wcx .chip.tagc.on{background:var(--c);color:#111316}
-  #wcx .body{flex:1;min-height:0;overflow-y:auto;padding:0 12px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+  #wcx .body{flex:1;min-height:0;overflow-y:auto;padding:0 12px calc(80px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
   #wcx .gh{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;padding:12px 2px 8px;font:600 13px Inter,sans-serif;color:#B9B4AA;text-transform:uppercase;letter-spacing:.05em;text-align:left}#wcx .gh small{color:#6E6A63}#wcx .gh span{display:inline-block;transition:transform .15s}#wcx .gh.f span{transform:rotate(-90deg)}
   #wcx .tile.sel .cd{outline:3px solid #F5B544;outline-offset:2px}#wcx .tile.sel::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:#F5B544;color:#111316;font-weight:800;display:grid;place-items:center}#wcx .tile{position:relative}
-  #wcx .selbar{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px;border-radius:16px;background:#1C1F24;box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .selbar .btn{flex:1}
+  #wcx .selbar{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;padding:8px;border-radius:18px;background:rgba(28,31,36,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .selbar .btn{flex:1}
   #wcx .grid{display:grid;gap:10px}#wcx .grid.c1{grid-template-columns:minmax(0,1fr)}#wcx .grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}#wcx .grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}#wcx .grid.c4{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   #wcx .grid.c1 .tile{max-width:340px;margin:0 auto;width:100%}
   #wcx .tile{border:0;background:none;padding:0;display:block;container-type:inline-size;content-visibility:auto;contain-intrinsic-size:auto 200px;text-align:left}
@@ -994,7 +1010,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .ib.star{color:#4A4E55}#wcx .ib.star.on{color:#F5B544}
   #wcx .fbar{flex:none;display:flex;gap:8px;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
   #wcx .fbar button{height:48px;border:0;border-radius:14px;background:#1C1F24;font-size:22px;width:56px}#wcx .fbar .back{flex:1;font-size:15px;font-weight:700}#wcx .fbar small{color:#8E8A82;font-weight:500;margin-left:6px}#wcx .fbar button:disabled{opacity:.3}
-  #wcx .toast{position:absolute;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;background:#F2EFE8;color:#111316;font-weight:600;padding:9px 14px;border-radius:99px;pointer-events:none;white-space:nowrap}#wcx .toast.on{opacity:1;transform:translateX(-50%)}
+  #wcx .toast{position:absolute;z-index:20;left:50%;max-width:calc(100% - 32px);white-space:normal!important;text-align:center;border-radius:16px!important;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;background:#F2EFE8;color:#111316;font-weight:600;padding:9px 14px;border-radius:99px;pointer-events:none;white-space:nowrap}#wcx .toast.on{opacity:1;transform:translateX(-50%)}
   `;
 
   /* ---------- montage ---------- */
@@ -1030,6 +1046,10 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     root.addEventListener("scroll", ev => { if (ev.target.classList && ev.target.classList.contains("body")) growOK = true; }, true);
     root.addEventListener("error", ev => { const im = ev.target; if (im.tagName !== "IMG" || !im.dataset.raw) return; if (!im.dataset.tried) { im.dataset.tried = "1"; im.src = im.dataset.raw; } else im.remove(); }, true);
 
+    let hT = null, hFired = false;
+    root.addEventListener("pointerdown", ev => { const b = ev.target.closest("[data-hint]"); if (!b || b.dataset.long) return; hFired = false; hT = setTimeout(() => { hFired = true; toast(HINTS[b.dataset.hint], 4200); }, 550); });
+    ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => root.addEventListener(n, () => clearTimeout(hT), true));
+    root.addEventListener("click", ev => { if (hFired && ev.target.closest("[data-hint]")) { ev.stopImmediatePropagation(); ev.preventDefault(); hFired = false; } }, true);
     let ftT = null, ftFired = false;
     root.addEventListener("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => root.addEventListener(n, () => clearTimeout(ftT), true));
