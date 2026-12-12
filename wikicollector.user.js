@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.14.1
+// @version      0.15.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -361,7 +361,6 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   function absorbPack(j) {
     const cards = (j && j.cards) || []; if (!cards.length) return;
-    PACKHAND = false;
     const own = new Map(((j.owned_copies) || []).map(o => [o.id, o])), ids = [], now = new Date().toISOString();
     for (const c of cards) {
       const id = c.user_card_id; if (!id) continue; const o = own.get(id) || {};
@@ -374,12 +373,43 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     PACK = { ids, left: j.packs_remaining ?? null, n: ((PACK && PACK.n) || 0) + 1 };
     store("packsOpened", load("packsOpened", 0) + 1);
     if (ACC && j.packs_remaining != null) { ACC.packs = j.packs_remaining; store("acct", ACC); }
-    if (UI.packAuto !== false) { UI.open = true; saveUI(); ficheId = ids[0]; qMode = false; sheet = null; actSheet = null; tagSheet = null; designOpen = false; SEL = null; }
-    if (UI.open) render();
+    PKP = { ids, i: 0, seen: 0, miss: 0, all: false, t0: Date.now() }; pkWatch();
+    render();
   }
-  /* « Pack suivant » : WikiMasters ignore les gestes simulés (protection anti-robot) — on ne contourne pas.
-     WikiUI s'efface, le joueur touche lui-même « Encore N cartes » / « Continuer » / « Ouvrir », WikiUI revient sur les nouvelles cartes. */
-  let PACKHAND = false;
+  /* Panneau de paquet : bandeau fixe en haut pendant la révélation sur WikiMasters.
+     Il LIT « Carte N / 5 » affiché par le site (sans rien toucher) et montre la carte correspondante :
+     favori, prix, article, étiquettes. Chaque bouton = une action envoyée, comme dans la fiche. */
+  let PKP = null, pkT = null;
+  function siteText() { let t = ""; for (const n of document.body ? document.body.children : []) if (n !== root && n.tagName !== "SCRIPT" && n.tagName !== "STYLE") t += " " + n.textContent; return t; }
+  function pkWatch() {
+    clearInterval(pkT); if (!PKP) return;
+    pkT = setInterval(() => {
+      if (!PKP) { clearInterval(pkT); return; }
+      const m = siteText().match(/Carte\s*(\d+)\s*\/\s*(\d+)/);
+      if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { PKP.seen = 1; PKP.i = i; pkRender(); } }
+      else if (PKP.seen && ++PKP.miss >= 3) { PKP = null; clearInterval(pkT); pkRender(); }          // « Continuer » touché : le panneau s'en va
+      else if (!PKP.seen && Date.now() - PKP.t0 > 60000) { PKP = null; clearInterval(pkT); pkRender(); }
+    }, 500);
+  }
+  function pkHTML() {
+    const id = PKP.ids[PKP.i], e = DB[id]; if (!e) return "";
+    const c = e.card, pr = priceOf(e), on = new Set((e.tags || []).map(t => t.id));
+    const pill = t => { const [ic, lb] = tagFace(t.name); return `<button class="pkg${on.has(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="pktag" data-id="${t.id}" ${busy ? "disabled" : ""}>${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${esc(lb)}</button>`; };
+    const tags = PKP.all ? tagOrder(allTagsUse(), on) : tagOrder((e.tags || []).map(t => Object.assign({}, tagById(t.id) || {}, t)), on);
+    return `<div class="pkp1"><span class="pkn">${PKP.i + 1}/${PKP.ids.length}</span><b class="pkt r-${esc(rarOf(e))}">${esc(c.wikipedia_title)}</b>
+        <button class="pkb${e.starred ? " on" : ""}" data-a="pkstar" aria-label="Favori">★</button>
+        <button class="pkb pw" data-a="pkprice" aria-label="Prix">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
+        <a class="pkb" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
+        <button class="pkb x" data-a="pkx" aria-label="Masquer">✕</button></div>
+      <div class="pkp2"><div class="pkg-s">${tags.map(pill).join("") || `<span class="sm">${PKP.all ? "Aucune étiquette." : "Pas d'étiquette : touche l'icône à droite."}</span>`}</div>
+        <button class="pkb tg${PKP.all ? " on" : ""}" data-a="pkall" aria-label="Toutes les étiquettes">${IC.tag}</button></div>`;
+  }
+  function pkRender() {
+    if (!root) return; let p = root.querySelector(".pkp");
+    if (!PKP || !PKP.seen) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement("div"); p.className = "pkp"; root.appendChild(p); }
+    const s = p.querySelector(".pkg-s"), x = s ? s.scrollLeft : 0; p.innerHTML = pkHTML(); const s2 = p.querySelector(".pkg-s"); if (s2 && !PKP.jump) s2.scrollLeft = x; PKP.jump = false;
+  }
 
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
@@ -463,7 +493,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   async function refreshPrice(cardId, rar) {
     let ok = false;
     if (Date.now() < pricePauseUntil) { toast(`⏸ WikiMasters demande de ralentir : réessaie dans ${Math.ceil((pricePauseUntil - Date.now()) / 1000)} s.`); return false; }
-    const wait = 2000 - (Date.now() - lastPriceAt); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // rythme humain : 2 s mini entre deux vérifications
+    const wait = 1000 - (Date.now() - lastPriceAt); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // rythme humain : 1 s mini entre deux vérifications
     lastPriceAt = Date.now();
     try {
       const r = await nativeFetch(`/api/marketplace/cards/${cardId}/price-history`, { credentials: "same-origin" });
@@ -811,8 +841,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   function render() {
     if (!root) return;
     TAGN = null;
-    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("handoff", PACKHAND && !UI.open);
-    { let h = root.querySelector(".hand"); if (PACKHAND && !UI.open) { if (!h) { h = document.createElement("div"); h.className = "hand"; root.appendChild(h); } h.innerHTML = `<span><b>Paquet suivant</b> : touche « Encore 4 cartes », « Continuer » puis « Ouvrir » sur WikiMasters. WikiUI revient toute seule.</span><button data-a="packhandx">Annuler</button>`; } else if (h) h.remove(); }
+    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left");
+    pkRender();
     lockPage(!!UI.open);
     if (!UI.open) return;
     if (designOpen) {
@@ -934,7 +964,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
           <div class="facts">
             <a class="ib art" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire l'article sur Wikipédia" aria-label="Article Wikipédia">${IC.globe}</a>
             <button class="ib rcy" data-a="recycle1" ${e.starred ? "disabled" : ""} title="${e.starred ? "Carte en favori (verrouillée) : retire le favori pour la recycler" : "Recycler cette carte"}" aria-label="Recycler">♲</button>
-            ${pm ? (last ? (PACK.left ? `<button class="ib pnext" data-a="packnext">Pack suivant ›</button>` : `<button class="ib pnext" data-a="packquit">Terminer</button>`) : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`}
+            ${pm ? (last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`}
             <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button>
           </div></div>
         <div class="fcol"><div class="ftags">${ficheTags(e)}</div><button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button></div></div>
@@ -1002,10 +1032,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   let TEDIT = null, THEDIT = null, SHOWED = null;
   const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af"];
+  const cpick = (col, k, id) => { const own = col && !TCOLS.includes(col); return `<label class="cp${own ? " on" : ""}" style="${own ? "background:" + esc(col) : ""}" aria-label="Autre couleur">${own ? "" : "＋"}<input type="color" data-c="${k}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label>`; };
   function tagEditHTML(t, list) {
     return `<div class="tedit" style="--c:${esc(t.color)}">
       <input type="text" class="tname" value="${esc(t.name)}" maxlength="48" aria-label="Nom de l'étiquette">
-      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}</div>
+      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "tcolp", "")}</div>
       <div class="row"><button class="btn" data-a="tsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="tedit" data-id="">Annuler</button></div>
       <div class="row"><select class="tmerge" aria-label="Fusionner dans"><option value="">Fusionner dans…</option>${list.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join("")}</select><button class="btn ghost" data-a="tmerge" data-id="${t.id}">Fusionner</button></div>
       <div class="row"><button class="btn dz" data-a="tdel" data-id="${t.id}">Supprimer l'étiquette</button></div></div>`;
@@ -1055,7 +1086,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const tags = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return `<div class="tedit" style="--c:${esc(t.color || "#888")}">
       <div class="row"><input type="text" class="themo" value="${esc(t.emo || "")}" maxlength="8" placeholder="⚽" aria-label="Emoji"><input type="text" class="thname" value="${esc(t.name)}" maxlength="40" aria-label="Nom du thème"></div>
-      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="thcol" data-id="${t.id}" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}</div>
+      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="thcol" data-id="${t.id}" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "thcolp", t.id)}</div>
       <h5>Mots-clés · <b class="thn">${themeCount(t)}</b> carte(s)</h5>
       <div class="row">${(t.kw || []).map((w, k) => `<button class="chip bw" data-a="thkwdel" data-id="${t.id}" data-k="${k}">${esc(w)} ✕</button>`).join("") || '<span class="sm">Ajoute des mots : footballeur, stade, Coupe du monde…</span>'}</div>
       <div class="tnew"><input type="text" class="thkw" data-c="thkw" data-id="${t.id}" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="thkwadd" data-id="${t.id}">Ajouter</button></div>
@@ -1071,7 +1102,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     return `<div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
         <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Posées en tête</label></div>
       <p class="sm">${mode === "mine" ? "Glisse ≡ ou utilise les flèches : c'est l'ordre de la colonne d'étiquettes de la fiche." : "Colonne d'étiquettes de la fiche en ordre alphabétique. Touche « Alphabétique » pour passer en ordre personnalisé."}</p>
-      <div class="tmg${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<div class="trow${TEDIT === t.id ? " ed" : ""}" data-id="${t.id}" style="--c:${esc(t.color)}"><i class="${ic === "#" ? "" : "em"}" data-a="tedit" data-id="${t.id}">${esc(ic)}</i><span data-a="tedit" data-id="${t.id}">${esc(lb)}</span><small>${t.n}</small>${mode === "mine" ? `<button class="mv" data-a="tagmv" data-id="${t.id}" data-d="top" aria-label="Tout en haut">⤒</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="-1" aria-label="Monter">↑</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="1" aria-label="Descendre">↓</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="bottom" aria-label="Tout en bas">⤓</button><b class="dh" aria-label="Glisser pour déplacer">≡</b>` : ""}</div>${TEDIT === t.id ? tagEditHTML(t, list) : ""}`; }).join("") || '<p class="sm">Aucune étiquette pour l\'instant.</p>'}</div>
+      <div class="tmg${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<div class="trow tp${TEDIT === t.id ? " ed" : ""}" data-id="${t.id}" style="--c:${esc(t.color)}"><span class="tpl" data-a="tedit" data-id="${t.id}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>${mode === "mine" ? `<button class="mv" data-a="tagmv" data-id="${t.id}" data-d="top" aria-label="Tout en haut">⤒</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="-1" aria-label="Monter">↑</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="1" aria-label="Descendre">↓</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="bottom" aria-label="Tout en bas">⤓</button><b class="dh" aria-label="Glisser pour déplacer">≡</b>` : ""}</div>${TEDIT === t.id ? tagEditHTML(t, list) : ""}`; }).join("") || '<p class="sm">Aucune étiquette pour l\'instant.</p>'}</div>
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
   }
   function interfaceHTML() {
@@ -1204,8 +1235,17 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       }
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
-      case "packnext": PACKHAND = true; UI.open = false; saveUI(); ficheId = null; break;
-      case "packhandx": PACKHAND = false; UI.open = true; saveUI(); if (PACK) ficheId = PACK.ids[PACK.ids.length - 1]; break;
+      case "pkx": PKP = null; clearInterval(pkT); break;
+      case "pkall": if (!PKP) return; PKP.all = !PKP.all; PKP.jump = true; if (PKP.all && !TAGS.length) loadTags().then(() => pkRender()); pkRender(); return;
+      case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).then(() => toast(e.starred ? "Ajoutée aux favoris (verrouillée)" : "Retirée des favoris")).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); }); return; }
+      case "pkprice": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; el.classList.add("wait"); refreshPrice(e.card.id, rarOf(e)).then(ok => { busy = false; if (ok) { const p = priceOf(e); toast(p ? `₩ ${nf(p.avg)} (moyenne de la dernière semaine avec des ventes)` : "₩ Pas encore de vente connue pour cette carte"); } pkRender(); }); return; }
+      case "pktag": {
+        const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return;
+        const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        const on = !(e.tags || []).some(t => t.id === tag.id); busy = true; pkRender();
+        setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); });
+        return;
+      }
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
       case "nav": { const L = ficheList(), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
       case "qskip": { const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0]; break; }
@@ -1335,8 +1375,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:#F2EFE8;-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:#F5B544;font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  #wcx.open .fab{display:none}#wcx.handoff .fab{display:none}
-  #wcx .hand{pointer-events:auto;position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:2147483646;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(30,42,34,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#DDF5E4;font:13px/1.35 Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45);animation:wcxin .25s ease}#wcx .hand b{color:#7BD88F}#wcx .hand button{flex:none;border:0;border-radius:10px;padding:8px 10px;background:#2F4A37;color:#DDF5E4;font:600 12px Inter,sans-serif}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
+  #wcx.open .fab{display:none}
   #wcx .app{display:none;pointer-events:auto;position:absolute;inset:0;background:#111316;flex-direction:column}
   #wcx.open .app{display:flex}
   #wcx button{font:inherit;color:inherit;cursor:pointer}
@@ -1365,7 +1404,17 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .tedit .sw{display:flex;flex-wrap:wrap;gap:6px}#wcx .tedit .sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;padding:0}#wcx .tedit .sw button.on{border-color:#F2EFE8;box-shadow:0 0 0 2px rgba(245,181,68,.5)}
   #wcx .tedit select{flex:1;min-width:0;min-height:40px;border:1px solid #2E333A;border-radius:10px;background:#1C1F24;color:#F2EFE8;font:14px Inter,sans-serif;padding:0 8px}#wcx .tedit h5{margin:6px 0 0;font:600 11px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8E8A82}#wcx .btn.dz{background:#2A1A1B;color:#FF8A8E}
   #wcx .trow.ed{box-shadow:inset 3px 0 0 var(--c),0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}#wcx .trow span[data-a],#wcx .trow i[data-a]{cursor:pointer}
-  #wcx .tmg.thl{max-height:none}
+  #wcx .tmg.thl{max-height:none}#wcx .thl .trow{box-shadow:none;padding-right:12px}#wcx .thl .trow.ed{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}#wcx .thl .trow small{margin-right:4px}
+  #wcx .trow.tp{background:none;box-shadow:none;padding:2px 2px 2px 0}#wcx .trow.tp.drag{box-shadow:none}
+  #wcx .trow .tpl{flex:0 1 auto;line-height:normal;max-width:100%;min-width:0;margin-right:auto;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#16181C);cursor:pointer}
+  #wcx .tpl>i{font-style:normal;font-size:15px}#wcx .trow .tpl>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:normal;min-height:0}#wcx .tpl>small{flex:none;min-width:0;margin-left:2px;color:color-mix(in srgb,var(--c) 55%,#E6E2DA)}
+  #wcx .trow.tp.ed .tpl{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
+  #wcx .tedit .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:#B9B4AA;font-size:15px;overflow:hidden;cursor:pointer}#wcx .tedit .sw .cp.on{border:2px solid #F2EFE8;box-shadow:0 0 0 2px rgba(245,181,68,.5)}#wcx .tedit .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
+  #wcx .pkp{pointer-events:auto;position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:2147483646;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:16px;background:rgba(17,19,22,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 6px 20px rgba(0,0,0,.45);color:#F2EFE8;font:13px Inter,sans-serif;animation:wcxin .25s ease}#wcx.open .pkp{display:none}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
+  #wcx .pkp1,#wcx .pkp2{display:flex;align-items:center;gap:6px;min-width:0}#wcx .pkn{flex:none;font:600 11px 'IBM Plex Mono',ui-monospace,monospace;color:#8E8A82}#wcx .pkt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+  #wcx .pkb{flex:none;min-width:38px;height:38px;padding:0 8px;border:0;border-radius:12px;background:#22262C;color:#E6E2DA;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:700 16px Inter,sans-serif;text-decoration:none}#wcx .pkb svg{width:18px;height:18px}#wcx .pkb small{font:600 11px 'IBM Plex Mono',ui-monospace,monospace;color:#F5B544}#wcx .pkb.on{background:#3A2F17;color:#F5B544}#wcx .pkb.x{background:none;color:#8E8A82;min-width:30px}#wcx .pkb.wait{opacity:.5}
+  #wcx .pkg-s{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none;padding:1px}#wcx .pkg-s::-webkit-scrollbar{display:none}
+  #wcx .pkg{flex:none;height:32px;padding:0 11px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--c) 60%,transparent);background:transparent;color:#B9B4AA;font:600 13px Inter,sans-serif;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}#wcx .pkg i{font-style:normal}#wcx .pkg.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,#16181C);color:#F2EFE8}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}#wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
   #wcx .tnew{display:flex;gap:8px;margin-top:8px}#wcx .tnew input{flex:1;min-width:0;height:44px;border:1px solid #2E333A;border-radius:12px;background:#1C1F24;color:#F2EFE8;font:15px Inter,sans-serif;padding:0 12px}
   #wcx .chip.bw{background:#22262C}
@@ -1570,6 +1619,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"), v = t.value, l = t.parentNode; b.querySelectorAll(".sw button").forEach(x => x.classList.remove("on")); l.classList.add("on"); l.style.background = v; l.firstChild.nodeType === 3 && (l.firstChild.textContent = ""); b.style.setProperty("--c", v); b.dataset.col = v; return; }
+      if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
       if (f.size > 2.5e6) { toast("Police trop lourde (2 Mo max)."); return; }
       f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); toast(`✓ Police « ${FONT} » installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
