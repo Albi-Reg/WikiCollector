@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.13.1
+// @version      0.14.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -35,7 +35,7 @@
   /* Interface développeur (appui long sur ⚙). Mettre à false au lancement officiel : tout ce qui en dépend disparaît. */
   const DEV = true;
   let PAGE = {}, SELALL = false;
-  for (const v of VIEWS) if (v.per === 0) v.per = 500; // 0.9 : plus de mode infini
+  for (const v of VIEWS) { if (v.per === 0) v.per = 500; if (v.group === "category") v.group = "scat"; } // 0.9 : plus de mode infini ; 0.14 : plus de catégorie exacte
   let QUEUE = load("pq", []), qMode = false; const saveQ = () => store("pq", QUEUE);
   let CS = load("cardstyle", {}); const saveCS = () => store("cardstyle", CS);
   for (const k of Object.keys(CS)) { const o = CS[k]; if (o && o.frame) { delete o.frame; if (!Object.keys(o).length) delete CS[k]; } } // 0.7 : plus de cadre par carte // style propre à une carte (clé : id de la carte) // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
@@ -414,11 +414,25 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* synchro rapide : s'arrête dès que deux pages d'affilée ne contiennent rien de nouveau.
      synchro complète : relit tout, et retire les cartes vendues ou recyclées. */
   const sig = e => [e.count, e.starred, (e.tags || []).map(t => t.id).sort().join(",")].join("|");
+  /* cartes achetées aux enchères : WikiMasters leur donne un nouvel identifiant ; l'ancienne entrée restait en double.
+     Après une synchro rapide, les « jumelles » non relues (même carte, même rareté qu'une carte relue) sont vérifiées
+     en une seule requête et retirées si elles ne t'appartiennent plus. */
+  async function staleTwins(seen) {
+    const key = e => e.card.id + "|" + rarOf(e), seenKeys = new Set([...seen].map(id => DB[id]).filter(Boolean).map(key));
+    const sus = all().filter(e => !seen.has(e.id) && seenKeys.has(key(e))).map(e => e.id);
+    if (!sus.length) return 0;
+    try {
+      const me = uid(), keep = new Set();
+      for (const part of chunks(sus, 80)) { const r = await rest("GET", `user_cards?select=id,user_id&id=in.(${part.join(",")})`, null, "return=representation"); for (const x of r || []) if (!me || x.user_id === me) keep.add(x.id); }
+      let n = 0; for (const id of sus) if (!keep.has(id)) { delete DB[id]; n++; }
+      return n;
+    } catch (e) { return 0; }
+  }
   async function sync(full) {
     if (syncing || !dbReady) return;
     full = full || !Object.keys(DB).length;
     syncing = { page: 0, n: 0, full }; render();
-    const fresh = full ? {} : null; let calm = 0, changed = 0;
+    const fresh = full ? {} : null, seen = new Set(); let calm = 0, changed = 0;
     try {
       for (let page = 0; page < 300; page++) {
         syncing.page = page + 1; syncUI();
@@ -430,7 +444,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         for (const e of list) {
           if (!e || !e.id || !e.card) continue;
           const s2 = slim(e); if (!DB[e.id] || sig(DB[e.id]) !== sig(s2)) news++;
-          if (full) fresh[e.id] = s2; else DB[e.id] = s2;
+          seen.add(e.id); if (full) fresh[e.id] = s2; else DB[e.id] = s2;
         }
         changed += news; syncing.n += list.length;
         if (list.length < 50) break;
@@ -438,6 +452,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         await new Promise(res => setTimeout(res, 900)); // rythme d'un humain qui fait défiler
       }
       if (full) DB = fresh;
+      else { const gone = await staleTwins(seen); if (gone) { changed += gone; } }
       saveCards();
       META.syncedAt = Date.now(); if (full) META.fullAt = Date.now(); META.total = Object.keys(DB).length; saveMeta();
       toast(full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour");
@@ -469,7 +484,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   const RAR = ["C", "PC", "R", "SR", "UR", "L"];
   const RN = { C: "Commune", PC: "Peu commune", R: "Rare", SR: "Super rare", UR: "Ultra rare", L: "Légendaire" };
   const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", pdate: "Date du prix", name: "Nom" };
-  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie simplifiée", category: "Catégorie exacte", qtier: "Palier qualité", vtier: "Palier popularité" };
+  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Palier qualité", vtier: "Palier popularité" };
   const rarOf = e => e.snapshot_rarity || e.card.rarity;
   const checkedAt = e => { const p = PRICES[e.card.id]; return p ? ((p[rarOf(e)] && p[rarOf(e)].at) || p._checked || 0) : 0; }; // 0 = jamais vérifié
   const priceOf = e => { const p = PRICES[e.card.id]; return p && p[rarOf(e)] ? p[rarOf(e)] : null; };
@@ -504,12 +519,13 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   function groupsFor(v, L) {
     if (v.group === "none") return [[null, L]];
     const g = new Map(), push = (k, e) => { if (!g.has(k)) g.set(k, []); g.get(k).push(e); };
+    const once = new Set(); L = L.filter(e => once.has(e.id) ? false : once.add(e.id));
     for (const e of L) {
       if (v.group === "rarity") push(rarOf(e), e);
       else if (v.group === "qtier" || v.group === "vtier") { const k = v.group[0]; push(tierOf(k, k === "q" ? e.card.q_score : e.card.pageviews) || "∅", e); }
       else if (v.group === "tag") { const ts = e.tags || []; if (!ts.length) push("∅", e); else ts.forEach(t => push(t.name, e)); }
       else if (v.group === "type") push(typeOf(e.card)[0], e);
-      else if (v.group === "scat") push(simpCat(e.card.category || ""), e);
+      else if (v.group === "scat") push(famOf(e.card), e);
       else if (v.group === "theme") { const th = themesOf(e.card); if (!th.length) push("∅", e); else th.forEach(t => push(t.id, e)); }
       else push(e.card.category || "Sans catégorie", e);
     }
@@ -518,7 +534,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     else if (v.group === "type") keys.sort((a, b) => TYPES.findIndex(T => T[0] === a) - TYPES.findIndex(T => T[0] === b));
     else if (v.group === "theme") keys.sort((a, b) => (a === "∅") - (b === "∅") || (UI.themes || []).findIndex(t => t.id === a) - (UI.themes || []).findIndex(t => t.id === b));
     else keys.sort((a, b) => (a === "∅") - (b === "∅") || g.get(b).length - g.get(a).length);
-    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k.charAt(0).toUpperCase() + k.slice(1)) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
+    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
     return keys.map(k => [lbl(k), g.get(k), k]);
   }
 
@@ -572,6 +588,46 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (!THK) THK = TH.map(t => [t, (t.kw || []).map(normT).filter(Boolean)]);
     const x = normT(c.wikipedia_title) + " " + normT(c.category || "");
     return THK.filter(([, k]) => k.some(w => x.includes(w))).map(([t]) => t);
+  }
+  /* catégories en familles d'un mot, noms neutres (le domaine, jamais la personne) */
+  const FAMS = [
+    ["Homonymie", /homonymie/],
+    ["Sport", /footballeu|joueu(r|se) de|tennis|rugby|basket|handball|volley|cycliste|cyclisme|athlet|nageu|natation|boxe|culturis|pecheu|plongeu|skieu|ski |patin|judo|karate|art martial|arts martiaux|escrim|gymnas|alpinis|sportif|sportive|entraineu|arbitre|club de (football|rugby|basket|hockey|sport)|equipe (de|nationale)|championnat|coupe d|competition sportive|tournoi|jeux olympiques|olympi|saison de|match|stade|course (cycliste|automobile|a pied)|pilote (automobile|de course|moto)|golf|hockey|baseball|surf|catch|lutte|halterophil|triathl|biathl/],
+    ["Militaire", /militaire|operation|bataille|guerre|armee|soldat|general |amiral|marechal|officier|regiment|division (blindee|d'infanterie)|arme a feu|fusil|pistolet|char d|navire de guerre|cuirasse|sous-marin d/],
+    ["Bande dessinée", /bande dessinee|manga|comics|webcomic/],
+    ["Chimie", /chimi|element chimique|molecule|compose|mineral|acide|alliage/],
+    ["Cuisine", /^plat|plat |cuisine|recette|fromage|vin |boisson|biere|patisserie|dessert|sauce|epice|aliment|fruit|legume|cepage|cocktail|spiritueux/],
+    ["Cinéma", /film|serie televisee|serie d'animation|telefilm|court metrage|long metrage|documentaire|emission de television|personnage de/],
+    ["Musique", /album|chanson|single|groupe de (musique|rock|rap|jazz|pop|metal)|orchestre|opera|genre musical|instrument de musique|festival de musique/],
+    ["Jeux", /jeu video|jeu de societe|jeu de cartes|jeu de role/],
+    ["Langues", /langue|dialecte|alphabet|ecriture|mot |expression|locution|grammaire|lettre de/],
+    ["Littérature", /ecrivain|romanci|poete|poetesse|essayiste|dramaturge|roman$|roman |poeme|recueil|livre|nouvelle |conte |litterat|auteur|autrice|bibliotheque/],
+    ["Art", /musicien|chanteu|acteur|actrice|comedien|peintre|sculpt|photograph|danse|artiste|illustrat|dessinat|graphiste|designer|realisat|cineaste|tableau|peinture|pigment|sculpture|oeuvre|mouvement artistique|architect|humoriste|mannequin|compositeu|rappeu|guitariste|pianiste|chef d'orchestre|theatre|cirque/],
+    ["Médias", /journalist|journal|magazine|presse|radio|chaine de television|youtubeu|influenceu|animateu|presentat|podcast/],
+    ["Politique", /politique|homme d'etat|femme d'etat|depute|senat|ministre|president|maire|parti |diplomat|militant|syndical|election|gouvernement|regime|devise officielle|loi |traite |constitution|referendum|manifestation/],
+    ["Religion", /relig|saint |sainte |pretre|eveque|pape|moine|nonne|dieu|deesse|divinite|mytholog|culte|theolog|bible|coran|spiritu|esoter|occult|secte/],
+    ["Philosophie", /philosoph/],
+    ["Histoire", /historien|histoire|empire|royaume|dynastie|revolution|emeutes|siecle|epoque|civilisation|archeolog|antiquite|medieval|monarque|roi |reine |empereur|imperatrice|pharaon|noble|seigneur/],
+    ["Médecine", /maladie|medic|syndrome|sante|medecin|anatomi|os |muscle|organe|psychiatr|psycholog|therapie|virus|bacterie|epidemie|pandemie/],
+    ["Astronomie", /astero|galaxie|etoile|planete|comete|constellation|satellite naturel|nebuleuse|cratere|astronom|exoplanete|lune/],
+    ["Animaux", /espece|sous-espece|animal|oiseau|insecte|araign|poisson|mammif|reptile|amphibi|papillon|coleopt|race d|chien|chat |cheval|serpent|requin/],
+    ["Plantes", /plante|arbre|fleur|champignon|algue|cultivar|vegetal|botani/],
+    ["Transports", /gare|ligne (de|ferroviaire)|station|aeroport|autoroute|route |tramway|metro|chemin de fer|train|locomotive|automobile|voiture|avion|aeronef|aeronaut|aviation|portance|bateau|navire|paquebot|vehicule|transport|moto/],
+    ["Monuments", /eglise|cathedrale|basilique|chapelle|abbaye|chateau|monument|musee|tour |pont |batiment|edifice|palais|temple|mosquee|synagogue|phare|fort |statue|forteresse|gratte-ciel/],
+    ["Communes", /commune|village|municipalit|localit|hameau/],
+    ["Villes", /ville|capitale|metropole|quartier|arrondissement|rue |avenue|boulevard|place |voie |banlieue/],
+    ["Géographie", /peninsule|ile|archipel|riviere|fleuve|lac |lac$|montagne|mont |massif|sommet|volcan|col |vallee|foret|desert|mer |ocean|baie|cap |plage|cascade|grotte|glacier|region|province|departement|pays|etat |territoire|canton|district|comte|continent|frontiere/],
+    ["Organisations", /entreprise|societe|marque|organisation|association|fondation|institution|agence|banque|compagnie|universite|ecole|lycee|club|federation|ong|syndicat|groupe industriel|firme/],
+    ["Technologie", /logiciel|informati|ordinateur|internet|site web|application|langage de programmation|protocole|technolog|robot|telephone|jeu de caracteres|format de fichier/],
+    ["Économie", /affaires|entrepreneu|economi|monnaie|billet|piece de|bourse|commerce|finance|impot|industrie/],
+    ["Sciences", /mathemat|physi|theoreme|scientifique|chercheu|ingenieu|inventeu|science|unite de mesure|phenomene|geolog|biolog|ecolog|statistique/],
+    ["Société", /police|justice|crime|criminel|droit |tribunal|prison|fete|tradition|coutume|mode |vetement|sport$|loisir|jouet|association/]
+  ];
+  function famOf(c) {
+    const t = normT(c.category || ""); if (!t) return "∅";
+    for (const [n, re] of FAMS) if (re.test(t)) return n;
+    if (typeOf(c)[0] === "Personne" || /^(homme|femme|personnalite|personne)\b/.test(t)) return "Personnalités";
+    const w = simpCat(c.category || "").replace(/^(l'|d')/, "").split(" ").find(x => x && !/^(le|la|les|un|une|des|du|de|l'|d'|en|et|a|au|aux|sur|pour|par)$/.test(normT(x))) || ""; return w ? w.charAt(0).toUpperCase() + w.slice(1) : "∅";
   }
   const themeOf = c => { const t = ((c.category || "") + " " + (c.wikipedia_title || "")).toLowerCase(); for (const th of THEMES) if (th[3].test(t)) return th; return null; };
   const prox = u => "/_next/image?url=" + encodeURIComponent(u) + "&w=384&q=75";
@@ -885,6 +941,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       </button>
       ${open ? `<div class="fmore">
         <div><span>Exemplaires</span><b>${e.count || 1}</b></div>
+        <div><span>Identifiant</span><b class="uid">${esc(String(e.id).slice(0, 8))}</b></div>
         ${H ? `<div><span>Min · ${HV.length} sem.</span><b>${nf(Math.min(...HV))} W</b></div><div><span>Max</span><b>${nf(Math.max(...HV))} W</b></div>` : ""}
         <div><span>Qualité</span><b>${c.q_score == null ? "—" : Math.round(c.q_score)}${qt ? ` <i class="bdg bt-${qt}">${IC.q}<b>${qt}</b></i>` : ""}</b></div>
         <div><span>Vues/mois</span><b>${nf(c.pageviews)}${vt ? ` <i class="bdg bt-${vt}">${IC.v}<b>${vt}</b></i>` : ""}</b></div>
@@ -1458,7 +1515,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .finfo>span{display:flex;flex-direction:column;min-width:0;font:600 12px 'IBM Plex Mono',ui-monospace,monospace;color:#D8D4CC;white-space:nowrap}#wcx .finfo small{font:500 10px Inter,sans-serif;color:#8E8A82}
   #wcx .finfo .fc{align-items:center;text-align:center}#wcx .finfo .fc b{font:700 17px 'IBM Plex Mono',ui-monospace,monospace;color:#F5B544}#wcx .finfo .fr{align-items:flex-end;text-align:right}
   #wcx .fmore{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:6px}
-  #wcx .fmore>div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .fmore span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .fmore>div>b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;display:flex;align-items:center;gap:6px}#wcx .fmore .bdg{font-size:10px}
+  #wcx .fmore>div{background:#1C1F24;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}#wcx .fmore span{font-size:10px;color:#8E8A82;white-space:nowrap}#wcx .fmore .uid{font-size:11px;color:#8E8A82}#wcx .fmore>div>b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;display:flex;align-items:center;gap:6px}#wcx .fmore .bdg{font-size:10px}
   
   #wcx .fbar{flex:none;display:flex;gap:8px;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
   #wcx .fbar button{height:48px;border:0;border-radius:14px;background:#1C1F24;font-size:22px;width:56px}#wcx .fbar .back{flex:1;font-size:15px;font-weight:700}#wcx .fbar small{color:#8E8A82;font-weight:500;margin-left:6px}#wcx .fbar button:disabled{opacity:.3}
