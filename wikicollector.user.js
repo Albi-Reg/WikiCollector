@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.9.0
+// @version      0.9.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -291,10 +291,50 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (DB[id]) { DB[id].starred = on; saveCards(); }
   }
 
+  /* ---------- journal réseau (développeur) : ce que le site échange avec son serveur, sans identifiants ---------- */
+  let NETLOG = [], netT = 0;
+  const NET_MAX = 80, NET_TXT = 200000;
+  function netWanted(url, method) {
+    if (!DEV || !UI.netlog) return false;
+    if (/\/auth\/|login|logout|signin|signup|session|token|password/i.test(url)) return false; // jamais rien qui touche à la connexion
+    if (/\/_next\/(static|image)|\.(png|jpe?g|webp|svg|css|js|woff2?)(\?|$)/i.test(url)) return false;
+    return method !== "GET" || /\/api\/|\/rest\/v1\/|\/rpc\/|\/functions\/|_rsc=/.test(url);
+  }
+  function netRecord(url, input, init, p) {
+    try {
+      const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      if (!netWanted(url, method)) return;
+      const H = new Headers((init && init.headers) || (input && input.headers) || {}), u = new URL(url, location.href);
+      const rec = { t: new Date().toISOString(), method, path: u.pathname, query: u.search.replace(/(access_token|apikey|token|key)=[^&]*/gi, "$1=…"), page: location.pathname, action: H.get("next-action") || undefined };
+      const body = init && init.body; if (typeof body === "string") rec.body = scrubTxt(body.slice(0, 20000));
+      p.then(async r => { rec.status = r.status; rec.type = r.headers.get("content-type") || ""; const txt = (await r.clone().text()).slice(0, NET_TXT); try { rec.json = scrub(JSON.parse(txt)); } catch (e) { rec.text = scrubTxt(txt); } pushNet(rec); }).catch(e => { rec.error = String(e); pushNet(rec); });
+    } catch (e) {}
+  }
+  const SECRET = /token|password|secret|apikey|api_key|authorization|cookie|email|phone/i;
+  function scrub(o) { if (Array.isArray(o)) return o.map(scrub); if (o && typeof o === "object") { const r = {}; for (const [k, v] of Object.entries(o)) r[k] = SECRET.test(k) ? "…" : scrub(v); return r; } return o; }
+  const scrubTxt = t => String(t).replace(/("?(?:[a-z_]*token|password|secret|apikey|api_key|authorization|email|phone)"?\s*[:=]\s*)("[^"]*"|[^,&}\s]+)/gi, '$1"…"').replace(/eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}/g, "…jwt…");
+  function pushNet(rec) {
+    NETLOG.push(rec); if (NETLOG.length > NET_MAX) NETLOG.splice(0, NETLOG.length - NET_MAX);
+    clearTimeout(netT); netT = setTimeout(() => idbSet("netlog", NETLOG).catch(() => {}), 500);
+    if (designOpen === "dev" && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
+  }
+  function exportNet() {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiCollector", v: "0.9.1", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast("wcx-journal.json exporté");
+  }
+  function netHTML() {
+    const last = NETLOG.slice(-12).reverse();
+    return `<div class="grp"><span>Journal réseau</span><div class="row">${["on", "off"].map(k => `<button class="chip${(!!UI.netlog) === (k === "on") ? " on" : ""}" data-a="netlog" data-v="${k}">${k === "on" ? "● Enregistrer" : "Arrêté"}</button>`).join("")}</div>
+      <p class="sm">Enregistre les requêtes que le site envoie à son serveur (adresse, contenu envoyé, réponse), sans les identifiants de connexion. Active-le, ouvre un ou deux boosters sur WikiMasters, puis exporte et envoie le fichier à Claude. <b class="netc">${NETLOG.length}</b> requête(s) gardée(s) (${NET_MAX} max).</p>
+      <div class="row"><button class="btn" data-a="netexport" ${NETLOG.length ? "" : "disabled"}>Exporter wcx-journal.json</button><button class="btn ghost" data-a="netclear" ${NETLOG.length ? "" : "disabled"}>Vider</button></div>
+      ${last.length ? `<div class="netl">${last.map(x => `<div><b>${esc(x.method)}</b> ${esc(x.path)}<small>${x.status || "…"}</small></div>`).join("")}</div>` : ""}</div>`;
+  }
+
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
     try { captureAuth(url, input, init); } catch (e) {}
     const p = nativeFetch(input, init);
+    netRecord(url, input, init, p);
     try {
       if (/\/api\/my-collection(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); if (UI.open) render(); }).catch(() => {});
@@ -307,6 +347,13 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
 
   /* ---------- synchronisation : mêmes pages que le site, une à une, à ta demande ---------- */
   let syncing = null;
+  /* pendant la synchro, seul le bandeau d'état est mis à jour : on ne recrée pas les zones qui défilent (sinon Safari iPhone les fige) */
+  function syncUI() {
+    if (!root || !UI.open) return;
+    const b = root.querySelector(".app .sbar");
+    if (b && syncing) { b.textContent = `${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues`; return; }
+    if (!designOpen && !ficheId) render();
+  }
   /* synchro rapide : s'arrête dès que deux pages d'affilée ne contiennent rien de nouveau.
      synchro complète : relit tout, et retire les cartes vendues ou recyclées. */
   const sig = e => [e.count, e.starred, (e.tags || []).map(t => t.id).sort().join(",")].join("|");
@@ -317,7 +364,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const fresh = full ? {} : null; let calm = 0, changed = 0;
     try {
       for (let page = 0; page < 300; page++) {
-        syncing.page = page + 1; render();
+        syncing.page = page + 1; syncUI();
         const r = await nativeFetch(`/api/my-collection?page=${page}&stats=0&sort=recent`, { credentials: "same-origin" });
         if (r.status === 401) throw new Error("Session expirée : reconnecte-toi à WikiMasters.");
         if (!r.ok) throw new Error("WikiMasters a répondu " + r.status + ".");
@@ -568,14 +615,29 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   let lastFiche = null;
   const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}`;
+  /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
+  let locked = null;
+  function lockPage(on) {
+    const h = document.documentElement, b = document.body; if (!b || !!locked === on) return;
+    if (on) { locked = [h.style.overflow, b.style.overflow]; h.style.overflow = "hidden"; b.style.overflow = "hidden"; }
+    else { h.style.overflow = locked[0]; b.style.overflow = locked[1]; locked = null; }
+  }
   function render() {
     if (!root) return;
     TAGN = null;
     root.classList.toggle("open", !!UI.open);
+    lockPage(!!UI.open);
     if (!UI.open) return;
-    if (designOpen) { root.querySelector(".app").innerHTML = designHTML(); return; }
-    const keep = [".fstyle .strip", ".ftags", ".views"].map(q => { const x = root.querySelector(q); return x ? [q, x.scrollLeft, x.scrollTop] : null; }).filter(Boolean), keepId = root.querySelector(".fiche") ? lastFiche : null;
-    const restore = () => { for (const [q, l, t] of keep) { if (q !== ".views" && keepId !== ficheId) continue; const x = root.querySelector(q); if (x) { x.scrollLeft = l; x.scrollTop = t; } } lastFiche = ficheId; };
+    if (designOpen) {
+      const old = root.querySelector(".app > .design"), key = String(designOpen) + dTab, t = document.createElement("div"); t.innerHTML = designHTML();
+      const nw = t.firstElementChild; nw.dataset.m = key;
+      // même panneau, même onglet : mise à jour sur place, la zone qui défile reste le même élément
+      if (old && old.dataset.m === key && old.children.length === nw.children.length) { [...nw.children].forEach((c, i) => { const o = old.children[i]; if (c.classList.contains("dbody") && o.classList.contains("dbody")) o.innerHTML = c.innerHTML; else o.replaceWith(c.cloneNode(true)); }); }
+      else { const a = root.querySelector(".app"); a.innerHTML = ""; a.appendChild(nw); }
+      return;
+    }
+    const keep = [".fstyle .strip", ".ftags", ".views", ".sbody"].map(q => { const x = root.querySelector(q); return x ? [q, x.scrollLeft, x.scrollTop] : null; }).filter(Boolean), keepId = root.querySelector(".fiche") ? lastFiche : null;
+    const restore = () => { for (const [q, l, t] of keep) { if (q !== ".views" && q !== ".sbody" && keepId !== ficheId) continue; const x = root.querySelector(q); if (x) { x.scrollLeft = l; x.scrollTop = t; } } lastFiche = ficheId; };
     const lay = root.querySelector(".app > .lay");
     // fiche ouverte : seule la couche du dessus est redessinée, la collection derrière ne bouge pas
     if (ficheId && !sheet && lay && root.querySelector(".app .body")) { lay.innerHTML = layHTML(); restore(); return; }
@@ -587,7 +649,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
         <button class="ic" data-a="design" ${DEV ? 'data-long="devopen"' : ""} aria-label="Réglages des cartes">⚙</button>
         <button class="ic" data-a="sync" data-long="fullsync" data-hint="sync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
-      ${syncing ? `<div class="bar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
+      ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
       <div class="body"><div class="views">${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => tileHTML(e, v)).join("")}</div>`}`; }).join("")}
       ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
@@ -597,9 +659,9 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   function renderSheet() {
     const w = root.querySelector(".sheetwrap"); if (!w) return render();
-    const b = w.querySelector(".sbody"), y = b ? b.scrollTop : 0;
-    w.outerHTML = sheetHTML(cur());
-    const b2 = root.querySelector(".sheetwrap .sbody"); if (b2) b2.scrollTop = y;
+    // mise à jour sur place : la zone qui défile reste le même élément (Safari iPhone ne la fige pas)
+    const t = document.createElement("div"); t.innerHTML = sheetHTML(cur());
+    for (const q of [".shead", ".sbody", ".sfoot"]) { const o = w.querySelector(q), n = t.querySelector(q); if (o && n) o.innerHTML = n.innerHTML; else return void (w.outerHTML = t.innerHTML); }
   }
   const VEMO = ["⭐", "❤️", "🔥", "💎", "♻️", "💰", "🏆", "📌", "🎯", "🧪", "🌿", "🎨", "🎬", "⚽", "📍", "🏛"];
   function sheetHTML(v) {
@@ -757,7 +819,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <p class="sm">Bascule « Grande » / « Vignette » au-dessus de l'aperçu pour régler l'un ou l'autre.</p>`;
     if (dTab === "forme") body = `<div class="grp"><span>Forme</span>${drng("rad", "Arrondi de la carte", 0, 2, 0.05)}${drng("frame", "Épaisseur du cadre", 0, 1.2, 0.02)}${drng("mini.frame", "Cadre des vignettes", 0, 1.2, 0.02)}${drng("inner", "Arrondi intérieur", 0, 1.5, 0.05)}${drng("imgRad", "Arrondi des images", 0, 1.5, 0.05)}
       <div class="row2">${dsel("ratio", [["4/3", "Image 4:3"], ["3/2", "Image 3:2"], ["1/1", "Image carrée"], ["16/9", "Image 16:9"]], "Format de l'image")}<span></span></div></div>`;
-    if (dTab === "dev") body = badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
+    if (dTab === "dev") body = netHTML() + badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
       <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (finitions), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
       <div class="grp"><span>Partager ce design</span><div class="row"><button class="btn" data-a="dexport" data-v="file">Exporter wcx-design.json</button><button class="btn ghost" data-a="dexport" data-v="copy">Copier le code</button><button class="btn ghost" data-a="dimport">Importer…</button></div>
       <p class="sm">Envoie le fichier à Claude pour en faire le design par défaut de la prochaine version.</p><input class="dfile" type="file" accept="application/json,.json" hidden></div>
@@ -856,6 +918,9 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "player"; break;
       case "devopen": if (DEV) designOpen = "dev"; break;
+      case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
+      case "netexport": exportNet(); return;
+      case "netclear": if (!confirm("Vider le journal réseau ?")) return; NETLOG = []; idbSet("netlog", NETLOG).catch(() => {}); break;
       case "dclose": designOpen = false; break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; break;
@@ -909,6 +974,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
   #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:30px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .dock .tools .ic{background:#2A2E35}#wcx .dock .q{border-color:#2E333A}
   #wcx .lay{display:contents}
+  #wcx .netl{margin-top:8px;display:flex;flex-direction:column;gap:3px;font:11px Menlo,ui-monospace,monospace;color:#B9B4AA}#wcx .netl div{display:flex;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .netl small{margin-left:auto;color:#6E6A63}
+  #wcx .body,#wcx .sbody,#wcx .dbody,#wcx .ftags,#wcx .strip,#wcx .views,#wcx .tlist{overscroll-behavior:contain}
   #wcx .selban{position:absolute;z-index:10;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(40,36,26,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(245,181,68,.35);color:#E6E2DA;font-size:12.5px;line-height:1.35}#wcx .selban button{flex:none;max-width:52%;border:0;background:#F5B544;color:#111316;border-radius:10px;padding:8px 10px;font:700 12px Inter,sans-serif;text-align:center}
   #wcx .fiche,#wcx .scrim,#wcx .sheet,#wcx .selbar{z-index:10}
   #wcx .vchip i{font-style:normal;margin-right:5px}#wcx .vchip.ico{padding:5px 10px;font-size:16px;line-height:1.2}#wcx .vchip.ico i{margin:0}
@@ -1108,6 +1175,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   (async () => {
     try {
       const old = load("cards", null);
+      if (DEV) idbGet("netlog").then(x => { if (Array.isArray(x)) NETLOG = x.concat(NETLOG).slice(-NET_MAX); }).catch(() => {});
       const saved = await idbGet("cards");
       const base = saved || old || {};
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
