@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.13.0
+// @version      0.13.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -331,10 +331,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
 
   /* ---------- ouverture de boosters : le site ouvre le pack, la surcouche affiche les cartes reçues ---------- */
-  let PACK = null, PACKBTN = null, lastSiteClick = null, packWait = 0, packAuto = false;
+  let PACK = null;
   // n'importe quel élément touché sur le site (le paquet s'ouvre en touchant son image, pas un bouton)
-  const noteSite = ev => { const t = ev.target; if (!t || !t.closest || t.closest("#wcx") || packAuto) return; const b = t.closest("button,[role=button],a") || t; const tx = (b.textContent || "").replace(/\s+/g, " ").trim(); if (/^encore \d+ cartes?$|^continuer$/i.test(tx)) return; lastSiteClick = { el: b, text: tx.slice(0, 60), t: Date.now() }; };
-  ["click", "pointerdown", "touchend"].forEach(n => document.addEventListener(n, noteSite, true));
   /* état du compte : lu au passage dans le profil que le site charge lui-même (aucune requête en plus) */
   let ACC = load("acct", null);
   function absorbProfile(j) {
@@ -363,7 +361,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   function absorbPack(j) {
     const cards = (j && j.cards) || []; if (!cards.length) return;
-    clearTimeout(packWait);
+    PACKHAND = false;
     const own = new Map(((j.owned_copies) || []).map(o => [o.id, o])), ids = [], now = new Date().toISOString();
     for (const c of cards) {
       const id = c.user_card_id; if (!id) continue; const o = own.get(id) || {};
@@ -379,61 +377,9 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (UI.packAuto !== false) { UI.open = true; saveUI(); ficheId = ids[0]; qMode = false; sheet = null; actSheet = null; tagSheet = null; designOpen = false; SEL = null; }
     if (UI.open) render();
   }
-  /* « Pack suivant » : un toucher = un pack. On déroule l'écran de révélation du site (« Encore N cartes » → « Continuer »), puis son bouton d'ouverture, avec de petites pauses. */
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const siteBtns = () => [...document.querySelectorAll("button,[role=button]")].filter(b => !b.closest("#wcx") && !b.disabled && b.getClientRects().length > 0);
-  const btnText = b => (b.textContent || "").replace(/\s+/g, " ").trim();
-  function giveBack(msg) { toast(msg); UI.open = false; saveUI(); ficheId = null; render(); }
-  async function packNext() {
-    clearTimeout(packWait);
-    for (let k = 0; k < 10; k++) { // fin de l'écran de révélation (le bouton vert n'est pas forcément un vrai bouton)
-      const enc = findText(/^encore\s*\d+\s*cartes?$/i);
-      if (enc) { siteTap(enc); await sleep(500); continue; }
-      const cont = findText(/^continuer$/i);
-      if (cont) { siteTap(cont); await sleep(800); if (findText(/^continuer$/i)) { packDiag("continuer sans effet"); } }
-      break;
-    }
-    let b = null;
-    for (let k = 0; k < 12 && !b; k++) { b = findPackBtn(); if (!b) await sleep(300); }
-    if (!b) { packDiag("paquet introuvable"); return giveBack("Paquet introuvable : ouvre le suivant sur WikiMasters (« Reprendre le pack » dans la barre des vues)."); }
-    siteTap(b);
-    packWait = setTimeout(() => { packDiag("pas de réponse après le toucher"); giveBack("Le site attend une action de ta part : à toi de jouer."); }, 7000);
-  }
-  // élément visible dont le texte correspond (bouton, lien ou simple bloc cliquable) ; on remonte au parent cliquable
-  function findText(re) {
-    const els = [...document.querySelectorAll("body *")].filter(x => !x.closest("#wcx") && x.getClientRects().length && re.test(btnText(x)));
-    if (!els.length) return null;
-    const leaf = els.find(x => ![...x.children].some(c => re.test(btnText(c)))) || els[els.length - 1];
-    return leaf.closest("button,[role=button],a") || leaf;
-  }
-  // diagnostic pour le développeur : étape ratée + textes des éléments visibles (dans le journal réseau)
-  function packDiag(step) {
-    if (!DEV) return;
-    const texts = [...document.querySelectorAll("button,[role=button],a,div,span,p,img")].filter(x => !x.closest("#wcx") && x.getClientRects().length && (x.tagName === "IMG" || (btnText(x).length && btnText(x).length < 40 && !x.children.length))).slice(0, 80)
-      .map(x => ({ tag: x.tagName.toLowerCase(), text: x.tagName === "IMG" ? (x.alt || "").slice(0, 40) : btnText(x), cls: String(x.className || "").slice(0, 60), role: x.getAttribute("role") || undefined }));
-    pushNet({ t: new Date().toISOString(), method: "DIAG", path: "pack-next", page: location.pathname, step, packbtn: PACKBTN ? { text: PACKBTN.text, tag: PACKBTN.el && PACKBTN.el.tagName } : null, json: texts });
-  }
-  // un toucher complet, comme un doigt : appui, relâché, clic
-  function siteTap(el) {
-    packAuto = true;
-    try {
-      const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, buttons: 1 };
-      el.dispatchEvent(new PointerEvent("pointerdown", o)); el.dispatchEvent(new MouseEvent("mousedown", o));
-      el.dispatchEvent(new PointerEvent("pointerup", Object.assign({}, o, { buttons: 0 }))); el.dispatchEvent(new MouseEvent("mouseup", Object.assign({}, o, { buttons: 0 })));
-      el.click();
-    } finally { packAuto = false; }
-  }
-  function findPackBtn() {
-    const B = siteBtns(), vis = x => x && document.contains(x) && x.getClientRects().length > 0;
-    if (PACKBTN && vis(PACKBTN.el) && !/^encore|^continuer/i.test(btnText(PACKBTN.el))) return PACKBTN.el;
-    // page « Ouvrir un paquet » : l'image du paquet, ou le libellé « Ouvrir » dessous
-    const all = [...document.querySelectorAll("body *")].filter(x => !x.closest("#wcx") && vis(x));
-    const lbl = all.find(x => x.children.length === 0 && /^ouvrir$/i.test(btnText(x)));
-    const img = all.find(x => (x.tagName === "IMG" && /pack|paquet|booster/i.test((x.alt || "") + (x.src || ""))) || (x.tagName === "CANVAS" && x.getBoundingClientRect().height > 150));
-    if (img) return img; if (lbl) return lbl.closest("button,[role=button],a") || lbl;
-    if (PACKBTN && PACKBTN.text) { const t = PACKBTN.text.replace(/\d+/g, "#"); const m = B.find(b => btnText(b).slice(0, 60).replace(/\d+/g, "#") === t); if (m) return m; }
-    return B.find(b => /ouvrir|open/i.test(btnText(b)) && /pack|booster/i.test(btnText(b))) || B.find(b => /^ouvrir/i.test(btnText(b))) || null;
-  }
+  /* « Pack suivant » : WikiMasters ignore les gestes simulés (protection anti-robot) — on ne contourne pas.
+     WikiUI s'efface, le joueur touche lui-même « Encore N cartes » / « Continuer » / « Ouvrir », WikiUI revient sur les nouvelles cartes. */
+  let PACKHAND = false;
 
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
@@ -443,7 +389,6 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
-        if (lastSiteClick && Date.now() - lastSiteClick.t < 8000) PACKBTN = lastSiteClick;
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
       }
     } catch (e) {}
@@ -810,7 +755,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   function render() {
     if (!root) return;
     TAGN = null;
-    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left");
+    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("handoff", PACKHAND && !UI.open);
+    { let h = root.querySelector(".hand"); if (PACKHAND && !UI.open) { if (!h) { h = document.createElement("div"); h.className = "hand"; root.appendChild(h); } h.innerHTML = `<span><b>Paquet suivant</b> : touche « Encore 4 cartes », « Continuer » puis « Ouvrir » sur WikiMasters. WikiUI revient toute seule.</span><button data-a="packhandx">Annuler</button>`; } else if (h) h.remove(); }
     lockPage(!!UI.open);
     if (!UI.open) return;
     if (designOpen) {
@@ -1194,7 +1140,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       }
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
-      case "packnext": { el.classList.add("wait"); el.disabled = true; packNext(); return; }
+      case "packnext": PACKHAND = true; UI.open = false; saveUI(); ficheId = null; break;
+      case "packhandx": PACKHAND = false; UI.open = true; saveUI(); if (PACK) ficheId = PACK.ids[PACK.ids.length - 1]; break;
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
       case "nav": { const L = ficheList(), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
       case "qskip": { const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0]; break; }
@@ -1324,7 +1271,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:#F2EFE8;-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:#F5B544;font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  #wcx.open .fab{display:none}
+  #wcx.open .fab{display:none}#wcx.handoff .fab{display:none}
+  #wcx .hand{pointer-events:auto;position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:2147483646;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(30,42,34,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#DDF5E4;font:13px/1.35 Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.45);animation:wcxin .25s ease}#wcx .hand b{color:#7BD88F}#wcx .hand button{flex:none;border:0;border-radius:10px;padding:8px 10px;background:#2F4A37;color:#DDF5E4;font:600 12px Inter,sans-serif}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   #wcx .app{display:none;pointer-events:auto;position:absolute;inset:0;background:#111316;flex-direction:column}
   #wcx.open .app{display:flex}
   #wcx button{font:inherit;color:inherit;cursor:pointer}
