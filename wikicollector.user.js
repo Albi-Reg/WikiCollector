@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.15.0
+// @version      0.16.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -35,7 +35,7 @@
   /* Interface développeur (appui long sur ⚙). Mettre à false au lancement officiel : tout ce qui en dépend disparaît. */
   const DEV = true;
   let PAGE = {}, SELALL = false;
-  for (const v of VIEWS) { if (v.per === 0) v.per = 500; if (v.group === "category") v.group = "scat"; } // 0.9 : plus de mode infini ; 0.14 : plus de catégorie exacte
+  for (const v of VIEWS) { if (v.per === 0) v.per = 500; if (v.per === 25) v.per = 50; if (v.group === "category") v.group = "scat"; } // 0.9 : plus de mode infini ; 0.14 : plus de catégorie exacte
   let QUEUE = load("pq", []), qMode = false; const saveQ = () => store("pq", QUEUE);
   let CS = load("cardstyle", {}); const saveCS = () => store("cardstyle", CS);
   for (const k of Object.keys(CS)) { const o = CS[k]; if (o && o.frame) { delete o.frame; if (!Object.keys(o).length) delete CS[k]; } } // 0.7 : plus de cadre par carte // style propre à une carte (clé : id de la carte) // page affichée par vue (non mémorisée) ; nombre de cartes déjà dévoilées en mode infini
@@ -182,7 +182,7 @@ ${sizeCSS("#wcx .cd:not(.mini)", D.big)}${sizeCSS("#wcx .cd.mini", D.mini)}#wcx 
 ${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1}}
 ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}${z.tags ? "" : `\n${sel} .sb{margin-top:auto!important}`}
 ${sel} .sb{font-size:${z.stat}em}
-${sel} .pr{display:${z.price ? "block" : "none"}}
+${sel} .pr{display:${z.price ? "flex" : "none"}}
 `;
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); };
@@ -486,7 +486,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       saveCards();
       META.syncedAt = Date.now(); if (full) META.fullAt = Date.now(); META.total = Object.keys(DB).length; saveMeta();
       toast(full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour");
-    } catch (e) { toast(e.message || "Synchronisation impossible."); }
+    } catch (e) { toast(`✕ ${full ? "Synchro complète" : "Synchro"} interrompue page ${syncing.page} : ${e.message || "erreur réseau."}${full ? " Ta collection n'a pas été remplacée : relance-la (appui long sur ⟳)." : ""}`, 7000); }
     syncing = null; render();
   }
   let lastPriceAt = 0, pricePauseUntil = 0;
@@ -525,13 +525,21 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     for (const e of all()) for (const t of e.tags || []) { const x = m.get(t.id) || Object.assign({ n: 0 }, t); x.n++; m.set(t.id, x); }
     return [...m.values()].sort((a, b) => b.n - a.n);
   }
-  const cur = () => VIEWS.find(v => v.id === UI.view) || VIEWS[0];
+  const saved = () => VIEWS.find(v => v.id === UI.view) || VIEWS[0];
+  /* brouillon : les filtres touchés s'appliquent à l'écran sans modifier la vue enregistrée */
+  let DRAFT = null;
+  const cur = () => DRAFT && DRAFT.id === saved().id ? DRAFT.v : saved();
+  const VMETA = ["q", "open", "icon", "name", "disp"];
+  const vcore = v => { const o = {}; for (const k of Object.keys(v).sort()) if (!VMETA.includes(k)) o[k] = v[k]; return JSON.stringify(o); };
+  const dirty = () => !!(DRAFT && DRAFT.id === saved().id && vcore(DRAFT.v) !== vcore(saved()));
+  function draftV() { const s0 = saved(); if (!DRAFT || DRAFT.id !== s0.id) DRAFT = { id: s0.id, v: JSON.parse(JSON.stringify(s0)) }; return DRAFT.v; }
+  function vmeta(k, val) { saved()[k] = val; if (DRAFT && DRAFT.id === saved().id) DRAFT.v[k] = val; saveViews(); }
   function listFor(v) {
     const q = (v.q || "").trim().toLowerCase(), DUP = v.dup ? dupInfo() : null;
     let L = all().filter(e =>
       (!v.rar.length || v.rar.includes(rarOf(e))) &&
       (!v.tags.length || (e.tags || []).some(t => v.tags.includes(t.id))) &&
-      (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.notag || !(e.tags || []).length) && (!v.priced || priceOf(e)) && (!v.noprice || !checkedAt(e)) && (!v.dup || DUP.extra.has(e.id) || DUP.multi.has(e.id)) && (!(v.th || []).length || themesOf(e.card).some(t => v.th.includes(t.id))) &&
+      (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.notag || !(e.tags || []).length) && (!v.priced || priceOf(e)) && (!v.noprice || !checkedAt(e)) && (!v.dup || DUP.members.has(e.id) || DUP.multi.has(e.id)) && (!(v.th || []).length || themesOf(e.card).some(t => v.th.includes(t.id))) &&
       (!v.img || v.img === "all" || (v.img === "with") === hasImg(e)) &&
       (!(v.qt || []).length || v.qt.includes(tierOf("q", e.card.q_score))) && (!(v.vt || []).length || v.vt.includes(tierOf("v", e.card.pageviews))) &&
       (!q || (e.card.wikipedia_title + " " + (e.card.category || "")).toLowerCase().includes(q)));
@@ -544,8 +552,12 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       pdate: (a, b) => checkedAt(a) - checkedAt(b) || a.card.wikipedia_title.localeCompare(b.card.wikipedia_title, "fr"),
       name: (a, b) => a.card.wikipedia_title.localeCompare(b.card.wikipedia_title, "fr")
     };
-    return L.sort(by[v.sort] || by.recent);
+    L.sort(by[v.sort] || by.recent);
+    LASTDUP = DUP;
+    if (DUP) { const pos = new Map(); L.forEach((e, i) => { const k = dkey(e); if (!pos.has(k)) pos.set(k, i); }); L.sort((a, b) => pos.get(dkey(a)) - pos.get(dkey(b)) || DUP.keep.has(b.id) - DUP.keep.has(a.id)); } // exemplaires côte à côte, le gardé en premier
+    return L;
   }
+  let LASTDUP = null;
   function groupsFor(v, L) {
     if (v.group === "none") return [[null, L]];
     const g = new Map(), push = (k, e) => { if (!g.has(k)) g.set(k, []); g.get(k).push(e); };
@@ -675,12 +687,13 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     FONT = name; fontPreset();
   }
   /* doublons : exemplaires en trop d'une même carte (on garde le meilleur) + exemplaires ×2 et plus */
+  const dkey = e => e.card.id + "|" + rarOf(e); // doublon = même carte ET même rareté
   function dupInfo() {
-    const by = new Map(); for (const e of all()) { const k = e.card.id; if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
-    const extra = new Set(), multi = new Set(), rank = e => [e.starred ? 1 : 0, RAR.indexOf(rarOf(e)), e.is_shiny ? 1 : 0, -(Date.parse(e.obtained_at) || 0)];
-    for (const g of by.values()) { if (g.length > 1) { g.sort((a, b) => { const A = rank(a), B = rank(b); for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return B[i] - A[i]; return 0; }); g.slice(1).forEach(e => extra.add(e.id)); } }
+    const by = new Map(); for (const e of all()) { const k = dkey(e); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+    const extra = new Set(), multi = new Set(), keep = new Set(), members = new Set(), rank = e => [e.starred ? 1 : 0, RAR.indexOf(rarOf(e)), e.is_shiny ? 1 : 0, -(Date.parse(e.obtained_at) || 0)];
+    for (const g of by.values()) { if (g.length > 1) { g.sort((a, b) => { const A = rank(a), B = rank(b); for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return B[i] - A[i]; return 0; }); g.slice(1).forEach(e => extra.add(e.id)); keep.add(g[0].id); g.forEach(e => members.add(e.id)); } }
     for (const e of all()) if ((e.count || 1) > 1) multi.add(e.id);
-    return { extra, multi };
+    return { extra, multi, keep, members };
   }
   /* badges de statistiques : 6 paliers calqués sur les raretés */
   const tierOf = (k, x) => { if (x == null) return null; const T = D.badges[k]; let i = 0; while (i < T.length && x >= T[i]) i++; return RAR[i]; };
@@ -764,13 +777,14 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <div class="row end"><button class="btn ghost" data-a="actback">Retour</button></div></div>`;
     }
     if (actSheet.mode === "recycle") {
-      const dv = cur().dup, multi = dv ? sel.filter(e => !e.starred && (e.count || 1) > 1).length : 0;
-      const ok = sel.filter(e => !e.starred && !(dv && (e.count || 1) > 1)), fav = sel.filter(e => e.starred).length, by = {};
+      const dv = cur().dup, KP = dv ? dupInfo().keep : null, multi = dv ? sel.filter(e => !e.starred && (e.count || 1) > 1).length : 0, kept = KP ? sel.filter(e => !e.starred && KP.has(e.id)).length : 0;
+      const ok = sel.filter(e => !e.starred && !(dv && (e.count || 1) > 1) && !(KP && KP.has(e.id))), fav = sel.filter(e => e.starred).length, by = {};
       ok.forEach(e => { const r = rarOf(e); by[r] = (by[r] || 0) + 1; });
       const hi = (by.L || 0) + (by.UR || 0) + (by.SR || 0);
       return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>Recycler</h4>
         <p class="big"><b>${ok.length}</b> carte${ok.length > 1 ? "s" : ""} seront recyclées${fav ? `, ${fav} en favori exclue${fav > 1 ? "s" : ""}` : ""}.</p>
         <div class="row">${RAR.filter(r => by[r]).reverse().map(r => `<span class="chip">${RN[r]} : ${by[r]}</span>`).join("")}</div>
+        ${kept ? `<p class="sm">${kept} exemplaire${kept > 1 ? "s" : ""} « Gardé » exclu${kept > 1 ? "s" : ""} : il en reste toujours un de chaque carte.</p>` : ""}
         ${multi ? `<p class="warn">${multi} carte${multi > 1 ? "s" : ""} en plusieurs exemplaires (×2 et plus) ignorée${multi > 1 ? "s" : ""} : on ne sait pas encore si le recyclage en retire un seul ou tous. Recycle-les à la main sur WikiMasters.</p>` : ""}
         ${hi ? `<p class="warn">Attention : ${hi} carte${hi > 1 ? "s" : ""} Super rare, Ultra rare ou Légendaire dans le lot.</p>` : ""}
         <p class="sm">C'est irréversible. Le recyclage passe par l'outil de recyclage groupé de WikiMasters.</p>
@@ -798,12 +812,22 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       hapEl.click();
     } catch (e) {}
   }
-  const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Enregistre les réglages actuels comme une nouvelle vue." };
+  const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
 
+  const GP = {}; // page affichée dans chaque groupe déplié
   function pageInfo(v, L) {
     const per = v.per || 100;
+    if (v.group !== "none") {
+      // regroupé : tous les groupes de la collection, pagination seulement à l'intérieur d'un groupe déplié
+      const slice = [], groups = [];
+      for (const [t, arr, k] of groupsFor(v, L)) {
+        const open = (v.open || []).includes(k), pages = Math.max(1, Math.ceil(arr.length / per)), page = Math.min(GP[v.id + "\u0001" + k] || 0, pages - 1), shown = open ? arr.slice(page * per, page * per + per) : [];
+        slice.push(...shown); groups.push([t, arr, k, shown, page, pages]);
+      }
+      return { per, page: 0, pages: 1, slice, groups };
+    }
     const pages = Math.max(1, Math.ceil(L.length / per)), page = Math.min(PAGE[v.id] || 0, pages - 1);
     return { per, page, pages, slice: L.slice(page * per, page * per + per), more: false };
   }
@@ -816,12 +840,22 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     return "";
   }
   function viewChip(x, on) {
-    const ic = viewIcon(x), mode = UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
+    const ic = viewIcon(x), mode = x.disp || UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
     return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
   }
-  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}</button>`;
+  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
   // en vue regroupée, la sélection « tout » ne prend que les cartes des groupes dépliés
   function openOnly(v, arr) { if (v.group === "none") return arr; const ids = new Set(), out = []; for (const [t, a, k] of groupsFor(v, arr)) if (!t || (v.open || []).includes(k)) for (const e of a) if (!ids.has(e.id)) { ids.add(e.id); out.push(e); } return out; }
+  function selPatch(id) {
+    const on = SEL.has(id); root.querySelectorAll(".body .tile").forEach(t => { if (t.dataset.id === id) t.classList.toggle("sel", on); });
+    const c = root.querySelector(".selc"); if (c) c.innerHTML = `<b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}`;
+    const a = root.querySelector('.selbar [data-a="selacts"]'); if (a) a.disabled = !SEL.size;
+    // bandeau « toute la page » : recalculé seulement quand il peut changer
+    const tiles = root.querySelectorAll(".body .tile"), allOn = tiles.length && [...tiles].every(t => t.classList.contains("sel")), old = root.querySelector(".selban");
+    if (!allOn && !old) return;
+    const v = cur(), L = listFor(v), html = selBannerHTML(L, pageInfo(v, L)), t = document.createElement("div"); t.innerHTML = html;
+    if (old) old.replaceWith(...t.childNodes); else { const b = root.querySelector(".selbar"); if (b && t.firstChild) b.before(t.firstChild); }
+  }
   function selBannerHTML(L, PI) {
     const v = cur(), A = openOnly(v, L), P = openOnly(v, PI.slice), gr = v.group !== "none" ? " des groupes dépliés" : "";
     if (SELALL && A.length && A.every(e => SEL.has(e.id))) return `<div class="selban">Les <b>${nf(A.length)}</b> cartes${gr} qui correspondent aux critères actuels sont sélectionnées.<button data-a="selpage">Annuler</button></div>`;
@@ -838,8 +872,16 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (on) { locked = [h.style.overflow, b.style.overflow]; h.style.overflow = "hidden"; b.style.overflow = "hidden"; }
     else { h.style.overflow = locked[0]; b.style.overflow = locked[1]; locked = null; }
   }
+  /* toutes les zones qui défilent gardent leur position quand on redessine (repérées d'après la feuille de style) */
+  let SCQ = null; const SCX = ["on", "sel", "ed", "f", "open", "drag", "moved", "wait", "pulse", "spin", "dis"];
+  function scrollZones() { if (SCQ == null) { const sel = new Set(), re = /([^{}]+)\{[^}]*overflow(?:-[xy])?:\s*(?:auto|scroll)[^}]*\}/g; let m; while ((m = re.exec(CSS))) m[1].split(",").forEach(x => { x = x.trim(); if (x.startsWith("#wcx")) sel.add(x); }); SCQ = [...sel].join(","); } return SCQ ? root.querySelectorAll(SCQ) : []; }
+  function pathOf(x) { const p = []; for (let n = x; n && n !== root; n = n.parentElement) p.unshift(n.tagName.toLowerCase() + [...n.classList].filter(c => !SCX.includes(c)).map(c => "." + CSS_.escape(c)).join("")); return "#wcx>" + p.join(">"); }
+  const CSS_ = window.CSS || { escape: s => s.replace(/[^\w-]/g, "\\$&") };
+  function snapScroll() { const out = []; for (const x of scrollZones()) if (x.scrollTop || x.scrollLeft) { const sel = pathOf(x); out.push([sel, [...document.querySelectorAll(sel)].indexOf(x), x.scrollLeft, x.scrollTop, !!x.closest(".lay")]); } return out; }
+  function restoreScroll(list, skipLay) { for (const [sel, i, l, t, lay] of list) { if (lay && skipLay) continue; let x; try { x = document.querySelectorAll(sel)[i]; } catch (e) {} if (x && (x.scrollLeft !== l || x.scrollTop !== t)) { x.scrollLeft = l; x.scrollTop = t; } } }
   function render() {
     if (!root) return;
+    const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
     root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left");
     pkRender();
@@ -860,12 +902,12 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       else { const a = root.querySelector(".app"); a.innerHTML = ""; a.appendChild(nw); }
       return;
     }
-    const keep = [".fstyle .strip", ".ftags", ".views", ".sbody"].map(q => { const x = root.querySelector(q); return x ? [q, x.scrollLeft, x.scrollTop] : null; }).filter(Boolean), keepId = root.querySelector(".fiche") ? lastFiche : null;
-    const restore = () => { for (const [q, l, t] of keep) { if (q !== ".views" && q !== ".sbody" && keepId !== ficheId) continue; const x = root.querySelector(q); if (x) { x.scrollLeft = l; x.scrollTop = t; } } lastFiche = ficheId; };
+    const keepId = root.querySelector(".fiche") ? lastFiche : null;
+    const restore = () => { restoreScroll(SNAP, keepId !== ficheId); lastFiche = ficheId; };
     const lay = root.querySelector(".app > .lay");
     // fiche ouverte : seule la couche du dessus est redessinée, la collection derrière ne bouge pas
     if (ficheId && !sheet && lay && root.querySelector(".app .body")) { lay.innerHTML = layHTML(); restore(); return; }
-    const v = cur(), L = listFor(v), PI = pageInfo(v, L), G = groupsFor(v, PI.slice), n = all().length;
+    const v = cur(), L = listFor(v), PI = pageInfo(v, L), G = PI.groups || [[null, PI.slice, null, PI.slice, 0, 1]], n = all().length;
     if (SEL && SEL.size) { const ok = new Set(L.map(e => e.id)); for (const id of [...SEL]) if (!ok.has(id)) SEL.delete(id); } // la sélection suit les filtres
     const scroller = root.querySelector(".body"), y = scroller ? scroller.scrollTop : 0;
     root.querySelector(".app").innerHTML = `
@@ -875,15 +917,16 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <button class="ic" data-a="design" ${DEV ? 'data-long="devopen"' : ""} aria-label="Réglages">⚙</button>
         <button class="ic" data-a="sync" data-long="fullsync" data-hint="sync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="body"><div class="views">${PACK ? `<button class="chip qchip pkc" data-a="packresume">Reprendre le pack</button>` : ""}${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
-        G.map(([t, arr, k]) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => tileHTML(e, v)).join("")}</div>`}`; }).join("")}
-      ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
+      <div class="body"><div class="views">${PACK ? `<button class="chip qchip pkc" data-a="packresume">Reprendre le pack</button>` : ""}${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
+        G.map(([t, arr, k, shown, gp, gps]) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
+      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? selBannerHTML(L, PI) : ""}${SEL ? `<div class="selbar"><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
     restore();
   }
   function renderSheet() {
     const w = root.querySelector(".sheetwrap"); if (!w) return render();
+    const SNAP = snapScroll(); setTimeout(() => restoreScroll(SNAP), 0);
     // mise à jour sur place : la zone qui défile reste le même élément (Safari iPhone ne la fige pas)
     const t = document.createElement("div"); t.innerHTML = sheetHTML(cur());
     for (const q of [".shead", ".sbody", ".sfoot"]) { const o = w.querySelector(q), n = t.querySelector(q); if (o && n) o.innerHTML = n.innerHTML; else return void (w.outerHTML = t.innerHTML); }
@@ -910,12 +953,14 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}${chip("noprice", "1", "Sans prix connu", v.noprice)}${chip("dup", "1", "Doublons", v.dup)}</div>`)}
       ${sec("aff", "Affichage", `
       <h4>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
-      <h4>Cartes par page</h4><div class="row">${[25, 50, 100, 500].map(c => chip("per", c, String(c), (v.per || 100) === c)).join("")}</div>`)}
+      <h4>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`)}
       ${sec("perso", "Personnalisation de la vue", `
       <h4>Icône de la vue</h4><div class="row emo">${VEMO.map(x => `<button class="chip em${v.icon === x ? " on" : ""}" data-a="vicon" data-v="${x}">${x}</button>`).join("")}<button class="chip" data-a="vicon" data-v="?">Autre…</button><button class="chip${!v.icon ? " on" : ""}" data-a="vicon" data-v="">${!v.icon && vi ? `Auto (${esc(vi)})` : "Aucune"}</button></div>
       <p class="sm">Sans icône choisie, une vue filtrée sur une étiquette à emoji reprend cet emoji.</p>
-      <h4>Barre des vues</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
-      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}<span class="sp"></span><button class="btn ghost wi" data-a="saveview" aria-label="Enregistrer la vue">${IC.disk} Vue</button><button class="btn" data-a="sheetx">Valider</button></div></div></div>`;
+      <h4>Cette vue dans la barre</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(v.disp || UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
+      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}<span class="sp"></span><button class="btn" data-a="sheetx">Valider</button>
+        <div class="svs">${v.id !== "tous" ? `<button class="btn ghost wi" data-a="vsave" ${dirty() ? "" : "disabled"}>${IC.disk} Enregistrer sur « ${esc(v.name)} »</button>` : ""}<button class="btn ghost wi" data-a="saveview">＋ Nouvelle vue</button></div>
+        ${dirty() ? `<p class="sm svn">Réglages modifiés, pas encore enregistrés. « Valider » les garde à l'écran jusqu'au changement de vue.</p>` : ""}</div></div></div>`;
   }
   /* ordre des étiquettes dans la colonne de la fiche (réglage joueurs) */
   function tagOrder(arr, on) {
@@ -977,7 +1022,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <span class="fr"><small>Obtenue</small>${dshort(e.obtained_at)}</span>
       </button>
       ${open ? `<div class="fmore">
-        <div><span>Exemplaires</span><b>${e.count || 1}</b></div>
+        ${(() => { const k = dkey(e), cp = all().filter(x => dkey(x) === k), tot = cp.reduce((n, x) => n + (x.count || 1), 0), o = cp.filter(x => x.id !== e.id); return `<div><span>Exemplaires</span><b>${tot}</b>${o.length ? `<button class="lnk" data-a="fiche" data-id="${o[0].id}">voir l'autre ›</button>` : ""}</div>`; })()}
         <div><span>Identifiant</span><b class="uid">${esc(String(e.id).slice(0, 8))}</b></div>
         ${H ? `<div><span>Min · ${HV.length} sem.</span><b>${nf(Math.min(...HV))} W</b></div><div><span>Max</span><b>${nf(Math.max(...HV))} W</b></div>` : ""}
         <div><span>Qualité</span><b>${c.q_score == null ? "—" : Math.round(c.q_score)}${qt ? ` <i class="bdg bt-${qt}">${IC.q}<b>${qt}</b></i>` : ""}</b></div>
@@ -1082,10 +1127,12 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <div class="tmg thl">${TH.map(t => `<div class="trow${THEDIT === t.id ? " ed" : ""}" style="--c:${esc(t.color || "#888")}"><i class="em" data-a="thedit" data-id="${t.id}">${esc(t.emo || "◆")}</i><span data-a="thedit" data-id="${t.id}">${esc(t.name)}</span><small>${themeCount(t)}</small></div>${THEDIT === t.id ? themeEditHTML(t) : ""}`).join("") || '<p class="sm">Aucun thème pour l\'instant.</p>'}</div>
       <div class="tnew"><input type="text" class="nth" data-c="nth" placeholder="Nouveau thème (ex. Football)" maxlength="40"><button class="btn" data-a="thnew">Créer</button></div>`;
   }
+  let THDR = null; // emoji / nom en cours de saisie (gardés si autre chose redessine le panneau)
   function themeEditHTML(t) {
+    const d = THDR && THDR.id === t.id ? THDR : t;
     const tags = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return `<div class="tedit" style="--c:${esc(t.color || "#888")}">
-      <div class="row"><input type="text" class="themo" value="${esc(t.emo || "")}" maxlength="8" placeholder="⚽" aria-label="Emoji"><input type="text" class="thname" value="${esc(t.name)}" maxlength="40" aria-label="Nom du thème"></div>
+      <div class="row"><input type="text" class="themo" value="${esc(d.emo || "")}" maxlength="8" placeholder="Emoji" aria-label="Emoji"><input type="text" class="thname" value="${esc(d.name)}" maxlength="40" aria-label="Nom du thème"></div>
       <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="thcol" data-id="${t.id}" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "thcolp", t.id)}</div>
       <h5>Mots-clés · <b class="thn">${themeCount(t)}</b> carte(s)</h5>
       <div class="row">${(t.kw || []).map((w, k) => `<button class="chip bw" data-a="thkwdel" data-id="${t.id}" data-k="${k}">${esc(w)} ✕</button>`).join("") || '<span class="sm">Ajoute des mots : footballeur, stade, Coupe du monde…</span>'}</div>
@@ -1197,7 +1244,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
 
   /* ---------- interactions ---------- */
   function act(a, el) {
-    const v = cur();
+    let v = cur();
     switch (a) {
       case "open": UI.open = true; saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && Date.now() - (META.syncedAt || 0) > 15 * 60e3) setTimeout(() => sync(false), 600); break;
       case "close": UI.open = false; ficheId = null; sheet = null; actSheet = null; designOpen = false; saveUI(); break;
@@ -1205,23 +1252,25 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "fullsync": sheet = null; sync(true); return;
       case "sheet": hintOnce("sheet"); sheet = true; break;
       case "sheetx": sheet = null; break;
-      case "view": UI.view = el.dataset.id; SELALL = false; saveUI(); break;
+      case "view": UI.view = el.dataset.id; SELALL = false; DRAFT = null; saveUI(); break;
+      case "vrevert": DRAFT = null; toast("Réglages enregistrés de la vue rétablis"); break;
+      case "vsave": { if (!dirty()) return; const s0 = saved(), d = DRAFT.v; for (const k of Object.keys(s0)) if (!(k in d)) delete s0[k]; Object.assign(s0, JSON.parse(JSON.stringify(d))); DRAFT = null; saveViews(); toast(`✓ Vue « ${s0.name} » enregistrée`); if (sheet) { renderSheet(); } break; }
       case "saveview": { hintOnce("saveview");
-        const name = prompt("Nom de la vue :", v.id === "tous" ? "Ma vue" : v.name); if (!name) return;
-        const nv = Object.assign({}, v, { id: "v" + Date.now().toString(36), name });
-        VIEWS.push(nv); UI.view = nv.id; saveViews(); saveUI(); break;
+        const name = prompt("Nom de la nouvelle vue :", v.id === "tous" ? "Ma vue" : v.name + " (2)"); if (!name || !name.trim()) return;
+        const nv = Object.assign(JSON.parse(JSON.stringify(v)), { id: "v" + Date.now().toString(36), name: name.trim() });
+        VIEWS.push(nv); DRAFT = null; UI.view = nv.id; saveViews(); saveUI(); toast(`✓ Nouvelle vue « ${nv.name} »`); break;
       }
-      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; v.name = name.trim(); saveViews(); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
-      case "vicon": { let x = el.dataset.v; if (x === "?") { x = prompt("Emoji ou symbole pour la vue « " + v.name + " » :", v.icon || ""); if (x == null) return; x = x.trim().slice(0, 8); } v.icon = x || ""; if (!v.icon) delete v.icon; saveViews(); render(); return; }
+      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; vmeta("name", name.trim()); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
+      case "vicon": { let x = el.dataset.v; if (x === "?") { x = prompt("Emoji ou symbole pour la vue « " + v.name + " » :", v.icon || ""); if (x == null) return; x = x.trim().slice(0, 8); } vmeta("icon", x || ""); render(); return; }
       case "sec": { UI.sec = UI.sec || {}; UI.sec[el.dataset.v] = UI.sec[el.dataset.v] === false; saveUI(); renderSheet(); return; }
-      case "vdisp": UI.vdisp = el.dataset.v; saveUI(); render(); return;
-      case "delview": if (!confirm(`Supprimer la vue « ${v.name} » ?`)) return; VIEWS = VIEWS.filter(x => x !== v); UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
+      case "vdisp": vmeta("disp", el.dataset.v); render(); return;
+      case "delview": if (!confirm(`Supprimer la vue « ${v.name} » ?`)) return; { const s0 = saved(); VIEWS = VIEWS.filter(x => x !== s0); } DRAFT = null; UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
-        const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false;
+        const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
+        v = draftV();
         if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
         else if (k === "fav" || k === "priced" || k === "noprice" || k === "nofav" || k === "notag" || k === "dup") { v[k] = !v[k]; if (k === "priced" && v.priced) v.noprice = false; if (k === "noprice" && v.noprice) v.priced = false; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
-        saveViews();
         if (sheet) { renderSheet(); return; }
         break;
       }
@@ -1270,7 +1319,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         refreshPrice(el.dataset.id, e ? rarOf(e) : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
-      case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); v.open = [...s2]; saveViews(); break; }
+      case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }
       case "selmode": if (!SEL) hintOnce("selmode"); SEL = SEL ? null : new Set(); SELALL = false; actSheet = null; break;
       case "selall": { const L = listFor(v), PI = pageInfo(v, L); openOnly(v, PI.slice).forEach(e => SEL.add(e.id)); break; }
       case "selfilter": openOnly(v, listFor(v)).forEach(e => SEL.add(e.id)); SELALL = true; break;
@@ -1284,8 +1333,9 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         bulkStar(ids, on).then(() => toast(`${ids.length} carte${ids.length > 1 ? "s" : ""} ${on ? "ajoutée(s) aux" : "retirée(s) des"} favoris`)).catch(err => toast(err.message)).finally(() => { busy = false; actSheet = null; render(); }); return; }
       case "untag": { if (busy) return; const tid = el.dataset.id, ids = [...SEL].filter(id => (DB[id].tags || []).some(t => t.id === tid)); busy = true; render();
         bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
-      case "recycle": { if (busy) return; const ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !(v.dup && (DB[id].count || 1) > 1)); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
+      case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
         recycle(ids).then(j => { toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}`); SEL = new Set(); actSheet = null; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+      case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "player"; break;
       case "profile": designOpen = "profile"; break;
@@ -1308,11 +1358,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "tdel": { const A = tagById(el.dataset.id); if (!A || !confirm(`Supprimer l'étiquette « ${A.name} » ?\n\nElle sera retirée de ses ${A.n} carte(s). Irréversible.`)) return; busy = true;
         tagDelete(A.id).then(n => { toast(`✓ « ${A.name} » supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
       case "thnew": { const i = root.querySelector(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; break; }
-      case "thedit": THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
+      case "thedit": THDR = null;  THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "thcol": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.color = el.dataset.v; saveUI(); break; }
       case "thkwadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), i = root.querySelector(".thkw"), w = (i && i.value || "").trim(); if (!t || !w) return; t.kw = [...new Set([...(t.kw || []), w])]; saveUI(); THK = null; break; }
       case "thkwdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.kw = (t.kw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); THK = null; break; }
-      case "thsave": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim(); saveUI(); THK = null; THEDIT = null; toast("✓ Thème enregistré"); break; }
+      case "thsave": { THDR = null; const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim(); saveUI(); THK = null; THEDIT = null; toast("✓ Thème enregistré"); break; }
       case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer le thème « ${t.name} » ? (les cartes et les étiquettes ne sont pas touchées)`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); saveViews(); saveUI(); THK = null; THEDIT = null; break; }
       case "th2tag": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const ids = themeCards(t).map(e => e.id); if (!ids.length) { toast("Aucune carte dans ce thème."); return; }
         const ex = allTagsUse().find(x => x.name.toLowerCase() === t.name.toLowerCase());
@@ -1348,7 +1398,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "bdreset": D.badges.q = DESIGN_DEFAULT.badges.q.slice(); D.badges.v = DESIGN_DEFAULT.badges.v.slice(); saveDesign(); break;
       case "dimport": { const inp = root.querySelector(".dfile"); if (inp) inp.click(); return; }
       case "dreset": if (!confirm("Revenir au design livré avec la surcouche ? Tes réglages de design seront effacés.")) return; D = clone(DESIGN_DEFAULT); saveDesign(); applyDesign(); break;
-      case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); break; }
+      case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); selPatch(id); return; }
       case "tagsheet": tagSheet = { q: "" }; loadTags().then(() => { if (tagSheet) render(); }); break;
       case "tagx": tagSheet = null; actSheet = null; break;
       case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).then(() => toast(e.starred ? "Ajoutée aux favoris (verrouillée)" : "Retirée des favoris")).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
@@ -1473,8 +1523,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .tg{display:flex;flex-wrap:nowrap;overflow:hidden;gap:.25em;font-size:.5em;margin-top:auto}#wcx .tg i.more{background:none;border:0;padding:.15em .2em;flex:none}#wcx .tg+.sb{margin-top:0}#wcx .tg i{flex:0 1 auto;min-width:0}
   #wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b{display:flex;align-items:center;justify-content:space-between;gap:.2em;min-width:0}#wcx .sb b span{overflow:hidden;text-overflow:clip;white-space:nowrap}#wcx .sb u{text-decoration:none;line-height:0;opacity:.75;flex:none;display:block}#wcx .sb u svg{width:1.05em;height:1.05em;display:block}
-  #wcx .pr{position:absolute;right:.5em;top:.5em;font:700 .6em Inter,sans-serif;background:#111316;color:#F5B544;padding:.2em .6em;border-radius:99px}
-  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .pr{font-size:.9em;top:auto;bottom:2.4em}#wcx .cd.mini .sb b{padding:.2em .3em}
+  #wcx .pr{position:absolute;right:.5em;top:.5em;font:700 .6em/1 Inter,sans-serif;background:#111316;color:#F5B544;padding:.34em .6em .3em;border-radius:99px;align-items:center;justify-content:center}
+  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .pr{font-size:.9em;top:.55em;right:.55em}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
   @keyframes wcxholo{from{background-position:0 0}to{background-position:100% 100%}}@keyframes wcxsw{0%{background-position:100% 0}100%{background-position:-100% 0}}@keyframes wcxtw{from{opacity:.35}to{opacity:1}}
@@ -1508,6 +1558,11 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .sheet.vs{display:flex;flex-direction:column;overflow:hidden;padding:0;max-height:88%}
   #wcx .shead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 8px;border-bottom:1px solid #262A30}#wcx .shead b{display:block;font-size:15px}#wcx .shead small{color:#8E8A82;font-size:12px}
   #wcx .sbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
+  #wcx .sfoot{flex-wrap:wrap!important}#wcx .sfoot .svs{order:-1;flex:1 1 100%;display:flex;gap:8px}#wcx .sfoot .svs .btn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .sfoot .svs .btn:disabled{opacity:.4}#wcx .sfoot .svn{order:-2;flex:1 1 100%;margin:0;color:#F5B544}
+  #wcx .chip.vmod{background:#2A2414;color:#F5B544;border-color:#5A4A22;font-size:.85em}
+  #wcx .pager.gp{margin:4px 0 14px}#wcx .pager.gp span{font-size:13px}
+  #wcx .tile{position:relative}#wcx .tile .kp{display:block;margin:4px 4% 0;font:700 10px/1.6 Inter,sans-serif;font-style:normal;text-align:center;border-radius:99px;background:#2A1A1B;color:#FF8A8E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .tile .kp.k{background:#173322;color:#7BD88F}
+  #wcx .fmore .lnk{display:block;margin-top:2px;border:0;background:none;padding:0;color:#F5B544;font:600 12px Inter,sans-serif}
   #wcx .sfoot .sp{flex:1}#wcx .sfoot .ic{background:#22262C}
   #wcx .sfoot{flex:none;display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #262A30;background:#16191D}#wcx .sfoot .btn{padding:10px 12px}
   
@@ -1635,7 +1690,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     root.addEventListener("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
     root.addEventListener("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !root.contains(el)) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
-    root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { const v = cur(); v.q = ev.target.value; clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
+    root.addEventListener("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
+    root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
     root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
