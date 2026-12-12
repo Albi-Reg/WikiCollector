@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.10.0
+// @version      0.10.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -332,7 +332,8 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
 
   /* ---------- ouverture de boosters : le site ouvre le pack, la surcouche affiche les cartes reçues ---------- */
   let PACK = null, PACKBTN = null, lastSiteClick = null, packWait = 0;
-  document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("#wcx")) return; const b = ev.target.closest && ev.target.closest("button,[role=button],a"); if (b) lastSiteClick = { el: b, text: (b.textContent || "").trim().slice(0, 60), t: Date.now() }; }, true);
+  const noteSite = ev => { if (ev.target.closest && ev.target.closest("#wcx")) return; const b = ev.target.closest && ev.target.closest("button,[role=button],a"); if (b && !/^encore \d+ cartes?$|^continuer$/i.test((b.textContent || "").replace(/\s+/g, " ").trim())) lastSiteClick = { el: b, text: (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60), t: Date.now() }; };
+  ["click", "pointerdown", "touchend"].forEach(n => document.addEventListener(n, noteSite, true));
   function absorbPack(j) {
     const cards = (j && j.cards) || []; if (!cards.length) return;
     clearTimeout(packWait);
@@ -349,10 +350,31 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (UI.packAuto !== false) { UI.open = true; saveUI(); ficheId = ids[0]; qMode = false; sheet = null; actSheet = null; tagSheet = null; designOpen = false; SEL = null; }
     if (UI.open) render();
   }
+  /* « Pack suivant » : un toucher = un pack. On déroule l'écran de révélation du site (« Encore N cartes » → « Continuer »), puis son bouton d'ouverture, avec de petites pauses. */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const siteBtns = () => [...document.querySelectorAll("button,[role=button]")].filter(b => !b.closest("#wcx") && !b.disabled && b.getClientRects().length > 0);
+  const btnText = b => (b.textContent || "").replace(/\s+/g, " ").trim();
+  function giveBack(msg) { toast(msg); UI.open = false; saveUI(); ficheId = null; render(); }
+  async function packNext() {
+    clearTimeout(packWait);
+    for (let k = 0; k < 8; k++) { // fin de l'écran de révélation
+      const enc = siteBtns().find(b => /^encore \d+ cartes?$/i.test(btnText(b)));
+      if (enc) { enc.click(); await sleep(450); continue; }
+      const cont = siteBtns().find(b => /^continuer$/i.test(btnText(b)));
+      if (cont) { cont.click(); await sleep(700); }
+      break;
+    }
+    let b = null;
+    for (let k = 0; k < 10 && !b; k++) { b = findPackBtn(); if (!b) await sleep(300); }
+    if (!b) return giveBack("Bouton d'ouverture introuvable : ouvre le pack suivant sur WikiMasters (« Reprendre le pack » dans la barre des vues).");
+    b.click();
+    packWait = setTimeout(() => giveBack("Le site attend une action de ta part : à toi de jouer."), 7000);
+  }
   function findPackBtn() {
-    if (!PACKBTN) return null;
-    if (PACKBTN.el && document.contains(PACKBTN.el)) return PACKBTN.el;
-    return [...document.querySelectorAll("button,[role=button]")].find(b => !b.closest("#wcx") && (b.textContent || "").trim().slice(0, 60) === PACKBTN.text) || null;
+    const B = siteBtns();
+    if (PACKBTN && PACKBTN.el && document.contains(PACKBTN.el) && B.includes(PACKBTN.el)) return PACKBTN.el;
+    if (PACKBTN && PACKBTN.text) { const t = PACKBTN.text.replace(/\d+/g, "#"); const m = B.find(b => btnText(b).slice(0, 60).replace(/\d+/g, "#") === t); if (m) return m; }
+    return B.find(b => /ouvrir|open/i.test(btnText(b)) && /pack|booster/i.test(btnText(b))) || B.find(b => /^ouvrir/i.test(btnText(b))) || null;
   }
 
   window.fetch = function (input, init) {
@@ -362,7 +384,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     netRecord(url, input, init, p);
     try {
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
-        if (lastSiteClick && Date.now() - lastSiteClick.t < 4000) PACKBTN = lastSiteClick;
+        if (lastSiteClick && Date.now() - lastSiteClick.t < 8000) PACKBTN = lastSiteClick;
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
       }
     } catch (e) {}
@@ -434,9 +456,10 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* ---------- données ---------- */
   const RAR = ["C", "PC", "R", "SR", "UR", "L"];
   const RN = { C: "Commune", PC: "Peu commune", R: "Rare", SR: "Super rare", UR: "Ultra rare", L: "Légendaire" };
-  const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", name: "Nom" };
+  const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", pdate: "Date du prix", name: "Nom" };
   const GROUPS = { none: "Aucun", rarity: "Rareté", tag: "Tag", category: "Catégorie", qtier: "Palier qualité", vtier: "Palier popularité" };
   const rarOf = e => e.snapshot_rarity || e.card.rarity;
+  const checkedAt = e => { const p = PRICES[e.card.id]; return p ? ((p[rarOf(e)] && p[rarOf(e)].at) || p._checked || 0) : 0; }; // 0 = jamais vérifié
   const priceOf = e => { const p = PRICES[e.card.id]; return p && p[rarOf(e)] ? p[rarOf(e)] : null; };
   const all = () => Object.values(DB);
   const hasImg = e => !!(e.card.image_url && !e.card.hide_image);
@@ -451,7 +474,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     let L = all().filter(e =>
       (!v.rar.length || v.rar.includes(rarOf(e))) &&
       (!v.tags.length || (e.tags || []).some(t => v.tags.includes(t.id))) &&
-      (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.notag || !(e.tags || []).length) && (!v.priced || priceOf(e)) &&
+      (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.notag || !(e.tags || []).length) && (!v.priced || priceOf(e)) && (!v.noprice || !checkedAt(e)) &&
       (!v.img || v.img === "all" || (v.img === "with") === hasImg(e)) &&
       (!(v.qt || []).length || v.qt.includes(tierOf("q", e.card.q_score))) && (!(v.vt || []).length || v.vt.includes(tierOf("v", e.card.pageviews))) &&
       (!q || (e.card.wikipedia_title + " " + (e.card.category || "")).toLowerCase().includes(q)));
@@ -461,6 +484,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       atk: (a, b) => b.card.atk - a.card.atk, def: (a, b) => b.card.def - a.card.def,
       q: (a, b) => (b.card.q_score || 0) - (a.card.q_score || 0), views: (a, b) => (b.card.pageviews || 0) - (a.card.pageviews || 0),
       price: (a, b) => ((priceOf(b) || {}).avg ?? -1) - ((priceOf(a) || {}).avg ?? -1),
+      pdate: (a, b) => checkedAt(a) - checkedAt(b) || a.card.wikipedia_title.localeCompare(b.card.wikipedia_title, "fr"),
       name: (a, b) => a.card.wikipedia_title.localeCompare(b.card.wikipedia_title, "fr")
     };
     return L.sort(by[v.sort] || by.recent);
@@ -681,7 +705,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         <button class="ic" data-a="design" ${DEV ? 'data-long="devopen"' : ""} aria-label="Réglages des cartes">⚙</button>
         <button class="ic" data-a="sync" data-long="fullsync" data-hint="sync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="body"><div class="views">${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
+      <div class="body"><div class="views">${PACK ? `<button class="chip qchip pkc" data-a="packresume">Reprendre le pack</button>` : ""}${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id)).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k]) => { const f = t && (v.fold || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${arr.map(e => tileHTML(e, v)).join("")}</div>`}`; }).join("")}
       ${n ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? selBannerHTML(L, PI) : ""}${SEL ? `<div class="selbar"><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
@@ -701,7 +725,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const rchip = (k, r, label, on) => chip(k, r, label, on, "", "rc", `--rc:${rarLine(r)};--rg:${frameGrad(D.rar[r])};--rt:${rarInk(r)}`);
     const n = listFor(v).length, vi = viewIcon(v);
     const GI = { none: IC.none, rarity: IC.rarity, tag: IC.tag, category: IC.category, qtier: IC.q, vtier: IC.v };
-    const SI = { recent: IC.recent, rarity: IC.rarity, atk: IC.atk, def: IC.def, q: IC.q, views: IC.v, price: IC.price, name: IC.name };
+    const SI = { recent: IC.recent, rarity: IC.rarity, atk: IC.atk, def: IC.def, q: IC.q, views: IC.v, price: IC.price, pdate: IC.recent, name: IC.name };
     const SEC = UI.sec || {}, sec = (k, title, html) => { const op = SEC[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="sec" data-v="${k}" aria-expanded="${op}"><span>${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; };
     return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${vi ? esc(vi) + " " : ""}${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div><button class="ic" data-a="sheetx" aria-label="Fermer">✕</button></div><div class="sbody">
       <div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
@@ -712,7 +736,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <h4><i>${IC.v}</i>Palier popularité</h4><div class="row">${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div>
       <h4>Tags</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
       <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
-      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}</div>`)}
+      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}${chip("noprice", "1", "Sans prix connu", v.noprice)}</div>`)}
       ${sec("aff", "Affichage", `
       <h4>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
       <h4>Cartes par page</h4><div class="row">${[25, 50, 100, 500].map(c => chip("per", c, String(c), (v.per || 100) === c)).join("")}</div>`)}
@@ -909,7 +933,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false;
         if (k === "rar" || k === "tags" || k === "qt" || k === "vt") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
-        else if (k === "fav" || k === "priced" || k === "nofav" || k === "notag") { v[k] = !v[k]; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
+        else if (k === "fav" || k === "priced" || k === "noprice" || k === "nofav" || k === "notag") { v[k] = !v[k]; if (k === "priced" && v.priced) v.noprice = false; if (k === "noprice" && v.noprice) v.priced = false; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
         saveViews();
         if (sheet) { renderSheet(); return; }
@@ -923,15 +947,10 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
         setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
         return;
       }
-      case "fichex": ficheId = null; PACK = null; break;
+      case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
-      case "packnext": {
-        const b = findPackBtn();
-        if (!b || b.disabled) { toast("Bouton d'ouverture du site introuvable : ouvre le pack depuis WikiMasters."); UI.open = false; saveUI(); PACK = null; ficheId = null; break; }
-        el.classList.add("wait"); b.click();
-        clearTimeout(packWait); packWait = setTimeout(() => { toast("Le site attend une action de ta part : à toi de jouer."); UI.open = false; saveUI(); ficheId = null; render(); }, 7000);
-        return;
-      }
+      case "packnext": { el.classList.add("wait"); el.disabled = true; packNext(); return; }
+      case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
       case "nav": { const L = ficheList(), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
       case "qskip": { const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0]; break; }
       case "qquit": qMode = false; ficheId = null; break;
@@ -1161,6 +1180,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .ib.star{background:rgba(245,181,68,.12);color:#F5B544;box-shadow:inset 0 0 0 1px rgba(245,181,68,.35)}#wcx .ib.star.on{background:#F5B544;color:#111316}
   #wcx .ib.tgb{background:#1C1F24;color:#F2EFE8;border:1.5px solid transparent;background:linear-gradient(#1C1F24,#1C1F24) padding-box,linear-gradient(135deg,#FF8A8E,#F5B544,#7BD88F,#6FB7FF,#C49BFF) border-box}#wcx .ib.tgb svg{width:22px;height:22px}
   #wcx .ib.pnext{flex:2.2;background:#F5B544;color:#111316;font:700 14px Inter,sans-serif}
+  #wcx .chip.pkc{background:#1E2A22;color:#7BD88F;border-color:#2F4A37}
   #wcx .qbar.pk{background:#1E2A22;color:#7BD88F}
   #wcx .fcol>.ib{flex:none;width:100%}
   #wcx .finfo{position:relative;overflow:hidden}#wcx .finfo>span{position:relative}
