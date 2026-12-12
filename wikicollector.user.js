@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.12.0
+// @version      0.12.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -838,7 +838,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
   /* ordre des étiquettes dans la colonne de la fiche (réglage joueurs) */
   function tagOrder(arr, on) {
-    const mode = UI.tagord || "use", first = UI.tagfirst !== false, mine = UI.tagmine || [], pos = id => { const k = mine.indexOf(id); return k < 0 ? 1e6 : k; };
+    const mode = UI.tagord === "mine" ? "mine" : "alpha", first = UI.tagfirst !== false, mine = UI.tagmine || [], pos = id => { const k = mine.indexOf(id); return k < 0 ? 1e6 : k; };
     const cmp = mode === "alpha" ? (a, b) => a.name.localeCompare(b.name, "fr") : mode === "mine" ? (a, b) => pos(a.id) - pos(b.id) || b.n - a.n || a.name.localeCompare(b.name, "fr") : (a, b) => b.n - a.n || a.name.localeCompare(b.name, "fr");
     return arr.sort((a, b) => (first && on ? on.has(b.id) - on.has(a.id) : 0) || cmp(a, b));
   }
@@ -941,12 +941,20 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   /* panneau joueurs : réglages simples, le reste du design est fixé côté développeur */
   /* ---------- Réglages de la surcouche (⚙) : sections repliables ---------- */
   function rsec(k, title, html) { const S = UI.rsec || {}, op = S[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="rsec" data-v="${k}" aria-expanded="${op}"><span>${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; }
+  // icône + libellé d'une étiquette : 1 emoji → dans le carré et retiré du texte ; plusieurs → le 1er dans le carré, nom complet en texte
+  function tagFace(name) {
+    const all = name.match(new RegExp(EMO.source, "gu")) || [];
+    if (!all.length) return ["#", name];
+    if (all.length === 1) return [all[0], name.replace(all[0], "").trim()];
+    return [all[0], name];
+  }
   function tagsMgmtHTML() {
-    const mode = UI.tagord === "alpha" ? "alpha" : "mine";
-    const list = mode === "alpha" ? tagOrder(allTagsUse(), null).sort((a, b) => a.name.localeCompare(b.name, "fr")) : tagOrder(allTagsUse(), null);
-    return `<div class="row">${[["mine", "Ordre personnalisé"], ["alpha", "Alphabétique"]].map(([k, l]) => `<button class="chip${mode === k ? " on" : ""}" data-a="tagord" data-v="${k}">${l}</button>`).join("")}<button class="chip${UI.tagfirst !== false ? " on" : ""}" data-a="tagfirst" data-v="${UI.tagfirst !== false ? "0" : "1"}">Étiquettes posées en tête</button></div>
-      <p class="sm">${mode === "mine" ? "Fais glisser ≡ pour réordonner : c'est l'ordre de la colonne d'étiquettes de la fiche." : "La colonne d'étiquettes de la fiche suit l'ordre alphabétique."}</p>
-      <div class="tmg${mode === "mine" ? " dd" : ""}">${list.map(t => `<div class="trow" data-id="${t.id}"><i style="--c:${esc(t.color)}">#</i><span><b>${esc(t.name)}</b></span><small>${t.n}</small>${mode === "mine" ? `<b class="dh" aria-label="Déplacer">≡</b>` : ""}</div>`).join("") || '<p class="sm">Aucune étiquette pour l\'instant.</p>'}</div>
+    const mode = UI.tagord === "mine" ? "mine" : "alpha", first = UI.tagfirst !== false;
+    const list = mode === "alpha" ? allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")) : tagOrder(allTagsUse(), null);
+    return `<div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
+        <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Posées en tête</label></div>
+      <p class="sm">${mode === "mine" ? "Glisse ≡ ou utilise les flèches : c'est l'ordre de la colonne d'étiquettes de la fiche." : "Colonne d'étiquettes de la fiche en ordre alphabétique. Touche « Alphabétique » pour passer en ordre personnalisé."}</p>
+      <div class="tmg${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<div class="trow" data-id="${t.id}" style="--c:${esc(t.color)}"><i class="${ic === "#" ? "" : "em"}">${esc(ic)}</i><span>${esc(lb)}</span><small>${t.n}</small>${mode === "mine" ? `<button class="mv" data-a="tagmv" data-id="${t.id}" data-d="top" aria-label="Tout en haut">⤒</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="-1" aria-label="Monter">↑</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="1" aria-label="Descendre">↓</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="bottom" aria-label="Tout en bas">⤓</button><b class="dh" aria-label="Glisser pour déplacer">≡</b>` : ""}</div>`; }).join("") || '<p class="sm">Aucune étiquette pour l\'instant.</p>'}</div>
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
   }
   function interfaceHTML() {
@@ -1123,9 +1131,15 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "player"; break;
       case "profile": designOpen = "profile"; break;
-      case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) { UI.tagord = "use"; UI.tagmine = tagOrder(allTagsUse(), null).map(t => t.id); } UI.tagord = el.dataset.v; saveUI(); break;
+      case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
       case "tagfirst": UI.tagfirst = el.dataset.v === "1"; saveUI(); break;
-      case "tagmv": { const ids = tagOrder(allTagsUse(), null).map(t => t.id), k = ids.indexOf(el.dataset.id), j = k + +el.dataset.d; if (k < 0 || j < 0 || j >= ids.length) return; [ids[k], ids[j]] = [ids[j], ids[k]]; UI.tagmine = ids; saveUI(); break; }
+      case "tagmv": {
+        const ids = tagOrder(allTagsUse(), null).map(t => t.id), k = ids.indexOf(el.dataset.id), d = el.dataset.d; if (k < 0) return;
+        const [x] = ids.splice(k, 1), j = d === "top" ? 0 : d === "bottom" ? ids.length : Math.max(0, Math.min(ids.length, k + +d)); ids.splice(j, 0, x);
+        UI.tagmine = ids; UI.tagord = "mine"; saveUI();
+        const L = root.querySelector(".tmg"), y = L ? L.scrollTop : 0; render(); const L2 = root.querySelector(".tmg"); if (L2) { L2.scrollTop = d === "top" ? 0 : d === "bottom" ? L2.scrollHeight : y; const r = L2.querySelector(`.trow[data-id="${x}"]`); if (r) { r.classList.add("moved"); if (d === "top" || d === "bottom") r.scrollIntoView({ block: "nearest" }); } }
+        return;
+      }
       case "rsec": { UI.rsec = UI.rsec || {}; UI.rsec[el.dataset.v] = UI.rsec[el.dataset.v] === false; saveUI(); break; }
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
       case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
@@ -1195,7 +1209,14 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .rg .dbody,#wcx .prof .dbody{gap:0}#wcx .rg .dbody>*,#wcx .prof .dbody>*,#wcx .secb>*{flex:none}#wcx .secb{display:flex;flex-direction:column;gap:6px;padding-bottom:6px}#wcx .rg .dprev{height:32vh}
   #wcx .rg .dbody .sec:first-child{margin-top:4px}
   #wcx .design>.hd{position:relative;z-index:5;background:#111316}#wcx .design>.dbody{position:relative;z-index:1}#wcx .rg .secb h4{margin:14px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8E8A82}
-  #wcx .tmg{display:flex;flex-direction:column;gap:4px;margin:8px 0}#wcx .trow{display:flex;align-items:center;gap:12px;padding:8px 6px 8px 8px;border-radius:12px;background:#1C1F24;touch-action:pan-y}#wcx .trow>i{width:36px;height:36px;border-radius:10px;background:#2A2E35;color:var(--c);display:grid;place-items:center;font:800 17px Inter,sans-serif;font-style:normal;flex:none}#wcx .trow span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .trow small{color:#8E8A82;font:600 13px 'IBM Plex Mono',ui-monospace,monospace}#wcx .trow .dh{width:36px;height:36px;display:grid;place-items:center;color:#6E6A63;font-size:20px;touch-action:none;cursor:grab}#wcx .trow.drag{background:#2A2E35;box-shadow:0 6px 18px rgba(0,0,0,.5);transform:scale(1.02)}
+  #wcx .tord1{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}#wcx .tord1>span{font-size:13px;color:#B9B4AA}#wcx .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:#E6E2DA;white-space:nowrap}#wcx .ck input{width:20px;height:20px;accent-color:#F5B544;margin:0}
+  #wcx .tmg{display:flex;flex-direction:column;gap:3px;margin:6px 0;max-height:min(330px,42vh);overflow-y:auto;overscroll-behavior:contain;border-radius:12px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .trow{flex:none;display:flex;align-items:center;gap:8px;padding:3px 4px 3px 4px;min-height:36px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,#1C1F24);box-shadow:inset 3px 0 0 var(--c);touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .trow>i{width:28px;height:28px;border-radius:8px;background:rgba(0,0,0,.25);color:var(--c);display:grid;place-items:center;font:800 14px Inter,sans-serif;font-style:normal;flex:none}#wcx .trow>i.em{font-size:16px}
+  #wcx .trow span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}#wcx .trow small{color:#B9B4AA;font:600 12px 'IBM Plex Mono',ui-monospace,monospace;min-width:24px;text-align:right}
+  #wcx .trow .mv{flex:none;width:26px;height:28px;border:0;border-radius:7px;background:rgba(0,0,0,.22);color:#B9B4AA;font-size:14px;padding:0}
+  #wcx .trow .dh{flex:none;width:32px;height:32px;display:grid;place-items:center;color:#8E8A82;font-size:19px;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .trow.drag{box-shadow:inset 3px 0 0 var(--c),0 6px 18px rgba(0,0,0,.5);transform:scale(1.02);position:relative;z-index:2}#wcx .trow.moved{animation:wcxmv .7s}@keyframes wcxmv{0%{filter:brightness(1.6)}100%{filter:none}}
   #wcx .tnew{display:flex;gap:8px;margin-top:8px}#wcx .tnew input{flex:1;min-width:0;height:44px;border:1px solid #2E333A;border-radius:12px;background:#1C1F24;color:#F2EFE8;font:15px Inter,sans-serif;padding:0 12px}
   #wcx .chip.bw{background:#22262C}
   #wcx .cd.bl .im img{filter:blur(18px) saturate(.6);transform:scale(1.15)}#wcx .cd.bl .im{position:relative;overflow:hidden}#wcx .blt{position:absolute;inset:auto 0 0;z-index:2;padding:.5em;font:600 .5em Inter,sans-serif;font-style:normal;color:#fff;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.55))}
@@ -1393,11 +1414,13 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     /* glisser-déposer des étiquettes (Réglages) : poignée ≡, au doigt */
     let dragRow = null;
     root.addEventListener("pointerdown", ev => { const h = ev.target.closest(".tmg.dd .dh"); if (!h) return; dragRow = h.closest(".trow"); dragRow.classList.add("drag"); try { h.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); });
-    root.addEventListener("pointermove", ev => { if (!dragRow) return; const list = dragRow.parentNode; for (const r of list.children) { if (r === dragRow) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { list.insertBefore(dragRow, ev.clientY < b.top + b.height / 2 ? r : r.nextSibling); break; } } const db = root.querySelector(".dbody"); if (db) { const B = db.getBoundingClientRect(); if (ev.clientY < B.top + 40) db.scrollTop -= 12; else if (ev.clientY > B.bottom - 40) db.scrollTop += 12; } });
+    root.addEventListener("pointermove", ev => { if (!dragRow) return; const list = dragRow.parentNode; for (const r of list.children) { if (r === dragRow) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { list.insertBefore(dragRow, ev.clientY < b.top + b.height / 2 ? r : r.nextSibling); break; } } const db = root.querySelector(".tmg"); if (db) { const B = db.getBoundingClientRect(); if (ev.clientY < B.top + 30) db.scrollTop -= 10; else if (ev.clientY > B.bottom - 30) db.scrollTop += 10; } });
     const dropRow = () => { if (!dragRow) return; dragRow.classList.remove("drag"); UI.tagmine = [...dragRow.parentNode.children].map(r => r.dataset.id).filter(Boolean); UI.tagord = "mine"; saveUI(); dragRow = null; haptic(); };
     root.addEventListener("pointerup", dropRow); root.addEventListener("pointercancel", dropRow);
     root.addEventListener("change", ev => {
-      const t = ev.target; if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
+      const t = ev.target;
+      if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
       if (f.size > 2.5e6) { toast("Police trop lourde (2 Mo max)."); return; }
       f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); toast(`✓ Police « ${FONT} » installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
     });
