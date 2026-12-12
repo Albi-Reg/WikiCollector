@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiCollector — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.10.1
+// @version      0.11.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -331,9 +331,33 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   }
 
   /* ---------- ouverture de boosters : le site ouvre le pack, la surcouche affiche les cartes reçues ---------- */
-  let PACK = null, PACKBTN = null, lastSiteClick = null, packWait = 0;
-  const noteSite = ev => { if (ev.target.closest && ev.target.closest("#wcx")) return; const b = ev.target.closest && ev.target.closest("button,[role=button],a"); if (b && !/^encore \d+ cartes?$|^continuer$/i.test((b.textContent || "").replace(/\s+/g, " ").trim())) lastSiteClick = { el: b, text: (b.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60), t: Date.now() }; };
+  let PACK = null, PACKBTN = null, lastSiteClick = null, packWait = 0, packAuto = false;
+  // n'importe quel élément touché sur le site (le paquet s'ouvre en touchant son image, pas un bouton)
+  const noteSite = ev => { const t = ev.target; if (!t || !t.closest || t.closest("#wcx") || packAuto) return; const b = t.closest("button,[role=button],a") || t; const tx = (b.textContent || "").replace(/\s+/g, " ").trim(); if (/^encore \d+ cartes?$|^continuer$/i.test(tx)) return; lastSiteClick = { el: b, text: tx.slice(0, 60), t: Date.now() }; };
   ["click", "pointerdown", "touchend"].forEach(n => document.addEventListener(n, noteSite, true));
+  /* état du compte : lu au passage dans le profil que le site charge lui-même (aucune requête en plus) */
+  let ACC = load("acct", null);
+  function absorbProfile(j) {
+    const x = Array.isArray(j) ? j[0] : j; if (!x || typeof x !== "object" || !("cheat_strikes" in x || "wikibidous_balance" in x)) return;
+    const prev = ACC || {}, now = { strikes: x.cheat_strikes ?? null, sanctionAt: x.last_sanction_at || null, sanctionType: x.last_sanction_type || null, blockedUntil: x.activity_blocked_until || null, humanAt: x.pack_human_verified_at || null, balance: x.wikibidous_balance ?? null, packs: x.packs_remaining ?? null, at: Date.now() };
+    ACC = now; store("acct", ACC);
+    if (prev.strikes != null && now.strikes != null && now.strikes > prev.strikes) toast(`⚠ Compteur anti-triche WikiMasters : ${now.strikes} (avant : ${prev.strikes}). Ralentis les actions.`, 8000);
+    else if (now.blockedUntil && new Date(now.blockedUntil) > new Date() && now.blockedUntil !== prev.blockedUntil) toast(`⚠ Activité bloquée par WikiMasters jusqu'au ${new Date(now.blockedUntil).toLocaleString("fr-FR")}.`, 8000);
+    if (designOpen === "player") render();
+  }
+  function accHTML() {
+    const a = ACC; if (!a) return `<div class="grp"><span>État du compte</span><p class="sm">Pas encore relevé : il s'affiche dès que WikiMasters recharge ton profil (ouvre une page du site).</p></div>`;
+    const dt = t => t ? new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+    const blocked = a.blockedUntil && new Date(a.blockedUntil) > new Date();
+    return `<div class="grp"><span>État du compte</span><div class="acc">
+      <div class="${a.strikes ? "bad" : "ok"}"><small>Infractions anti-triche</small><b>${a.strikes ?? "—"}</b></div>
+      <div class="${blocked ? "bad" : "ok"}"><small>Blocage</small><b>${blocked ? "jusqu'au " + dt(a.blockedUntil) : "aucun"}</b></div>
+      <div class="${a.sanctionAt ? "bad" : "ok"}"><small>Dernière sanction</small><b>${a.sanctionAt ? dt(a.sanctionAt) + (a.sanctionType ? " · " + esc(a.sanctionType) : "") : "aucune"}</b></div>
+      <div><small>Solde</small><b>${a.balance != null ? nf(a.balance) + " W" : "—"}</b></div>
+      <div><small>Paquets disponibles</small><b>${a.packs ?? "—"}</b></div>
+      <div><small>Vérif. « humaine » paquets</small><b>${dt(a.humanAt)}</b></div>
+    </div><p class="sm">Relevé ${ago(a.at)}, dans le profil chargé par WikiMasters.</p></div>`;
+  }
   function absorbPack(j) {
     const cards = (j && j.cards) || []; if (!cards.length) return;
     clearTimeout(packWait);
@@ -347,6 +371,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     }
     saveCards();
     PACK = { ids, left: j.packs_remaining ?? null, n: ((PACK && PACK.n) || 0) + 1 };
+    if (ACC && j.packs_remaining != null) { ACC.packs = j.packs_remaining; store("acct", ACC); }
     if (UI.packAuto !== false) { UI.open = true; saveUI(); ficheId = ids[0]; qMode = false; sheet = null; actSheet = null; tagSheet = null; designOpen = false; SEL = null; }
     if (UI.open) render();
   }
@@ -365,14 +390,29 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       break;
     }
     let b = null;
-    for (let k = 0; k < 10 && !b; k++) { b = findPackBtn(); if (!b) await sleep(300); }
-    if (!b) return giveBack("Bouton d'ouverture introuvable : ouvre le pack suivant sur WikiMasters (« Reprendre le pack » dans la barre des vues).");
-    b.click();
+    for (let k = 0; k < 12 && !b; k++) { b = findPackBtn(); if (!b) await sleep(300); }
+    if (!b) return giveBack("Paquet introuvable : ouvre le suivant sur WikiMasters (« Reprendre le pack » dans la barre des vues).");
+    siteTap(b);
     packWait = setTimeout(() => giveBack("Le site attend une action de ta part : à toi de jouer."), 7000);
   }
+  // un toucher complet, comme un doigt : appui, relâché, clic
+  function siteTap(el) {
+    packAuto = true;
+    try {
+      const r = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, buttons: 1 };
+      el.dispatchEvent(new PointerEvent("pointerdown", o)); el.dispatchEvent(new MouseEvent("mousedown", o));
+      el.dispatchEvent(new PointerEvent("pointerup", Object.assign({}, o, { buttons: 0 }))); el.dispatchEvent(new MouseEvent("mouseup", Object.assign({}, o, { buttons: 0 })));
+      el.click();
+    } finally { packAuto = false; }
+  }
   function findPackBtn() {
-    const B = siteBtns();
-    if (PACKBTN && PACKBTN.el && document.contains(PACKBTN.el) && B.includes(PACKBTN.el)) return PACKBTN.el;
+    const B = siteBtns(), vis = x => x && document.contains(x) && x.getClientRects().length > 0;
+    if (PACKBTN && vis(PACKBTN.el) && !/^encore|^continuer/i.test(btnText(PACKBTN.el))) return PACKBTN.el;
+    // page « Ouvrir un paquet » : l'image du paquet, ou le libellé « Ouvrir » dessous
+    const all = [...document.querySelectorAll("body *")].filter(x => !x.closest("#wcx") && vis(x));
+    const lbl = all.find(x => x.children.length === 0 && /^ouvrir$/i.test(btnText(x)));
+    const img = all.find(x => (x.tagName === "IMG" && /pack|paquet|booster/i.test((x.alt || "") + (x.src || ""))) || (x.tagName === "CANVAS" && x.getBoundingClientRect().height > 150));
+    if (img) return img; if (lbl) return lbl.closest("button,[role=button],a") || lbl;
     if (PACKBTN && PACKBTN.text) { const t = PACKBTN.text.replace(/\d+/g, "#"); const m = B.find(b => btnText(b).slice(0, 60).replace(/\d+/g, "#") === t); if (m) return m; }
     return B.find(b => /ouvrir|open/i.test(btnText(b)) && /pack|booster/i.test(btnText(b))) || B.find(b => /^ouvrir/i.test(btnText(b))) || null;
   }
@@ -383,6 +423,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     const p = nativeFetch(input, init);
     netRecord(url, input, init, p);
     try {
+      if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         if (lastSiteClick && Date.now() - lastSiteClick.t < 8000) PACKBTN = lastSiteClick;
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
@@ -440,11 +481,19 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     } catch (e) { toast(e.message || "Synchronisation impossible."); }
     syncing = null; render();
   }
+  let lastPriceAt = 0, pricePauseUntil = 0;
   async function refreshPrice(cardId, rar) {
     let ok = false;
+    if (Date.now() < pricePauseUntil) { toast(`⏸ WikiMasters demande de ralentir : réessaie dans ${Math.ceil((pricePauseUntil - Date.now()) / 1000)} s.`); return false; }
+    const wait = 2000 - (Date.now() - lastPriceAt); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // rythme humain : 2 s mini entre deux vérifications
+    lastPriceAt = Date.now();
     try {
       const r = await nativeFetch(`/api/marketplace/cards/${cardId}/price-history`, { credentials: "same-origin" });
-      if (!r.ok) throw 0;
+      if (!r.ok) {
+        if (r.status === 429) { const ra = +(r.headers.get("retry-after") || 0); pricePauseUntil = Date.now() + (ra > 0 && ra < 3600 ? ra : 60) * 1000; toast(`⏸ Trop de demandes (429) : ₩ en pause ${Math.round((pricePauseUntil - Date.now()) / 1000)} s.`, 5000); return false; }
+        toast(r.status === 401 || r.status === 403 ? `✕ Prix refusé (${r.status}) : connexion expirée ou vérification du site. Recharge une page WikiMasters.` : r.status >= 500 ? `✕ Serveur WikiMasters indisponible (${r.status}).` : `✕ Prix indisponible (code ${r.status}).`, 5000);
+        return false;
+      }
       absorbPrice(cardId, await r.json());
       const x = (PRICES[cardId] || {})[rar];
       toast(x ? `✓ Prix actualisé : ${nf(x.avg)} W` : "✓ Prix actualisé : aucune vente récente");
@@ -855,6 +904,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       <div class="dsz">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div>
       <div class="dprev"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
       <div class="dbody">
+        ${accHTML()}
         <div class="grp"><span>Finition par défaut</span><div class="row">${Object.entries(FINS).map(([v, l]) => dchip("finDefault", v, l)).join("")}</div><p class="sm">Une finition choisie dans la fiche d'une carte reste prioritaire.</p></div>
         <div class="grp"><span>Typographie</span><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${k}</button>`).join("")}</div></div>
         <div class="grp"><span>Badges · ${SZ}</span><div class="row">${dchip("badges." + dSize, true, "Qualité / Popularité affichés", "b")}${dchip("badges." + dSize, false, "Sans badges", "b")}</div></div>
@@ -1052,6 +1102,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
   #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:30px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .dock .tools .ic{background:#2A2E35}#wcx .dock .q{border-color:#2E333A}
   #wcx .lay{display:contents}
+  #wcx .acc{display:grid;grid-template-columns:1fr 1fr;gap:6px}#wcx .acc>div{background:#1C1F24;border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}#wcx .acc small{font-size:10.5px;color:#8E8A82}#wcx .acc b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .acc .ok b{color:#7BD88F}#wcx .acc .bad{box-shadow:inset 0 0 0 1px #5A2A2C}#wcx .acc .bad b{color:#FF8A8E}
   #wcx .tord{display:flex;flex-direction:column;gap:4px;margin-top:8px}#wcx .tord>div{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:#1C1F24}#wcx .tord i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}#wcx .tord span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}#wcx .tord small{color:#6E6A63;font-size:11px}#wcx .tord .ic{width:34px;height:34px;background:#2A2E35}
   #wcx .netl{margin-top:8px;display:flex;flex-direction:column;gap:3px;font:11px Menlo,ui-monospace,monospace;color:#B9B4AA}#wcx .netl div{display:flex;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wcx .netl small{margin-left:auto;color:#6E6A63}
   #wcx .body,#wcx .sbody,#wcx .dbody,#wcx .ftags,#wcx .strip,#wcx .views,#wcx .tlist{overscroll-behavior:contain}
