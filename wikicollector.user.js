@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.14.0
+// @version      0.14.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -819,7 +819,14 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
       const old = root.querySelector(".app > .design"), key = String(designOpen) + dTab, t = document.createElement("div"); t.innerHTML = designHTML();
       const nw = t.firstElementChild; nw.dataset.m = key;
       // même panneau, même onglet : mise à jour sur place, la zone qui défile reste le même élément
-      if (old && old.dataset.m === key && old.children.length === nw.children.length) { [...nw.children].forEach((c, i) => { const o = old.children[i]; if (c.classList.contains("dbody") && o.classList.contains("dbody")) o.innerHTML = c.innerHTML; else o.replaceWith(c.cloneNode(true)); }); }
+      if (old && old.dataset.m === key && old.children.length === nw.children.length) {
+        // listes défilantes internes (étiquettes, thèmes) : on garde leur position
+        const ys = [...old.querySelectorAll(".tmg")].map(x => [x.classList.contains("thl") ? "thl" : "tags", x.scrollTop]);
+        [...nw.children].forEach((c, i) => { const o = old.children[i]; if (c.classList.contains("dbody") && o.classList.contains("dbody")) o.innerHTML = c.innerHTML; else o.replaceWith(c.cloneNode(true)); });
+        for (const [k, y] of ys) { const x = old.querySelector(k === "thl" ? ".tmg.thl" : ".tmg:not(.thl)"); if (x) x.scrollTop = y; }
+        const ed = old.querySelector(".tedit"); if (ed && SHOWED !== (TEDIT || THEDIT)) { SHOWED = TEDIT || THEDIT; const row = ed.previousElementSibling || ed; const L = ed.closest(".tmg"); if (L) { const lb = L.getBoundingClientRect(), rb = row.getBoundingClientRect(), eb = ed.getBoundingClientRect(); if (rb.top < lb.top) L.scrollTop += rb.top - lb.top - 4; else if (eb.bottom > lb.bottom) L.scrollTop += Math.min(eb.bottom - lb.bottom + 6, rb.top - lb.top - 4); } }
+        if (!ed) SHOWED = null;
+      }
       else { const a = root.querySelector(".app"); a.innerHTML = ""; a.appendChild(nw); }
       return;
     }
@@ -993,7 +1000,7 @@ ${sel} .pr{display:${z.price ? "block" : "none"}}
     if (all.length === 1) return [all[0], name.replace(all[0], "").trim()];
     return [all[0], name];
   }
-  let TEDIT = null, THEDIT = null;
+  let TEDIT = null, THEDIT = null, SHOWED = null;
   const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af"];
   function tagEditHTML(t, list) {
     return `<div class="tedit" style="--c:${esc(t.color)}">
