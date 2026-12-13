@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.21.0
+// @version      0.22.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -184,7 +184,7 @@ ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}
 ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
 ${sel} .ca{line-height:${z.dlh || 1.25}}
-${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
+${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
 `;
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); };
@@ -332,10 +332,10 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   function pushNet(rec) {
     NETLOG.push(rec); if (NETLOG.length > NET_MAX) NETLOG.splice(0, NETLOG.length - NET_MAX);
     clearTimeout(netT); netT = setTimeout(() => idbSet("netlog", NETLOG).catch(() => {}), 500);
-    if (designOpen === "dev" && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
+    if (designOpen && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.21.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -730,7 +730,8 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   /* badges de statistiques : 6 paliers calqués sur les raretés */
   const tierOf = (k, x) => { if (x == null) return null; const T = D.badges[k]; let i = 0; while (i < T.length && x >= T[i]) i++; return RAR[i]; };
   const BADGE_N = { q: "Qualité", v: "Popularité" };
-  function badgeHTML(k, x) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
+  const bmode = (z, k, on) => ["off", "icon", "full"].includes(z[k]) ? z[k] : on ? "full" : "off"; // qualité / popularité : masqué, icône seule, icône + lettre
+  function badgeHTML(k, x, m, bk) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}${m === "icon" ? " io" : ""}${bk ? " bk" : ""}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
   const ico = (d, w) => `<svg viewBox="0 0 24 24" width="${w || 16}" height="${w || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const IC = {
     sliders: ico('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
@@ -798,9 +799,9 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? D.mini : D.big, hi = hasImg(e);
     let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
-    const LY = cardLayout(e, z, mini, hi ? fm : "ta");
+    const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon);
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      <div class="tw"><div class="top"><span class="rb" style="--rc:${rarLine(r)};--rt:${rarInk(r)}">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</div></div>
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && bv !== "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="tr">${bv === "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" ? ` style="--bg:url('${esc(prox(c.image_url))}')"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
@@ -809,7 +810,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     </div><div class="sh"></div></div>`;
   }
   const $ = s => root.querySelector(s);
-  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "cadres", dRar = "SR", dFin = "standard", dSize = "big";
+  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "img", dRar = "SR", dFin = "standard", dSize = "big";
   function tagSheetHTML() {
     const ids = ficheId ? [ficheId] : [...(SEL || [])];
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
@@ -974,7 +975,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     if (SEL && SEL.size) { const ok = new Set(L.map(e => e.id)); for (const id of [...SEL]) if (!ok.has(id)) SEL.delete(id); } // la sélection suit les filtres
     const scroller = root.querySelector(".body"), y = scroller ? scroller.scrollTop : 0;
     root.querySelector(".app").innerHTML = `
-      <header class="hd"><button class="ic pfb" data-a="design" ${DEV ? 'data-long="devopen"' : ""} aria-label="Profil et réglages">${avatarHTML()}</button>
+      <header class="hd"><button class="ic pfb" data-a="design" aria-label="Profil et réglages">${avatarHTML()}</button>
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
         <button class="ic xr" data-a="close" aria-label="Revenir à WikiMasters">✕</button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
@@ -1114,7 +1115,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   const dsel = (p, opts, l, t) => `<select class="dsel" data-dp="${p}" data-t="${t || ""}" aria-label="${l}">${opts.map(([v, x]) => `<option value="${esc(v)}" ${String(getD(p)) === String(v) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
   function sampleFor(r) {
     const L = all().filter(e => rarOf(e) === r); const withImg = L.find(hasImg);
-    return withImg || L[0] || { id: "demo", count: 1, starred: true, tags: [{ id: "x", name: "Exemple", color: "#38bdf8" }], card: { id: "demo", atk: 8421, def: 6120, rarity: r, q_score: 64, category: "exemple de catégorie", image_url: null, wikipedia_title: "Carte d'exemple" } };
+    return withImg || L[0] || { id: "demo", count: 1, starred: true, tags: [{ id: "x", name: "Exemple", color: "#38bdf8" }], card: { id: "demo", atk: 8421, def: 6120, rarity: r, q_score: 64, pageviews: 12000, category: "exemple de catégorie", image_url: null, wikipedia_title: "Carte d'exemple" } };
   }
   function badgeDevHTML() {
     const cs = all().map(e => e.card), out = [];
@@ -1225,21 +1226,35 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
       <div class="row">${W.map((w, k) => `<button class="chip bw" data-a="blurdel" data-k="${k}">${esc(w)} ✕</button>`).join("")}</div>
       <div class="tnew"><input type="text" class="nblur" data-c="nblur" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="bluradd">Ajouter</button></div>`;
   }
+  function badgeSetHTML() {
+    const z = D[dSize], on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
+    const row = (l, h) => `<div class="row brow"><span class="bl">${l}</span>${h}</div>`;
+    const qv = (k, bk) => { const m = bmode(z, k, on); return b(k, "off", "Masqué", m === "off") + b(k, "icon", "Icône", m === "icon") + b(k, "full", "Icône + lettre", m === "full") + `<span class="sp"></span>` + b(bk, "t", "Fond noir", !!z[bk]); };
+    return row("Rareté", b("rarb", "f", "Masquée", z.rarb === false) + b("rarb", "t", "Lettre", z.rarb !== false) + `<span class="sp"></span>` + b("rbk", "t", "Fond noir", !!z.rbk))
+      + row("Qualité", qv("bq", "qbk")) + row("Popularité", qv("bv", "vbk")) + row("Prix", b("price", "t", "Affiché", z.price !== false) + b("price", "f", "Masqué", z.price === false))
+      + `<p class="sm">Les badges sont posés à cheval sur le haut de l'image, le prix au centre. Popularité en « Icône + lettre » : elle passe à droite, à côté de l'étoile.</p>`;
+  }
+  const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"]];
   function cardsHTML() {
-    const e = sampleFor(dRar), SZ = dSize === "mini" ? "vignettes" : "grande carte";
-    return `<div class="dsz">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div>
-      <div class="dprev"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
-      <h4>Typographie</h4><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${esc(k)}</button>`).join("")}</div>
-      <div class="row"><label class="btn ghost">${FONT ? "Changer de police…" : "Ajouter une police…"}<input type="file" data-c="font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></label>${FONT ? `<button class="chip${UI.fontAll ? " on" : ""}" data-a="fontall">Aussi pour le texte</button><button class="chip" data-a="fontdel">Supprimer « ${esc(FONT)} »</button>` : ""}</div>
-      <p class="sm">Fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil. Le titre suit la police choisie.</p>
-      <h4>Badges · ${SZ}</h4><div class="row">${dchip("badges." + dSize, true, "Qualité / Popularité affichés", "b")}${dchip("badges." + dSize, false, "Sans badges", "b")}</div>
-      <h4>Texte · ${SZ}</h4>${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}${dchip("Z.rarb", true, "Lettre de rareté", "b")}${dchip("Z.rarb", false, "Sans lettre", "b")}</div>
-
-      <h4>Étiquettes · ${SZ}</h4><div class="row">${dchip("Z.tags", false, "Aucune", "b")}${[["dots", "Pastilles"], ["icons", "Icônes"], ["line", "Une ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${D[dSize].tags && (D[dSize].tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join("")}</div>
-      <h4>Image · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(D[dSize].img) ? D[dSize].img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
-      <div class="row">${[["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(D[dSize].fit || "cover") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(D[dSize].anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}</div>
-      ${drng("Z.dlh", "Interlignage du résumé", 1, 1.7, 0.05)}
-      <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante, jusqu'en haut. Chaque carte peut avoir son propre réglage dans sa fiche.</p>`;
+    const e = sampleFor(dRar), SZ = dSize === "mini" ? "vignettes" : "grande carte", z = D[dSize];
+    if (![...PTABS, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
+    let body = "";
+    if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
+      <h4>Cadrage</h4><div class="row">${[["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(z.fit || "cover") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(z.anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}</div>
+      <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante. Le full art ne s'applique que si tu le choisis, ici ou dans la fiche d'une carte.</p>`;
+    if (dTab === "elem") body = `<h4>Badges · ${SZ}</h4>${badgeSetHTML()}
+      <h4>Étiquettes · ${SZ}</h4><div class="row">${dchip("Z.tags", false, "Aucune", "b")}${[["dots", "Pastilles"], ["icons", "Icônes"], ["line", "Une ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${z.tags && (z.tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join("")}</div>
+      <h4>Lignes · ${SZ}</h4>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes du résumé", 0, 3, 1)}`;
+    if (dTab === "txt") body = `<h4>Style typographique</h4><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${esc(k)}</button>`).join("")}</div>
+      <h4>Polices</h4><div class="tri"><label>Titre${dsel("T.title", Object.keys(FONTS).map(f => [f, f]), "Police du titre")}</label><label>Texte${dsel("T.body", Object.keys(FONTS).map(f => [f, f]), "Police du texte")}</label><label>Chiffres${dsel("T.num", Object.keys(FONTS).map(f => [f, f]), "Police des chiffres")}</label></div>
+      <div class="row"><label class="btn ghost">${FONT ? "Changer de police perso…" : "Ajouter une police perso…"}<input type="file" data-c="font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></label>${FONT ? `<button class="chip${UI.fontAll ? " on" : ""}" data-a="fontall">Aussi pour le texte</button><button class="chip" data-a="fontdel">Supprimer « ${esc(FONT)} »</button>` : ""}</div>
+      <p class="sm">Police perso : fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil ; elle remplace la police du titre.</p>
+      <h4>Titre</h4><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}<span class="sp"></span>${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}</div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}
+      <h4>Tailles · ${SZ}</h4>${drng("Z.nsz", "Titre", 0.8, 2.2, 0.05)}${drng("Z.stat", "Stats", 0.7, 1.8, 0.05)}${drng("Z.tag", "Étiquettes", 0.4, 1.2, 0.05)}${drng("Z.dlh", "Interlignage du résumé", 1, 1.7, 0.05)}`;
+    if (!body && DEV) body = devTabBody();
+    return `<div class="ced"><div class="dprev"><div class="dszc">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
+      <div class="tabs ctabs">${PTABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}${DEV_TABS.map(([v, l]) => `<button class="dv" data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}" title="Développeur : réglage de base pour tous les joueurs">${l}</button>`).join("")}</div>
+      <div class="ctab">${body}</div></div>`;
   }
   function playerDesignHTML() {
     return `<div class="design rg"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Réglages</b><small>WikiUI</small></div></header>
@@ -1249,12 +1264,40 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   const avatarHTML = () => { const a = ACC || {}; return a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : `<span>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</span>`; };
   const SYNCI = () => `<svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   let PSTAT = null; // bloc de stats déplié (appui long)
-  function pstatHTML(k, L, H) {
+  const PBLK_DEF = ["w", "c", "p", "d"];
+  const pblkSlots = () => { const v = UI.pblk; return Array.isArray(v) && v.length === 4 ? v : PBLK_DEF.slice(); };
+  /* stats proposées pour les 4 blocs du profil (choix dans les détails d'un bloc) */
+  function pstatDefs(L, H, o) {
+    const pct = n => o.tot ? Math.round(n / o.tot * 100) + " % de la collection" : "";
+    let val = 0, nval = 0, fav = 0, tagged = 0; const by = {};
+    for (const e of L) { const n = e.count || 1, p = priceOf(e); if (p && p.avg) { val += p.avg * n; nval++; } if (e.starred) fav++; if ((e.tags || []).length) tagged++; const r = rarOf(e); by[r] = (by[r] || 0) + n; }
+    const nt = allTagsUse().length, extra = o.tot - o.uniq, STK = ico('<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h9A1.5 1.5 0 0 1 20 4.5v12a1.5 1.5 0 0 1-1.5 1.5H15"/>');
+    const D0 = {
+      w: { n: "Wikibidous", ic: IC.price, big: o.a.balance != null ? nf(o.a.balance) : "—", lbl: "wikibidous", sub: o.mx != null ? `max ${nf(o.mx)} · moy. ${nf(o.avg)}` : "" },
+      c: { n: "Cartes au total", ic: STK, big: nf(o.tot), lbl: "cartes au total", sub: `${nf(o.uniq)} uniques` },
+      u: { n: "Cartes uniques", ic: STK, big: nf(o.uniq), lbl: "cartes uniques", sub: `sur ${nf(o.tot)} au total` },
+      p: { n: "Boosters", ic: IC.recent, big: nf(o.packs), lbl: "boosters ouverts", sub: o.a.packsTotal != null ? "" : "comptés par la surcouche" },
+      d: { n: "Cartes par jour", ic: IC.rarity, big: o.days ? (Math.round(o.tot / o.days * 10) / 10).toLocaleString("fr-FR") : "—", lbl: "cartes par jour", sub: o.days ? `sur ${nf(o.days)} jours` : "" },
+      v: { n: "Valeur estimée", ic: IC.price, big: nf(Math.round(val)), lbl: "W de valeur estimée", sub: `${nf(nval)} cartes au prix connu` },
+      f: { n: "Favoris", ic: IC.staro, big: nf(fav), lbl: "favoris", sub: pct(fav) },
+      x: { n: "Doublons", ic: IC.pages, big: nf(extra), lbl: "exemplaires en trop", sub: `${nf(L.filter(e => (e.count || 1) > 1).length)} cartes ×2 et plus` },
+      t: { n: "Étiquettes", ic: IC.tag, big: nf(nt), lbl: "étiquettes", sub: `${nf(tagged)} cartes étiquetées` }
+    };
+    for (const r of ["L", "UR", "SR", "R"]) D0["r" + r] = { n: "Cartes " + r, ic: IC.rarity, big: nf(by[r] || 0), lbl: `cartes ${RN[r].toLowerCase()}`, sub: pct(by[r] || 0) };
+    return D0;
+  }
+  function pstatHTML(k, L, H, ST, SL) {
+    const i = +String(k).slice(1), id = SL[i] || "w", body = pstatBody("k-" + id, L, H);
+    const pick = `<div class="pchoose"><small>Afficher dans ce bloc</small><div class="row">${Object.keys(ST).map(x => `<button class="chip${x === id ? " on" : ""}" data-a="pblk" data-i="${i}" data-v="${x}">${esc(ST[x].n)}</button>`).join("")}</div></div>`;
+    return `<div class="psd">${body}${pick}</div>`;
+  }
+  function pstatBody(k, L, H) {
     const a = ACC || {};
-    if (k === "k-c") { const by = {}; for (const e of L) { const r = rarOf(e); by[r] = (by[r] || 0) + (e.count || 1); } return `<div class="psd">${RAR.slice().reverse().map(r => `<span><b class="bt-${r}">${r}</b>${nf(by[r] || 0)}</span>`).join("")}</div>`; }
-    if (k === "k-w") { const h = load("balh", []); if (!h.length) return `<div class="psd"><span>Pas encore de relevé.</span></div>`; const mn = Math.min(...h.map(x => x.b)); return `<div class="psd"><span>min ${nf(mn)}</span><span>max ${nf(Math.max(...h.map(x => x.b)))}</span><span>${h.length} relevés depuis le ${new Date(h[0].t).toLocaleDateString("fr-FR")}</span>${h.length > 1 ? sparkSVG(h.slice(-40).map(x => x.b)) : ""}</div>`; }
-    if (k === "k-p") return `<div class="psd"><span>${a.packs != null ? nf(a.packs) + " paquet(s) disponible(s)" : "Paquets disponibles : inconnu"}</span>${a.humanAt ? `<span>Vérification anti-robot : ${ago(Date.parse(a.humanAt) || a.humanAt)}</span>` : ""}</div>`;
-    if (k === "k-d") { const d = {}; for (const e of L) { const t = (e.obtained_at || "").slice(0, 10); if (t) d[t] = (d[t] || 0) + 1; } const keys = Object.keys(d).sort().slice(-7); return `<div class="psd">${keys.map(x => `<span>${x.slice(8, 10)}/${x.slice(5, 7)} · <b>${d[x]}</b></span>`).join("") || "<span>—</span>"}</div>`; }
+    if (k === "k-c") { const by = {}; for (const e of L) { const r = rarOf(e); by[r] = (by[r] || 0) + (e.count || 1); } return `<div class="pdx">${RAR.slice().reverse().map(r => `<span><b class="bt-${r}">${r}</b>${nf(by[r] || 0)}</span>`).join("")}</div>`; }
+    if (k === "k-w") { const h = load("balh", []); if (!h.length) return `<div class="pdx"><span>Pas encore de relevé.</span></div>`; const mn = Math.min(...h.map(x => x.b)); return `<div class="pdx"><span>min ${nf(mn)}</span><span>max ${nf(Math.max(...h.map(x => x.b)))}</span><span>${h.length} relevés depuis le ${new Date(h[0].t).toLocaleDateString("fr-FR")}</span>${h.length > 1 ? sparkSVG(h.slice(-40).map(x => x.b)) : ""}</div>`; }
+    if (k === "k-p") return `<div class="pdx"><span>${a.packs != null ? nf(a.packs) + " paquet(s) disponible(s)" : "Paquets disponibles : inconnu"}</span>${a.humanAt ? `<span>Vérification anti-robot : ${ago(Date.parse(a.humanAt) || a.humanAt)}</span>` : ""}</div>`;
+    if (k === "k-d") { const d = {}; for (const e of L) { const t = (e.obtained_at || "").slice(0, 10); if (t) d[t] = (d[t] || 0) + 1; } const keys = Object.keys(d).sort().slice(-7); return `<div class="pdx">${keys.map(x => `<span>${x.slice(8, 10)}/${x.slice(5, 7)} · <b>${d[x]}</b></span>`).join("") || "<span>—</span>"}</div>`; }
+    if (k === "k-v") { const top = L.map(e => [e, priceOf(e)]).filter(x => x[1] && x[1].avg).sort((x, y) => y[1].avg - x[1].avg).slice(0, 5); return top.length ? `<div class="pdx">${top.map(([e, p]) => `<span>${esc(e.card.wikipedia_title)} · <b>${nf(p.avg)} W</b></span>`).join("")}</div>` : `<div class="pdx"><span>Aucun prix connu : touche ₩ dans une fiche.</span></div>`; }
     return "";
   }
   function profileHTML() {
@@ -1262,27 +1305,26 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     const ts = L.map(e => Date.parse(e.obtained_at)).filter(x => x > 0), first = ts.length ? Math.min(...ts) : 0, days = first ? Math.max(1, Math.round((Date.now() - first) / 864e5)) : 0;
     const H = load("balh", []).map(x => x.b), a = ACC || {}, mx = H.length ? Math.max(...H) : null, avg = H.length ? Math.round(H.reduce((p, x) => p + x, 0) / H.length) : null;
     const packs = a.packsTotal ?? load("packsOpened", 0);
-    const blk = (cls, ic, big, lbl, sub) => `<div class="pb ${cls}${PSTAT === cls ? " open" : ""}" data-long="pstat" data-k="${cls}"><b>${big}</b><span>${lbl}</span>${sub ? `<small>${sub}</small>` : ""}<i>${ic}</i></div>`;
+    const SL = pblkSlots(), ST = pstatDefs(L, H, { tot, uniq, days, mx, avg, packs, a });
+    const blk = (i) => { const d = ST[SL[i]] || ST.w, cls = "k-" + "wcpd"[i], k = "s" + i; return `<div class="pb ${cls}${PSTAT === k ? " open" : ""}" data-long="pstat" data-k="${k}"><b>${d.big}</b><span>${d.lbl}</span>${d.sub ? `<small>${d.sub}</small>` : ""}<i>${d.ic}</i></div>`; };
     return `<div class="design prof rg"><header class="hd"><i class="hav">${avatarHTML()}</i><div class="tt"><b>Profil</b><small>WikiUI${a.at ? " · relevé " + ago(a.at) : ""}</small></div><button class="ic xr" data-a="dclose" aria-label="Fermer">✕</button></header>
       <div class="dbody">
         <div class="pban">${a.banner ? `<img alt="" src="${esc(prox(a.banner))}" data-raw="${esc(a.banner)}" style="object-position:${+a.bx || 50}% ${+a.by || 50}%${(+a.bz || 1) > 1 ? `;transform:scale(${+a.bz});transform-origin:${+a.bx || 50}% ${+a.by || 50}%` : ""}">` : ""}</div>
         <div class="phead"><i>${a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : esc(((a.user) || "?").slice(0, 1).toUpperCase())}</i><div><b>${esc(a.user || "Joueur")}</b>${a.title ? `<em>${esc(a.title.ic)} ${esc(a.title.t)}</em>` : ""}</div></div>
-        <div class="pstats">
-          ${blk("k-w", IC.price, a.balance != null ? nf(a.balance) : "—", "wikibidous", mx != null ? `max ${nf(mx)} · moy. ${nf(avg)}` : "")}
-          ${blk("k-c", ico('<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h9A1.5 1.5 0 0 1 20 4.5v12a1.5 1.5 0 0 1-1.5 1.5H15"/>'), nf(tot), "cartes au total", `${nf(uniq)} uniques`)}
-          ${blk("k-p", IC.recent, nf(packs), "boosters ouverts", a.packsTotal != null ? "" : "comptés par la surcouche")}
-          ${blk("k-d", IC.rarity, days ? (Math.round(tot / days * 10) / 10).toLocaleString("fr-FR") : "—", "cartes par jour", days ? `sur ${nf(days)} jours` : "")}
-        </div>${PSTAT ? pstatHTML(PSTAT, L, H) : ""}
+        <div class="pstats">${blk(0)}${blk(1)}${blk(2)}${blk(3)}
+        </div>${PSTAT ? pstatHTML(PSTAT, L, H, ST, SL) : ""}
         <div class="psync"><span class="sm">${PSTAT ? "" : "Appui long sur un bloc : détails.<br>"}${syncing ? `${syncing.full ? "Synchro complète" : "Synchro"}… page ${syncing.page} · ${syncing.n} cartes` : META.syncedAt ? "Collection synchronisée " + ago(META.syncedAt) : "Collection pas encore synchronisée"}</span><button class="ic psy" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)">${SYNCI()}</button></div>
         ${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Affichage des cartes", cardsHTML())}
       </div></div>`;
   }
   function designHTML() {
     if (designOpen === "profile") return profileHTML();
-    if (designOpen !== "dev" || !DEV) return playerDesignHTML();
-    const R2 = D.rar[dRar], F = D.fin[dFin], e = sampleFor(dRar);
-    const TABS = [["cadres", "Cadres"], ["finitions", "Finitions"], ["texte", "Texte"], ["typo", "Typo"], ["forme", "Forme"], ["dev", "Outils"]];
-    const SZ = dSize === "mini" ? "vignette" : "grande carte";
+    return playerDesignHTML();
+  }
+  /* ===== onglets développeur de l'éditeur « Affichage des cartes » (retirés quand DEV = false) ===== */
+  const DEV_TABS = DEV ? [["cadres", "Cadres"], ["finitions", "Finitions"], ["dev", "Outils"]] : [];
+  function devTabBody() {
+    const R2 = D.rar[dRar], F = D.fin[dFin];
     let body = "";
     if (dTab === "cadres") body = `<div class="grp"><span>Cadre · ${RN[dRar]}</span><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
       <div class="cols">${R2.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", R2.style === "arc" ? "Couleur 1" : "Sombre") + dcol("R.mid", R2.style === "arc" ? "Couleur 2" : "Moyen") + dcol("R.light", R2.style === "arc" ? "Couleur 3" : "Clair")}</div>
@@ -1298,25 +1340,12 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
       <div class="grp"><span>Brillance</span><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}</div>
       <p class="sm">Pour voir une finition sur la carte d'aperçu, choisis-la dans « Finition de cette rareté » (onglet Cadres) ou comme finition par défaut.</p>
       <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${FINS[dFin]}</button></div>`;
-    if (dTab === "typo") body = `<div class="grp"><span>Style typographique</span><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${k}</button>`).join("")}</div></div>
-      <div class="grp"><span>Polices</span><div class="tri"><label>Titre${dsel("T.title", Object.keys(FONTS).map(f => [f, f]), "Police du titre")}</label><label>Texte${dsel("T.body", Object.keys(FONTS).map(f => [f, f]), "Police du texte")}</label><label>Chiffres${dsel("T.num", Object.keys(FONTS).map(f => [f, f]), "Police des chiffres")}</label></div></div>
-      <div class="grp"><span>Titre</span><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}</div><div class="row2">${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}<span></span></div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}</div>
-      <p class="sm">Polices disponibles sur iPhone et Mac. Sur un autre appareil, une police proche les remplace.</p>`;
-    if (dTab === "texte") body = `<div class="grp"><span>Densité de texte · ${SZ}</span>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.tags", true, "Étiquettes affichées", "b")}${dchip("Z.tags", false, "Sans étiquettes", "b")}${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}</div><div class="row">${dchip("badges." + dSize, true, "Badges Qualité / Popularité", "b")}${dchip("badges." + dSize, false, "Sans badges", "b")}</div></div>
-      <div class="grp"><span>Tailles · ${SZ}</span>${drng("Z.nsz", "Titre", 0.8, 2.2, 0.05)}${drng("Z.stat", "Stats", 0.7, 1.8, 0.05)}${drng("Z.tag", "Étiquettes", 0.4, 1.2, 0.05)}</div>
-      <p class="sm">Bascule « Grande » / « Vignette » au-dessus de l'aperçu pour régler l'un ou l'autre.</p>`;
-    if (dTab === "forme") body = `<div class="grp"><span>Forme</span>${drng("rad", "Arrondi de la carte", 0, 2, 0.05)}${drng("frame", "Épaisseur du cadre", 0, 1.2, 0.02)}${drng("mini.frame", "Cadre des vignettes", 0, 1.2, 0.02)}${drng("inner", "Arrondi intérieur", 0, 1.5, 0.05)}${drng("imgRad", "Arrondi des images", 0, 1.5, 0.05)}
-      <div class="row2">${dsel("ratio", [["4/3", "Image 4:3"], ["3/2", "Image 3:2"], ["1/1", "Image carrée"], ["16/9", "Image 16:9"]], "Format de l'image")}<span></span></div></div>`;
     if (dTab === "dev") body = accHTML() + netHTML() + badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
       <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (finitions), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
       <div class="grp"><span>Partager ce design</span><div class="row"><button class="btn" data-a="dexport" data-v="file">Exporter wcx-design.json</button><button class="btn ghost" data-a="dexport" data-v="copy">Copier le code</button><button class="btn ghost" data-a="dimport">Importer…</button></div>
       <p class="sm">Envoie le fichier à Claude pour en faire le design par défaut de la prochaine version.</p><input class="dfile" type="file" accept="application/json,.json" hidden></div>
       <div class="row"><button class="btn danger" data-a="dreset">Revenir au design livré</button></div>`;
-    return `<div class="design"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Développeur · design de base</b><small>sera le design de tous les joueurs</small></div></header>
-      <div class="dsz">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div>
-      <div class="dprev"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
-      <div class="tabs">${TABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}</div>
-      <div class="dbody">${body}</div></div>`;
+    return body;
   }
   function exportDesign(how) {
     const txt = JSON.stringify(D, null, 2);
@@ -1428,9 +1457,11 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
       case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "profile"; break;
+      case "pblk": { const S2 = pblkSlots().slice(); S2[+el.dataset.i] = el.dataset.v; UI.pblk = S2; saveUI(); break; }
       case "pstat": PSTAT = PSTAT === el.dataset.k ? null : el.dataset.k; haptic(); break;
       case "dtst": D[dSize].tags = true; D[dSize].tstyle = el.dataset.v; saveDesign(); applyDesign(); break;
       case "dimg": D[dSize][el.dataset.k] = el.dataset.v; saveDesign(); applyDesign(); break;
+      case "dbdg": { const z = D[dSize], k = el.dataset.k, v = el.dataset.v; if (/bk$/.test(k)) z[k] = !z[k]; else z[k] = v === "t" ? true : v === "f" ? false : v; saveDesign(); applyDesign(); break; }
       case "colopen": designOpen = false; PROFX = false; break;
       case "profile": designOpen = "profile"; break;
       case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
@@ -1476,7 +1507,6 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
       case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); toast(`« ${t.name} » créée`); } }).catch(err => toast(err.message)).finally(render); return; }
       case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); } break;
       case "fontdel": if (!confirm(`Supprimer la police « ${FONT} » ?`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Actuel" }, TPRE["Actuel"]); saveDesign(); applyDesign(); } break;
-      case "devopen": if (DEV) designOpen = "dev"; break;
       case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
       case "netexport": exportNet(); return;
       case "netclear": if (!confirm("Vider le journal réseau ?")) return; NETLOG = []; idbSet("netlog", NETLOG).catch(() => {}); break;
@@ -1599,7 +1629,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .sheet.float{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:22px;padding-bottom:14px;background:rgba(22,25,29,.82);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
   #wcx .row.emo .chip.em{font-size:17px;padding:4px 8px;line-height:1.2}
   #wcx .bdg{display:inline-flex;align-items:center;gap:.18em;padding:.12em .45em .12em .28em;border-radius:99px;background:var(--bg);color:var(--fg);font:800 .9em/1 Inter,sans-serif;font-style:normal;letter-spacing:.02em;flex:none}#wcx .bdg svg{width:1.15em;height:1.15em;display:block}#wcx .bdg b{font:inherit}
-  #wcx .cd.mini .bdg{padding:.12em;font-size:.8em}#wcx .cd.mini .bdg b{display:none}
+  #wcx .cd.mini .bdg{padding:.12em;font-size:.8em}#wcx .bdg.io b{display:none}#wcx .bdg.io{padding:.18em}
   #wcx .bdist{display:flex;flex-direction:column;gap:6px}#wcx .bdist>div{display:grid;grid-template-columns:58px 104px 1fr;align-items:center;gap:10px;font-size:12px;color:#B9B4AA}#wcx .bdist .bdg{font-size:12px;justify-self:start}#wcx .bdist input{height:34px;border:1px solid #2E333A;border-radius:9px;background:#1C1F24;color:#F2EFE8;font:13px Menlo,ui-monospace,monospace;padding:0 8px;width:100%}#wcx .bdist input:disabled{opacity:.4}
   /* vignettes : pas d'animation ni de flou (défilement fluide sur iPhone) */
   #wcx .cd.mini,#wcx .cd.mini .sh,#wcx .cd.mini::after,#wcx .cd.mini::before{animation:none!important}#wcx .cd.mini.f-verre .pp{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -1642,7 +1672,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .cd.i-full .top,#wcx .cd.i-full .nm,#wcx .cd.i-full .ca,#wcx .cd.i-full .tg{position:relative;z-index:1}#wcx .cd.i-full .nm{margin-top:auto;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}#wcx .cd.i-full .ca{color:#ffffffcc}#wcx .cd.i-full .sb{margin-top:0!important}#wcx .cd.i-full .sb b{background:rgba(255,255,255,.88);color:#1B1A17}
   #wcx .tg.td,#wcx .tg.ti{gap:.3em;align-items:center}#wcx .tg i.dt{flex:none;width:.95em;height:.95em;padding:0;border-radius:50%;background:var(--c);border:0}#wcx .tg i.ei{flex:none;padding:0;background:none;border:0;font-size:1.35em;line-height:1}
   #wcx .tg.ta2{flex-wrap:wrap}#wcx .tg i.more{font-weight:700;color:var(--soft)}
-  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .top .pr{font-size:1em}#wcx .cd.mini .sb b{padding:.2em .3em}
+  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .brow .bl{flex:none;width:78px;font:600 12px Inter,sans-serif;color:#8E8A82}#wcx .brow{align-items:center}#wcx .cd.mini .top .pr{font-size:1em}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
   @keyframes wcxholo{from{background-position:0 0}to{background-position:100% 100%}}@keyframes wcxsw{0%{background-position:100% 0}100%{background-position:-100% 0}}@keyframes wcxtw{from{opacity:.35}to{opacity:1}}
@@ -1660,7 +1690,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .dsz{flex:none;display:flex;gap:6px;justify-content:center;padding:0 12px 6px}#wcx .dcard.small{height:52%;align-self:center}
   #wcx .dside{display:flex;flex-direction:column;gap:6px;justify-content:center}#wcx .dside .chip{width:46px;padding:7px 0;text-align:center}
   #wcx .tabs{flex:none;display:flex;gap:2px;border-bottom:1px solid #262A30;overflow-x:auto;scrollbar-width:none;padding:0 8px}#wcx .tabs::-webkit-scrollbar{display:none}
-  #wcx .tabs button{flex:1;border:0;background:none;color:#8E8A82;font-weight:600;font-size:13px;padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}#wcx .tabs button[aria-pressed=true]{color:#F2EFE8;border-bottom-color:#F5B544}
+  #wcx .tabs button{flex:1;border:0;background:none;color:#8E8A82;font-weight:600;font-size:13px;padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}#wcx .tabs button[aria-pressed=true]{color:#F2EFE8;border-bottom-color:#F5B544}#wcx .ced .dprev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;height:auto;min-height:0;padding:6px 0 12px}#wcx .ced .dszc{display:flex;flex-direction:column;gap:6px}#wcx .ced .dszc .chip{padding:8px 10px;font-size:12px}#wcx .ced .dcard{height:auto;width:100%;max-width:230px;justify-self:center}#wcx .ced .dcard.small{width:58%;height:auto}#wcx .ced .ctabs{padding:0;margin-bottom:8px}#wcx .ced .ctabs button{padding:10px 4px}#wcx .ced .ctabs button.dv{color:#5E626A;background:rgba(255,255,255,.03)}#wcx .ced .ctabs button.dv[aria-pressed=true]{color:#B9B4AA;border-bottom-color:#6E737B;background:rgba(255,255,255,.06)}#wcx .ced .ctab{display:flex;flex-direction:column;gap:6px}
   #wcx .dbody{flex:1;min-height:0;overflow-y:auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
   #wcx .grp{display:flex;flex-direction:column;gap:8px}#wcx .grp>span{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82}
   #wcx .rng{display:grid;grid-template-columns:120px 1fr 48px;align-items:center;gap:8px;font-size:13px;color:#D8D4CC}#wcx .rng input{width:100%;accent-color:#F5B544}#wcx .rng b{font:600 12px Menlo,ui-monospace,monospace;text-align:right}
@@ -1697,11 +1727,16 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}
   /* --- carte dessinée depuis le bas (0.20) --- */
   #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}
-  #wcx .cd .tw{position:absolute;top:calc(var(--pd) + .4em);left:calc(var(--pd) + .4em);right:calc(var(--pd) + .4em);z-index:3;pointer-events:none}
-  #wcx .cd .top{position:relative;min-height:1.6em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
-  #wcx .cd .top .st{margin-left:auto;text-shadow:0 0 .25em rgba(0,0,0,.6),0 0 .1em rgba(0,0,0,.5)}
+  #wcx .cd .pp{--bt:0em}#wcx .cd:not(.i-half):not(.i-full) .pp{--bt:.5em;padding-top:calc(var(--pd) + .5em)!important}
+  #wcx .cd .tw{position:absolute;top:calc(var(--pd) + var(--bt) - .5em);height:1em;display:flex;align-items:center;left:calc(var(--pd) + .35em);right:calc(var(--pd) + .35em);z-index:3;pointer-events:none}
+  #wcx .cd.i-half .tw,#wcx .cd.i-full .tw{top:calc(var(--pd) * .8)}
+  #wcx .cd .top .bdg{box-shadow:0 .1em .35em rgba(0,0,0,.35)}#wcx .cd .top .bdg.bk,#wcx .fmore .bdg.bk{background:rgba(17,19,22,.9);color:#F2EFE8;box-shadow:inset 0 0 0 .08em rgba(255,255,255,.22),0 .1em .35em rgba(0,0,0,.35)}
+  #wcx .cd .top .tr{margin-left:auto;display:flex;align-items:center;gap:.35em}
+  #wcx .cd .top .st{font-size:1.75em;line-height:1;color:#F7C548;background:linear-gradient(180deg,#FFE08A,#F2B32E 55%,#C98B12);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.55))}
+  #wcx .cd .top{position:relative;flex:1;min-height:0;font-size:.8em}#wcx .cd.mini .top{font-size:.95em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
+
   #wcx .cd .top .pr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;background:rgba(17,19,22,.84);color:#F5B544;box-shadow:inset 0 0 0 .13em #F5B544}
-  #wcx .cd .rb{background:var(--rc);color:var(--rt);box-shadow:0 0 0 .1em rgba(0,0,0,.25)}
+  #wcx .cd .rb.bdg{padding:.12em .5em;letter-spacing:.03em;background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
   #wcx .cd .im img{inset:-5px;width:calc(100% + 10px)!important;height:calc(100% + 10px)!important;max-width:none!important;max-height:none!important}
   #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
@@ -1729,7 +1764,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .hd .ic.xr{background:#3A1E22;color:#FFB4B8}#wcx .hd .pfb{border-radius:50%;overflow:hidden;padding:0;display:grid;place-items:center}#wcx .hd .pfb img{width:100%;height:100%;object-fit:cover;display:block}#wcx .hd .pfb span{font:700 18px Inter,sans-serif;color:#F5B544}
   #wcx .prof .phead{align-items:flex-start}#wcx .prof .phead>div{flex:1;min-width:0}#wcx .prof .psy{flex:none;margin-top:38px;background:#22262C}
   #wcx .pb{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}#wcx .pb.open{box-shadow:inset 0 0 0 1.5px #F5B54488}#wcx .pshint{margin:6px 2px 0}
-  #wcx .psd{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#1C1F24;font:500 13px Inter,sans-serif;color:#E6E2DA}#wcx .psd b{font-weight:700}#wcx .psd b[class^="bt-"]{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--fg);font-size:11px}#wcx .psd svg{width:100%;height:40px}
+  #wcx .psd{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#1C1F24;font:500 13px Inter,sans-serif;color:#E6E2DA}#wcx .psd b{font-weight:700}#wcx .psd b[class^="bt-"]{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--fg);font-size:11px}#wcx .psd svg{width:100%;height:40px}#wcx .psd{flex-direction:column;align-items:stretch;gap:10px}#wcx .pdx{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}#wcx .pdx:empty{display:none}#wcx .pchoose small{display:block;margin-bottom:6px;color:#8E8A82;font-size:11px;text-transform:uppercase;letter-spacing:.06em}#wcx .pchoose .row{gap:6px}#wcx .pchoose .chip{padding:5px 10px;font-size:12px}
   #wcx .sfoot .vsv:disabled{opacity:.35}#wcx .sfoot .ic{font-size:20px}#wcx .sfoot .svn{flex:1 1 100%;order:-1;margin:0;color:#F5B544}#wcx .sfoot .svn svg{vertical-align:-3px}
   #wcx .tfix .tmv{display:flex;gap:6px;margin:6px 0 2px}#wcx .tfix .tmv .mv{flex:1;height:34px;border-radius:10px;border:0;background:#22262C;color:#E6E2DA;font:700 17px Inter,sans-serif}
   #wcx .tmg.fl{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-content:flex-start;padding:4px 2px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
