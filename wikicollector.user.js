@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.17.0
+// @version      0.18.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -56,9 +56,9 @@
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
   /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
   const DESIGN_DEFAULT = {
-    v: 3, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.4, ratio: "4/3",
-    big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true },
-    mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42 },
+    v: 3, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
+    big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center" },
+    mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center" },
     typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
     finDefault: "standard",
     histMin: 20,
@@ -183,6 +183,7 @@ ${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.des
 ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}${z.tags ? "" : `\n${sel} .sb{margin-top:auto!important}`}
 ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
+${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
 `;
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); };
@@ -333,7 +334,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     if (designOpen === "dev" && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.17.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.18.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -388,7 +389,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       ids.push(id);
     }
     saveCards();
-    PACK = { ids, left: j.packs_remaining ?? null, n: ((PACK && PACK.n) || 0) + 1 };
+    PACK = null; // le mode Pack intégré à WikiUI est supprimé : le panneau sur la page du site le remplace
     store("packsOpened", load("packsOpened", 0) + 1);
     if (ACC && j.packs_remaining != null) { ACC.packs = j.packs_remaining; store("acct", ACC); }
     PKP = { ids, i: 0, seen: 0, miss: 0, all: false, t0: Date.now() }; pkWatch();
@@ -405,7 +406,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       if (!PKP) { clearInterval(pkT); return; }
       if (!/^\/pulls/.test(location.pathname)) { PKP = null; clearInterval(pkT); pkRender(); return; } // le panneau ne vit que sur la page Paquets
       const m = siteText().match(/Carte\s*(\d+)\s*\/\s*(\d+)/);
-      if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { PKP.seen = 1; PKP.i = i; if (PKP.tag) ficheId = PKP.ids[i]; pkRender(); } }
+      if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { PKP.seen = 1; PKP.i = i; if (PKP.tag) ficheId = PKP.ids[i]; pkRender(); } else pkGeom(); }
       else if (PKP.seen && ++PKP.miss >= 3) { /* paquet terminé : le panneau reste sur la dernière carte */ }
       else if (!PKP.seen && Date.now() - PKP.t0 > 60000) { PKP = null; clearInterval(pkT); pkRender(); }
     }, 500);
@@ -413,19 +414,27 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   function pkHTML() {
     const id = PKP.ids[PKP.i], e = DB[id]; if (!e) return "";
     const c = e.card, pr = priceOf(e);
-    return `<div class="pkact"><button class="pkb${e.starred ? " on" : ""}" data-a="pkstar" aria-label="Favori">★</button>
-        <button class="pkb pw" data-a="pkprice" aria-label="Prix">₩${pr ? `<small>${nf(pr.avg)} W</small>` : ""}</button>
-        <a class="pkb" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a></div>
-      <div class="pkcol">${ficheTags(e).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
+    return `<div class="pkbg"></div><div class="pkcol">${ficheTags(e).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
+      <a class="pkb pkw" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
+      <button class="pkb pw" data-a="pkprice" aria-label="Prix moyen">₩${pr ? `<small>${nf(pr.avg)} W</small>` : ""}</button>
       <button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>
       ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}`;
+  }
+  /* repères lus sur la page du site (lecture seule) : flèche › de la révélation, bord du texte de la carte */
+  function pkGeom() {
+    const p = root && root.querySelector(".pkp"); if (!p || !PKP) return; const W = innerWidth, H = innerHeight;
+    let arr = null; for (const b of document.querySelectorAll("button")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 30 || r.width > 100 || r.height < 30 || r.height > 100) continue; if (r.left > W * .55 && r.top > H * .55 && r.bottom < H - 40 && (!arr || r.top < arr.top)) arr = r; }
+    const y = arr ? arr.top + arr.height / 2 : null; p.style.setProperty("--pky", y ? (H - y - 24) + "px" : "");
+    const e = DB[PKP.ids[PKP.i]]; let lim = null;
+    if (e) { const t = e.card.wikipedia_title; for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) { if (root.contains(h) || h.children.length > 2 || (h.textContent || "").trim() !== t) continue; let n = h; while (n && n !== document.body) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { lim = r.right - 12; break; } n = n.parentElement; } if (lim) break; } }
+    p.style.setProperty("--pkx", lim ? Math.max(48, Math.min(170, W - 5 - lim)) + "px" : "48px");
   }
   function pkRender() {
     if (!root) return; let p = root.querySelector(".pkp");
     if (PKP && PKP.tag && !tagSheet) { PKP.tag = false; ficheId = null; } // fenêtre d'étiquettes refermée
     if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
-    const s = p.querySelector(".pkcol"), y = s ? s.scrollTop : 0; p.innerHTML = pkHTML(); const s2 = p.querySelector(".pkcol"); if (s2 && !PKP.jump) s2.scrollTop = y; PKP.jump = false;
+    const s = p.querySelector(".pkcol"), y = s ? s.scrollTop : 0; p.innerHTML = pkHTML(); const s2 = p.querySelector(".pkcol"); if (s2 && !PKP.jump) s2.scrollTop = y; PKP.jump = false; pkGeom();
   }
 
   window.fetch = function (input, init) {
@@ -719,6 +728,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   function badgeHTML(k, x) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
   const ico = (d, w) => `<svg viewBox="0 0 24 24" width="${w || 16}" height="${w || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const IC = {
+    booster: ico('<path d="M6 3.5h12l-1 3H7z"/><path d="M7 6.5h10v14H7z"/><path d="M6 20.5h12"/><path d="M12 10l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>'),
     book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
     img: ico('<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8.5"/>'),
     wrench: ico('<path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a6 6 0 0 1-7.6 1.6L6 21.6 2.4 18 9.8 10.6A6 6 0 0 1 11.4 3l1.3 1.3a4 4 0 0 0 2 2z"/>'),
@@ -752,15 +762,22 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   const EMO = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
   function tagLine(tags, mini) {
     if (!tags.length) return "";
-    const budget = mini ? 14 : 30; let used = 0, out = [];
-    for (const t of tags) { const n = t.name.length + 3; if (out.length && used + n > budget) { out.push('<i class="more">…</i>'); break; } used += n; out.push(`<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`); }
+    const st = (mini ? D.mini : D.big).tstyle || "line";
+    if (st === "dots") return `<div class="tg td">${tags.map(t => `<i class="dt" style="--c:${esc(t.color)}" title="${esc(t.name)}"></i>`).join("")}</div>`;
+    if (st === "icons") return `<div class="tg ti">${tags.map(t => { const ic = tagFace(t.name)[0]; return ic === "#" ? `<i class="dt" style="--c:${esc(t.color)}" title="${esc(t.name)}"></i>` : `<i class="ei" style="--c:${esc(t.color)}" title="${esc(t.name)}">${esc(ic)}</i>`; }).join("")}</div>`;
+    if (st === "all") return `<div class="tg ta2">${tags.map(t => `<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`).join("")}</div>`;
+    const budget = mini ? 14 : 34; let used = 0, out = [];
+    for (let k = 0; k < tags.length; k++) { const t = tags[k], n = t.name.length + 3; if (out.length && used + n > budget) { out.push(`<i class="more">+${tags.length - k}</i>`); break; } used += n; out.push(`<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`); }
     return `<div class="tg">${out.join("")}</div>`;
   }
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     const cs = CS[c.id], fin = (cs && cs.fin) || finOf(r), bon = mini ? D.badges.mini : D.badges.big;
-    const bl = blurOf(c) && !REVEAL.has(c.id);
-    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}"><div class="pp">
+    const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? D.mini : D.big, hi = hasImg(e);
+    let fm = (cs && cs.img) || z.img || "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
+    if (fm === "auto" && hi && !z.desc && (!z.tags || !(e.tags || []).length)) fm = "full"; // plus aucun texte que le titre : full art
+    const ic = hi ? ` i-${fm.replace("/", "")} fit-${fit} an-${anc}` : "";
+    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
       <div class="top"><span class="rb">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}</div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm">${esc(c.wikipedia_title)}</div>
@@ -873,12 +890,12 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   function selPatch(id) {
     const on = SEL.has(id); root.querySelectorAll(".body .tile").forEach(t => { if (t.dataset.id === id) t.classList.toggle("sel", on); });
     const c = root.querySelector(".selc"); if (c) c.innerHTML = `<b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}`;
-    const a = root.querySelector('.selbar [data-a="selacts"]'); if (a) a.disabled = !SEL.size;
+    const a = root.querySelector('.dock [data-a="selacts"]'); if (a) a.disabled = !SEL.size;
     // bandeau « toute la page » : recalculé seulement quand il peut changer
     const tiles = root.querySelectorAll(".body .tile"), allOn = tiles.length && [...tiles].every(t => t.classList.contains("sel")), old = root.querySelector(".selban");
     if (!allOn && !old) return;
     const v = cur(), L = listFor(v), html = selBannerHTML(L, pageInfo(v, L)), t = document.createElement("div"); t.innerHTML = html;
-    if (old) old.replaceWith(...t.childNodes); else { const b = root.querySelector(".selbar"); if (b && t.firstChild) b.before(t.firstChild); }
+    if (old) old.replaceWith(...t.childNodes); else { const b = root.querySelector(".dock"); if (b && t.firstChild) b.before(t.firstChild); }
   }
   function selBannerHTML(L, PI) {
     const v = cur(), A = openOnly(v, L), P = openOnly(v, PI.slice), gr = v.group !== "none" ? " des groupes dépliés" : "";
@@ -941,10 +958,10 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
         <button class="ic" data-a="design" ${DEV ? 'data-long="devopen"' : ""} aria-label="Réglages">⚙</button>
         <button class="ic" data-a="sync" data-long="fullsync" data-hint="sync" aria-label="Synchroniser (appui long : synchro complète)"><svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="body"><div class="views">${PACK ? `<button class="chip qchip pkc" data-a="packresume">Reprendre le pack</button>` : ""}${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
+      <div class="body"><div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div>${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k, shown, gp, gps]) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
-      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? "" : `<div class="dock"><div class="tools"><input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
-        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button><button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>`}${SEL ? selBannerHTML(L, PI) : ""}${SEL ? `<div class="selbar"><span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button><button class="ic" data-a="sheet" aria-label="Affichage, tri et filtres">☰</button></div>` : ""}${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
+      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc"><b>${SEL.size}</b> sélectionnée${SEL.size > 1 ? "s" : ""}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
+        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button>`}<button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
     restore();
   }
@@ -1038,6 +1055,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
           </div></div>
         <div class="fcol"><div class="ftags">${ficheTags(e)}</div><button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button></div></div>
       <section class="fstyle">
+        ${hasImg(e) ? `<select class="fsel" data-c="cimg" aria-label="Format de l'image de cette carte">${[["", "Format"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "Carrée"], ["2/3", "2:3"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<option value="${k}" ${(cs.img || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select><select class="fsel" data-c="cfit" aria-label="Cadrage de l'image de cette carte">${[["", "Cadrage"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]].map(([k, l]) => `<option value="${k}" ${(cs.fit ? cs.fit + "|" + (cs.anc || "center") : "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
         <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + FINS[finOf(r)]}</button>`).join("")}</div>
       </section>
       <button class="finfo${open ? " open" : ""}${H ? " hh" : ""}" data-a="info" aria-expanded="${open}">${H ? sparkSVG(H) : ""}
@@ -1100,15 +1118,14 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     return [all[0], name];
   }
   let TEDIT = null, THEDIT = null, SHOWED = null;
-  const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af"];
+  const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af", "#4A4F57", "#F2EFE8", "#0B0B0D"];
   const cpick = (col, k, id) => { const own = col && !TCOLS.includes(col); return `<label class="cp${own ? " on" : ""}" style="${own ? "background:" + esc(col) : ""}" aria-label="Autre couleur">${own ? "" : "＋"}<input type="color" data-c="${k}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label>`; };
   function tagEditHTML(t, list) {
     return `<div class="tedit" style="--c:${esc(t.color)}">
       <input type="text" class="tname" value="${esc(t.name)}" maxlength="48" aria-label="Nom de l'étiquette">
       <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "tcolp", "")}</div>
-      <div class="row"><button class="btn" data-a="tsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="tedit" data-id="">Annuler</button></div>
-      <div class="row"><select class="tmerge" aria-label="Fusionner dans"><option value="">Fusionner dans…</option>${list.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join("")}</select><button class="btn ghost" data-a="tmerge" data-id="${t.id}">Fusionner</button></div>
-      <div class="row"><button class="btn dz" data-a="tdel" data-id="${t.id}">Supprimer l'étiquette</button></div></div>`;
+      <div class="row"><button class="btn" data-a="tsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="tedit" data-id="">Annuler</button><span class="sp"></span><button class="btn dz" data-a="tdel" data-id="${t.id}">Supprimer</button></div>
+      <div class="row"><select class="tmerge" aria-label="Fusionner dans"><option value="">Fusionner dans…</option>${list.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join("")}</select><button class="btn ghost" data-a="tmerge" data-id="${t.id}">Fusionner</button></div></div>`;
   }
   /* étiquettes : modifier, fusionner, supprimer (envoyé à WikiMasters) */
   function patchCardsAdd(ids, tag) { for (const id of ids) { const e = DB[id]; if (!e) continue; e.tags = e.tags || []; if (!e.tags.some(x => x.id === tag.id)) e.tags.push({ id: tag.id, name: tag.name, color: tag.color }); } TAGN = null; saveCards(); }
@@ -1170,10 +1187,12 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   function tagsMgmtHTML() {
     const mode = UI.tagord === "mine" ? "mine" : "alpha", first = UI.tagfirst !== false;
     const list = mode === "alpha" ? allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")) : tagOrder(allTagsUse(), null);
-    return `<div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
+    const sel = TEDIT && list.find(t => t.id === TEDIT);
+    return `<div class="tfix"><div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
         <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Posées en tête</label></div>
-      <p class="sm">${mode === "mine" ? "Glisse ≡ ou utilise les flèches : c'est l'ordre de la colonne d'étiquettes de la fiche." : "Colonne d'étiquettes de la fiche en ordre alphabétique. Touche « Alphabétique » pour passer en ordre personnalisé."}</p>
-      <div class="tmg${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<div class="trow tp${TEDIT === t.id ? " ed" : ""}" data-id="${t.id}" style="--c:${esc(t.color)}"><span class="tpl" data-a="tedit" data-id="${t.id}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>${mode === "mine" ? `<button class="mv" data-a="tagmv" data-id="${t.id}" data-d="top" aria-label="Tout en haut">⤒</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="-1" aria-label="Monter">↑</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="1" aria-label="Descendre">↓</button><button class="mv" data-a="tagmv" data-id="${t.id}" data-d="bottom" aria-label="Tout en bas">⤓</button><b class="dh" aria-label="Glisser pour déplacer">≡</b>` : ""}</div>${TEDIT === t.id ? tagEditHTML(t, list) : ""}`; }).join("") || '<p class="sm">Aucune étiquette pour l\'instant.</p>'}</div>
+      ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">⤒</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">↑</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">↓</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">⤓</button></div>` : ""}
+      ${sel ? tagEditHTML(sel, list) : ""}</div>
+      <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
   }
   function interfaceHTML() {
@@ -1193,7 +1212,11 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       <div class="row"><label class="btn ghost">${FONT ? "Changer de police…" : "Ajouter une police…"}<input type="file" data-c="font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></label>${FONT ? `<button class="chip${UI.fontAll ? " on" : ""}" data-a="fontall">Aussi pour le texte</button><button class="chip" data-a="fontdel">Supprimer « ${esc(FONT)} »</button>` : ""}</div>
       <p class="sm">Fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil. Le titre suit la police choisie.</p>
       <h4>Badges · ${SZ}</h4><div class="row">${dchip("badges." + dSize, true, "Qualité / Popularité affichés", "b")}${dchip("badges." + dSize, false, "Sans badges", "b")}</div>
-      <h4>Texte · ${SZ}</h4>${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.tags", true, "Étiquettes affichées", "b")}${dchip("Z.tags", false, "Sans étiquettes", "b")}${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}</div>`;
+      <h4>Texte · ${SZ}</h4>${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}${dchip("Z.rarb", true, "Lettre de rareté", "b")}${dchip("Z.rarb", false, "Sans lettre", "b")}</div>
+      <h4>Étiquettes · ${SZ}</h4><div class="row">${dchip("Z.tags", false, "Aucune", "b")}${[["dots", "Pastilles"], ["icons", "Icônes"], ["line", "Une ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${D[dSize].tags && (D[dSize].tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join("")}</div>
+      <h4>Image · ${SZ}</h4><div class="row">${[["auto", "Adaptative"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "Carrée"], ["2/3", "2:3"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(D[dSize].img || "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
+      <div class="row">${[["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(D[dSize].fit || "cover") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(D[dSize].anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}</div>
+      <p class="sm">Adaptative : moins il y a de texte, plus l'image est grande (de 3:2 à 2:3) ; avec seulement le titre, la carte passe en full art. Les cartes sans image gardent leur format. Chaque carte peut avoir son propre réglage dans sa fiche.</p>`;
   }
   function playerDesignHTML() {
     return `<div class="design rg"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Réglages</b><small>WikiUI</small></div></header>
@@ -1362,6 +1385,8 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "profile"; break;
+      case "dtst": D[dSize].tags = true; D[dSize].tstyle = el.dataset.v; saveDesign(); applyDesign(); break;
+      case "dimg": D[dSize][el.dataset.k] = el.dataset.v; saveDesign(); applyDesign(); break;
       case "colopen": designOpen = false; PROFX = false; break;
       case "profile": designOpen = "profile"; break;
       case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
@@ -1412,6 +1437,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       case "netexport": exportNet(); return;
       case "netclear": if (!confirm("Vider le journal réseau ?")) return; NETLOG = []; idbSet("netlog", NETLOG).catch(() => {}); break;
       case "dclose": designOpen = false; if (PROFX) { PROFX = false; UI.open = false; saveUI(); } break;
+      case "gopulls": UI.open = false; saveUI(); designOpen = false; ficheId = null; render(); location.assign("/pulls"); return;
       case "openprof": UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
       case "ovtoggle": UI.off = !UI.off; saveUI(); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
@@ -1467,7 +1493,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid #2E333A;background:#1C1F24;color:#F2EFE8;padding:0 12px;font:15px Inter,system-ui,sans-serif}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(#111316 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}#wcx .views::-webkit-scrollbar{display:none}
-  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:30px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.35) 22%,rgba(17,19,22,.8) 50%,#111316 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.8);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .dock .tools .ic{background:#2A2E35}#wcx .dock .q{border-color:#2E333A}
+  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:9;padding:24px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(17,19,22,0),rgba(17,19,22,.18) 35%,rgba(17,19,22,.55) 80%);pointer-events:none}#wcx .dock .tools{pointer-events:auto;align-items:center;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.55);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}#wcx .dock .tools .ic{background:#2A2E35}#wcx .dock .q{border-color:#2E333A}
   #wcx .lay{display:contents}
   #wcx .rg .dbody,#wcx .prof .dbody{gap:0}#wcx .rg .dbody>*,#wcx .prof .dbody>*,#wcx .secb>*{flex:none}#wcx .secb{display:flex;flex-direction:column;gap:6px;padding-bottom:6px}#wcx .rg .dprev{height:32vh}
   #wcx .rg .dbody .sec:first-child{margin-top:4px}
@@ -1486,24 +1512,25 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .trow.ed{box-shadow:inset 3px 0 0 var(--c),0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}#wcx .trow span[data-a],#wcx .trow i[data-a]{cursor:pointer}
   #wcx .tmg.thl{max-height:none}#wcx .thl .trow{box-shadow:none;padding-right:12px}#wcx .thl .trow.ed{box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}#wcx .thl .trow small{margin-right:4px}
   #wcx .trow.tp{background:none;box-shadow:none;padding:2px 2px 2px 0}#wcx .trow.tp.drag{box-shadow:none}
-  #wcx .trow .tpl{flex:0 1 auto;line-height:normal;max-width:100%;min-width:0;margin-right:auto;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#16181C);cursor:pointer}
-  #wcx .tpl>i{font-style:normal;font-size:15px}#wcx .trow .tpl>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:normal;min-height:0}#wcx .tpl>small{flex:none;min-width:0;margin-left:2px;color:color-mix(in srgb,var(--c) 55%,#E6E2DA)}
+  #wcx .tpl{flex:0 1 auto;line-height:normal;max-width:100%;min-width:0;margin-right:auto;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#16181C);cursor:pointer}
+  #wcx .tpl>i{font-style:normal;font-size:15px}#wcx .tpl>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:normal;min-height:0}#wcx .tpl>small{flex:none;min-width:0;margin-left:2px;color:color-mix(in srgb,var(--c) 55%,#E6E2DA)}
   #wcx .trow.tp.ed .tpl{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
   #wcx .tedit .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:#B9B4AA;font-size:15px;overflow:hidden;cursor:pointer}#wcx .tedit .sw .cp.on{border:2px solid #F2EFE8;box-shadow:0 0 0 2px rgba(245,181,68,.5)}#wcx .tedit .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
   #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483646}#wcx .pkp.first>*{animation:wcxin .25s ease}#wcx.open .pkp{display:none}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
-  #wcx .pkact{left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;padding:5px;border-radius:26px;background:rgba(17,19,22,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.4)}#wcx .pkp.first .pkact{animation:none}
-  #wcx .pkcol{right:5px;width:48px;top:calc(122px + env(safe-area-inset-top));bottom:calc(124px + env(safe-area-inset-bottom));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:5px 4px;border-radius:24px;background:rgba(17,19,22,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-sizing:border-box}#wcx .pkcol::-webkit-scrollbar{display:none}
-  #wcx .pkcol .ft{box-sizing:border-box;width:40px;max-width:40px;font-size:8.5px;padding:3px 2px 3px 5px}#wcx .pkcol .ft.emo{width:38px;height:38px;max-width:38px;font-size:17px;padding:0}
-  #wcx .pkb{flex:none;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#22262C;color:#E6E2DA;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:700 16px/1 Inter,sans-serif;text-decoration:none}#wcx .pkb svg{width:18px;height:18px}#wcx .pkb.on{background:#3A2F17;color:#F5B544}#wcx .pkb.wait{opacity:.5}
-  #wcx .pkb.pw{width:auto;min-width:42px;padding:0 14px;border-radius:21px;color:#F5B544;box-shadow:inset 0 0 0 1.5px #F5B54488}#wcx .pkb.pw small{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;color:#F2EFE8}
-  #wcx .pktg{right:8px;bottom:calc(68px + env(safe-area-inset-bottom));width:48px;height:48px;background:rgba(17,19,22,.92);box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 0 0 1.5px #ffffff33}#wcx .pktg svg{width:21px;height:21px}
+  #wcx .pkbg{right:5px;width:48px;top:calc(38px + env(safe-area-inset-top));bottom:calc(var(--pky,150px) + 58px);border-radius:24px;background:rgba(17,19,22,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none!important}
+  #wcx .pkcol{right:5px;width:var(--pkx,48px);top:calc(38px + env(safe-area-inset-top));bottom:calc(var(--pky,150px) + 58px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:5px 0;box-sizing:border-box}#wcx .pkcol::-webkit-scrollbar{display:none}
+  #wcx .pkcol .ft{box-sizing:border-box;width:auto;min-width:40px;max-width:calc(var(--pkx,48px) - 4px);margin-right:4px;font-size:8.5px;padding:3px 7px 3px 7px;flex:none}#wcx .pkcol .ft.emo{width:38px;min-width:38px;height:38px;max-width:38px;font-size:17px;padding:0;margin-right:5px}
+  #wcx .pkb{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(28,31,36,.94);color:#E6E2DA;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:700 16px/1 Inter,sans-serif;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}#wcx .pkb svg{width:19px;height:19px}#wcx .pkb.wait{opacity:.5}
+  #wcx .pkw{left:8px;bottom:calc(var(--pky,150px) - 62px)}
+  #wcx .pkb.pw{right:6px;bottom:calc(var(--pky,150px) - 60px);width:auto;min-width:44px;height:40px;padding:0 14px;border-radius:20px;color:#F5B544;box-shadow:inset 0 0 0 1.5px #F5B54488,0 6px 18px rgba(0,0,0,.45)}#wcx .pkb.pw small{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;color:#F2EFE8}
+  #wcx .pktg{right:6px;bottom:calc(var(--pky,150px) - 2px);width:48px;height:48px;border:1.5px solid transparent;background:linear-gradient(#1C1F24,#1C1F24) padding-box,linear-gradient(135deg,#FF8A8E,#F5B544,#7BD88F,#6FB7FF,#C49BFF) border-box}#wcx .pktg svg{width:21px;height:21px}
   #wcx .pks{inset:0;z-index:2147483647}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:#2A2414;color:#F5B544;font:600 12px/1.4 Inter,sans-serif}#wcx .tile .kp.lk{background:#2A2414;color:#F5B544}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}#wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
   #wcx .tnew{display:flex;gap:8px;margin-top:8px}#wcx .tnew input{flex:1;min-width:0;height:44px;border:1px solid #2E333A;border-radius:12px;background:#1C1F24;color:#F2EFE8;font:15px Inter,sans-serif;padding:0 12px}
   #wcx .chip.bw{background:#22262C}
   #wcx .cd.bl .im img{filter:blur(18px) saturate(.6);transform:scale(1.15)}#wcx .cd.bl .im{position:relative;overflow:hidden}#wcx .blt{position:absolute;inset:auto 0 0;z-index:2;padding:.5em;font:600 .5em Inter,sans-serif;font-style:normal;color:#fff;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.55))}
-  #wcx.lefty .fmain,#wcx.lefty .facts,#wcx.lefty .dock .tools,#wcx.lefty .selbar{flex-direction:row-reverse}
+  #wcx.lefty .fmain,#wcx.lefty .facts,#wcx.lefty .dock .tools{flex-direction:row-reverse}
   #wcx .ic.pfb{font:800 15px Inter,sans-serif;color:#F5B544}
   #wcx .phead{display:flex;align-items:center;gap:14px;margin:6px 0 16px}#wcx .phead>i{width:56px;height:56px;border-radius:50%;background:#22262C;display:grid;place-items:center;font:800 22px Inter,sans-serif;font-style:normal;color:#F5B544}#wcx .phead b{display:block;font:800 26px Inter,sans-serif}#wcx .phead small{color:#8E8A82;font-size:13px}
   #wcx .pstats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}#wcx .pb{position:relative;overflow:hidden;border-radius:18px;padding:16px 14px;min-height:104px;display:flex;flex-direction:column;gap:2px}#wcx .pb b{font:700 30px 'IBM Plex Mono',ui-monospace,monospace;position:relative}#wcx .pb span{font-size:13px;color:#B9B4AA;position:relative}#wcx .pb small{font-size:11px;color:#8E8A82;position:relative}#wcx .pb i{position:absolute;right:-10px;bottom:-14px;opacity:.13;line-height:0}#wcx .pb i svg{width:84px;height:84px}
@@ -1559,6 +1586,15 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b{display:flex;align-items:center;justify-content:space-between;gap:.2em;min-width:0}#wcx .sb b span{overflow:hidden;text-overflow:clip;white-space:nowrap}#wcx .sb u{text-decoration:none;line-height:0;opacity:.75;flex:none;display:block}#wcx .sb u svg{width:1.05em;height:1.05em;display:block}
   #wcx .pr{margin-left:auto;font:700 .97em/1 Inter,sans-serif;background:#111316;color:#F5B544;padding:.34em .6em .3em;border-radius:99px;align-items:center;justify-content:center;white-space:nowrap}
+  #wcx .cd{--iw:calc(15em - 2 * .42em - 1.2em)}#wcx .cd.mini{--iw:calc(15em - 2 * .42em - 1.1em)}
+  #wcx .cd.i-auto .im{flex:1 1 0;aspect-ratio:auto;min-height:calc(var(--iw) * .6667);max-height:calc(var(--iw) * 1.5)}
+  #wcx .cd.i-32 .im{aspect-ratio:3/2}#wcx .cd.i-43 .im{aspect-ratio:4/3}#wcx .cd.i-11 .im{aspect-ratio:1/1}#wcx .cd.i-23 .im{aspect-ratio:2/3;flex-shrink:1;min-height:0}
+  #wcx .cd.fit-contain .im img{object-fit:contain}#wcx .cd.an-top .im img{object-position:50% 0}#wcx .cd.an-bottom .im img{object-position:50% 100%}
+  #wcx .cd.i-half .top{position:absolute;top:.6em;left:.6em;right:.6em;z-index:2}#wcx .cd.i-half .im{aspect-ratio:auto;height:50%;margin:-.6em -.6em .1em;border-radius:0}#wcx .cd.mini.i-half .im{margin:-.55em -.55em .1em}
+  #wcx .cd.i-full .im{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;z-index:0}#wcx .cd.i-full .im::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.25),transparent 25%,transparent 50%,rgba(0,0,0,.72))}
+  #wcx .cd.i-full .top,#wcx .cd.i-full .nm,#wcx .cd.i-full .ca,#wcx .cd.i-full .tg,#wcx .cd.i-full .sb{position:relative;z-index:1}#wcx .cd.i-full .nm{margin-top:auto;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}#wcx .cd.i-full .ca{color:#ffffffcc}#wcx .cd.i-full .sb{margin-top:0!important}#wcx .cd.i-full .sb b{background:rgba(255,255,255,.88);color:#1B1A17}
+  #wcx .tg.td,#wcx .tg.ti{gap:.3em;align-items:center}#wcx .tg i.dt{flex:none;width:.95em;height:.95em;padding:0;border-radius:50%;background:var(--c);border:0}#wcx .tg i.ei{flex:none;padding:0;background:none;border:0;font-size:1.35em;line-height:1}
+  #wcx .tg.ta2{flex-wrap:wrap}#wcx .tg i.more{font-weight:700;color:var(--soft)}
   #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .top .pr{font-size:1em}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
@@ -1611,7 +1647,11 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .qbar{flex:none;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#2A2416;color:#F5B544;font-size:12px}#wcx .qbar b{font-size:13px}#wcx .qbar span{flex:1;color:#D8C9A0}#wcx .qbar .chip{padding:5px 10px;font-size:12px}
   #wcx .chip.qchip{color:#F5B544;border-color:#F5B54477}
   /* style de la carte dans la fiche */
-  #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}
+  #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}
+  #wcx .tfix .tmv{display:flex;gap:6px;margin:6px 0 2px}#wcx .tfix .tmv .mv{flex:1;height:34px;border-radius:10px;border:0;background:#22262C;color:#E6E2DA;font:700 17px Inter,sans-serif}
+  #wcx .tmg.fl{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-content:flex-start;padding:4px 2px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .tmg.fl .tpl{flex:none;margin:0;max-width:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#wcx .tmg.fl .tpl.ed{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent)}#wcx .tmg.fl .tpl.lp{transform:scale(1.06)}#wcx .tmg.fl .tpl.drag{opacity:.75;transform:scale(1.1);box-shadow:0 8px 20px rgba(0,0,0,.5)}
+  #wcx .tedit .row .sp{flex:1}#wcx .tedit .btn.dz{flex:none}
   #wcx .fstyle .strip{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:3px 2px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}#wcx .fstyle .strip::-webkit-scrollbar{display:none}
   #wcx .chip.fp{padding:7px 12px;font-size:12px;background:#1C1F24;color:#E6E2DA}
   #wcx .chip.fp.on{color:#F2EFE8;border:2px solid #F2EFE8;padding:6px 11px;box-shadow:0 0 0 2px rgba(245,181,68,.45);background:#22262C}
@@ -1700,15 +1740,34 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     root.addEventListener("contextmenu", ev => { if (ev.target.closest("[data-long]")) ev.preventDefault(); });
     root.addEventListener("error", ev => { const im = ev.target; if (im.tagName !== "IMG" || !im.dataset.raw) return; if (!im.dataset.tried) { im.dataset.tried = "1"; im.src = im.dataset.raw; } else im.remove(); }, true);
 
-    /* glisser-déposer des étiquettes (Réglages) : poignée ≡, au doigt */
-    let dragRow = null;
-    root.addEventListener("pointerdown", ev => { const h = ev.target.closest(".tmg.dd .dh"); if (!h) return; dragRow = h.closest(".trow"); dragRow.classList.add("drag"); try { h.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); });
-    root.addEventListener("pointermove", ev => { if (!dragRow) return; const list = dragRow.parentNode; for (const r of list.children) { if (r === dragRow) continue; const b = r.getBoundingClientRect(); if (ev.clientY > b.top && ev.clientY < b.bottom) { list.insertBefore(dragRow, ev.clientY < b.top + b.height / 2 ? r : r.nextSibling); break; } } const db = root.querySelector(".tmg"); if (db) { const B = db.getBoundingClientRect(); if (ev.clientY < B.top + 30) db.scrollTop -= 10; else if (ev.clientY > B.bottom - 30) db.scrollTop += 10; } });
-    const dropRow = () => { if (!dragRow) return; dragRow.classList.remove("drag"); UI.tagmine = [...dragRow.parentNode.children].map(r => r.dataset.id).filter(Boolean); UI.tagord = "mine"; saveUI(); dragRow = null; haptic(); };
-    root.addEventListener("pointerup", dropRow); root.addEventListener("pointercancel", dropRow);
+    /* étiquettes (Réglages) : appui long = sélectionner ; appui long maintenu + glisser = déplacer (ordre personnalisé) */
+    let dragP = null, dT = null, dArm = false, dMoved = false, dX = 0, dY = 0, dEat = false;
+    const dEnd = () => { clearTimeout(dT); dT = null; };
+    root.addEventListener("pointerdown", ev => { const p = ev.target.closest(".tmg.fl .tpl"); if (!p) return; dragP = p; dArm = false; dMoved = false; dX = ev.clientX; dY = ev.clientY; dEnd();
+      dT = setTimeout(() => { dArm = true; haptic(); dragP.classList.add("lp"); if (dragP.closest(".tmg.dd")) dragP.classList.add("drag"); }, 380); });
+    root.addEventListener("touchmove", ev => { if (dArm && dragP && dragP.closest(".tmg.dd")) ev.preventDefault(); }, { passive: false });
+    root.addEventListener("pointermove", ev => {
+      if (!dragP) return;
+      if (!dArm) { if ((ev.clientX - dX) ** 2 + (ev.clientY - dY) ** 2 > 81) { dEnd(); dragP = null; } return; }
+      if (!dragP.closest(".tmg.dd")) return;
+      dMoved = true; dragP.style.pointerEvents = "none"; const u = document.elementFromPoint(ev.clientX, ev.clientY); dragP.style.pointerEvents = "";
+      const o = u && u.closest && u.closest(".tmg.fl .tpl"); if (o && o !== dragP) { const b = o.getBoundingClientRect(); o.parentNode.insertBefore(dragP, ev.clientX < b.left + b.width / 2 ? o : o.nextSibling); }
+      const db = dragP.closest(".tmg"); if (db) { const B = db.getBoundingClientRect(); if (ev.clientY < B.top + 30) db.scrollTop -= 10; else if (ev.clientY > B.bottom - 30) db.scrollTop += 10; }
+    });
+    const dDrop = () => {
+      dEnd(); if (!dragP) return; const p = dragP; dragP = null; p.classList.remove("drag", "lp");
+      if (!dArm) return; dArm = false; dEat = true; setTimeout(() => { dEat = false; }, 450);
+      if (dMoved) { UI.tagmine = [...p.parentNode.querySelectorAll(".tpl")].map(r => r.dataset.id).filter(Boolean); UI.tagord = "mine"; saveUI(); haptic(); render(); }
+      else { TEDIT = p.dataset.id; render(); } // appui long sans glisser : sélection
+    };
+    root.addEventListener("pointerup", dDrop); root.addEventListener("pointercancel", () => { if (dArm && dragP) return; dEnd(); dragP = null; });
+    root.addEventListener("click", ev => { if (dEat && ev.target.closest(".tmg.fl")) { ev.stopPropagation(); ev.preventDefault(); } }, true);
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
+        if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }
+        if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); render(); return; }
       if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"), v = t.value, l = t.parentNode; b.querySelectorAll(".sw button").forEach(x => x.classList.remove("on")); l.classList.add("on"); l.style.background = v; l.firstChild.nodeType === 3 && (l.firstChild.textContent = ""); b.style.setProperty("--c", v); b.dataset.col = v; return; }
       if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
