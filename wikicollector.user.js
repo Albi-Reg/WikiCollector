@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.16.1
+// @version      0.17.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -333,7 +333,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     if (designOpen === "dev" && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.13.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.17.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -349,16 +349,20 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   // n'importe quel élément touché sur le site (le paquet s'ouvre en touchant son image, pas un bouton)
   /* état du compte : lu au passage dans le profil que le site charge lui-même (aucune requête en plus) */
   let ACC = load("acct", null);
+  let PROFX = false; // profil ouvert depuis la pilule : le fermer ramène sur WikiMasters
   function absorbProfile(j) {
     const x = Array.isArray(j) ? j[0] : j; if (!x || typeof x !== "object" || !("cheat_strikes" in x || "wikibidous_balance" in x)) return;
     const prev = ACC || {}, now = { strikes: x.cheat_strikes ?? null, sanctionAt: x.last_sanction_at || null, sanctionType: x.last_sanction_type || null, blockedUntil: x.activity_blocked_until || null, humanAt: x.pack_human_verified_at || null, balance: x.wikibidous_balance ?? null, packs: x.packs_remaining ?? null, at: Date.now() };
     now.packsTotal = x.packs_opened ?? x.total_packs_opened ?? x.packs_opened_count ?? (ACC && ACC.packsTotal) ?? null;
     now.user = x.username || x.pseudo || x.display_name || x.name || (ACC && ACC.user) || null;
+    now.avatar = x.avatar_url || prev.avatar || null; now.ax = x.avatar_pos_x ?? prev.ax ?? 50; now.ay = x.avatar_pos_y ?? prev.ay ?? 50;
+    now.banner = x.banner_url || prev.banner || null; now.bx = x.banner_pos_x ?? prev.bx ?? 50; now.by = x.banner_pos_y ?? prev.by ?? 50; now.bz = x.banner_zoom ?? prev.bz ?? 1;
+    now.title = prev.title || null; now.titleId = x.title_achievement_id || prev.titleId || null;
     ACC = now; store("acct", ACC);
     if (now.balance != null) { const H = load("balh", []); const l = H[H.length - 1]; if (!l || l.b !== now.balance || now.at - l.t > 3600e3) { H.push({ t: now.at, b: now.balance }); store("balh", H.slice(-1000)); } }
     if (prev.strikes != null && now.strikes != null && now.strikes > prev.strikes) toast(`⚠ Compteur anti-triche WikiMasters : ${now.strikes} (avant : ${prev.strikes}). Ralentis les actions.`, 8000);
     else if (now.blockedUntil && new Date(now.blockedUntil) > new Date() && now.blockedUntil !== prev.blockedUntil) toast(`⚠ Activité bloquée par WikiMasters jusqu'au ${new Date(now.blockedUntil).toLocaleString("fr-FR")}.`, 8000);
-    if (designOpen === "player" || designOpen === "profile") render();
+    if (designOpen === "profile") render();
   }
   function accHTML() {
     const a = ACC; if (!a) return `<div class="grp"><span>État du compte</span><p class="sm">Pas encore relevé : il s'affiche dès que WikiMasters recharge ton profil (ouvre une page du site).</p></div>`;
@@ -399,28 +403,28 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     clearInterval(pkT); if (!PKP) return;
     pkT = setInterval(() => {
       if (!PKP) { clearInterval(pkT); return; }
+      if (!/^\/pulls/.test(location.pathname)) { PKP = null; clearInterval(pkT); pkRender(); return; } // le panneau ne vit que sur la page Paquets
       const m = siteText().match(/Carte\s*(\d+)\s*\/\s*(\d+)/);
       if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { PKP.seen = 1; PKP.i = i; if (PKP.tag) ficheId = PKP.ids[i]; pkRender(); } }
-      else if (PKP.seen && ++PKP.miss >= 3) { PKP = null; clearInterval(pkT); pkRender(); }          // « Continuer » touché : le panneau s'en va
+      else if (PKP.seen && ++PKP.miss >= 3) { /* paquet terminé : le panneau reste sur la dernière carte */ }
       else if (!PKP.seen && Date.now() - PKP.t0 > 60000) { PKP = null; clearInterval(pkT); pkRender(); }
     }, 500);
   }
   function pkHTML() {
     const id = PKP.ids[PKP.i], e = DB[id]; if (!e) return "";
     const c = e.card, pr = priceOf(e);
-    return `<div class="pkt1"><span class="pkn">${PKP.i + 1}/${PKP.ids.length}</span><b class="pkt">${esc(c.wikipedia_title)}</b><button class="pkb tg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button></div>
+    return `<div class="pkact"><button class="pkb${e.starred ? " on" : ""}" data-a="pkstar" aria-label="Favori">★</button>
+        <button class="pkb pw" data-a="pkprice" aria-label="Prix">₩${pr ? `<small>${nf(pr.avg)} W</small>` : ""}</button>
+        <a class="pkb" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a></div>
       <div class="pkcol">${ficheTags(e).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
-      <div class="pkst"><button class="pkb${e.starred ? " on" : ""}" data-a="pkstar" aria-label="Favori">★</button>
-        <button class="pkb pw" data-a="pkprice" aria-label="Prix">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
-        <a class="pkb" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
-        <button class="pkb x" data-a="pkx" aria-label="Masquer le panneau">✕</button></div>
+      <button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>
       ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}`;
   }
   function pkRender() {
     if (!root) return; let p = root.querySelector(".pkp");
     if (PKP && PKP.tag && !tagSheet) { PKP.tag = false; ficheId = null; } // fenêtre d'étiquettes refermée
-    if (!PKP || !PKP.seen) { if (p) p.remove(); return; }
-    if (!p) { p = document.createElement("div"); p.className = "pkp"; root.appendChild(p); }
+    if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
     const s = p.querySelector(".pkcol"), y = s ? s.scrollTop : 0; p.innerHTML = pkHTML(); const s2 = p.querySelector(".pkcol"); if (s2 && !PKP.jump) s2.scrollTop = y; PKP.jump = false;
   }
 
@@ -431,6 +435,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     netRecord(url, input, init, p);
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
+      if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
       }
@@ -686,7 +691,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   }
   const themeOf = c => { const t = ((c.category || "") + " " + (c.wikipedia_title || "")).toLowerCase(); for (const th of THEMES) if (th[3].test(t)) return th; return null; };
   const prox = u => "/_next/image?url=" + encodeURIComponent(u) + "&w=384&q=75";
-  const IC_ATK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5 20.5 3.5 20.5 9.5 10 20 6.5 16.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 14.5l5.5 5.5M3 21l3-3M5.5 16l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const IC_ATK = '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(45 12 12)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 14 5.5V15H10V5.5Z"/><path d="M7.5 15h9M12 15v4"/><circle cx="12" cy="20.6" r="1.4"/></g></svg>';
   const IC_DEF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 19.5 5.5V11c0 5-3.3 8.6-7.5 10.2C7.8 19.6 4.5 16 4.5 11V5.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   /* images floutées par mots-clés (titre + catégorie, sans accents ni majuscules) */
   let BLURW = null; const REVEAL = new Set();
@@ -714,6 +719,11 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   function badgeHTML(k, x) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
   const ico = (d, w) => `<svg viewBox="0 0 24 24" width="${w || 16}" height="${w || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const IC = {
+    book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
+    img: ico('<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8.5"/>'),
+    wrench: ico('<path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a6 6 0 0 1-7.6 1.6L6 21.6 2.4 18 9.8 10.6A6 6 0 0 1 11.4 3l1.3 1.3a4 4 0 0 0 2 2z"/>'),
+    pages: ico('<rect x="7" y="3" width="13" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/>'),
+    smile: ico('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>'),
     q: ico('<path d="M12 2.5l2.4 1.8 3-.2.9 2.9 2.4 1.8-1 2.8 1 2.8-2.4 1.8-.9 2.9-3-.2L12 21.5l-2.4-1.8-3 .2-.9-2.9-2.4-1.8 1-2.8-1-2.8 2.4-1.8.9-2.9 3 .2z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>'),
     v: ico('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
     none: ico('<rect x="4" y="5" width="16" height="14" rx="2"/>'),
@@ -751,13 +761,12 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     const cs = CS[c.id], fin = (cs && cs.fin) || finOf(r), bon = mini ? D.badges.mini : D.badges.big;
     const bl = blurOf(c) && !REVEAL.has(c.id);
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}"><div class="pp">
-      <div class="top"><span class="rb">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}</div>
+      <div class="top"><span class="rb">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}</div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm">${esc(c.wikipedia_title)}</div>
       <div class="ca">${esc(c.category || "")}</div>
       ${tagLine(e.tags || [], mini)}
       <div class="sb"><b title="Attaque"><span>${nf(c.atk)}</span><u>${IC_ATK}</u></b><b title="Défense"><u>${IC_DEF}</u><span>${nf(c.def)}</span></b></div>
-      ${p ? `<div class="pr">${nf(p.avg)} W</div>` : ""}
     </div><div class="sh"></div></div>`;
   }
   const $ = s => root.querySelector(s);
@@ -898,7 +907,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     if (!root) return;
     const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
-    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left");
+    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
     pkRender();
     lockPage(!!UI.open);
     if (!UI.open) return;
@@ -959,20 +968,19 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       <div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
         <div><h4><i>${IC.group}</i>Regrouper</h4><div class="colb">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div></div></div>
       ${sec("filt", "Filtres", `
-      <h4>Rareté</h4><div class="row">${RAR.map(r => rchip("rar", r, RN[r], v.rar.includes(r))).join("")}</div>
-      <h4><i>${IC.q}</i>Palier qualité</h4><div class="row">${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div>
-      <h4><i>${IC.v}</i>Palier popularité</h4><div class="row">${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div>
-      <h4>Tags</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
-      ${(UI.themes || []).length ? `<h4>Thèmes</h4><div class="row">${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="--c:${esc(t.color || "#888")}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
-      <h4>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
-      <h4>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}${chip("noprice", "1", "Sans prix connu", v.noprice)}${chip("dup", "1", "Doublons", v.dup)}</div>`)}
+      <h4><i>${IC.rarity}</i>Rareté</h4><div class="row rl">${RAR.map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
+      <h4>Paliers</h4><div class="tiers"><div><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
+      <h4><i>${IC.tag}</i>Étiquettes</h4><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
+      ${(UI.themes || []).length ? `<h4><i>${IC.book}</i>Thèmes</h4><div class="row">${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="--c:${esc(t.color || "#888")}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
+      <h4><i>${IC.img}</i>Image</h4><div class="row">${chip("img", "all", "Toutes", !v.img || v.img === "all")}${chip("img", "with", "Avec image", v.img === "with")}${chip("img", "without", "Sans image", v.img === "without")}</div>
+      <h4><i>${IC.wrench}</i>Autres filtres</h4><div class="row">${chip("fav", "1", "★ Favoris", v.fav)}${chip("nofav", "1", "☆ Non favoris", v.nofav)}${chip("notag", "1", "Sans étiquette", v.notag)}${chip("priced", "1", "Avec prix connu", v.priced)}${chip("noprice", "1", "Sans prix connu", v.noprice)}${chip("dup", "1", "Doublons", v.dup)}</div>`)}
       ${sec("aff", "Affichage", `
-      <h4>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
-      <h4>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`)}
+      <h4><i>${IC.dens(3)}</i>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
+      <h4><i>${IC.pages}</i>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`)}
       ${sec("perso", "Personnalisation de la vue", `
-      <h4>Icône de la vue</h4><div class="row emo">${VEMO.map(x => `<button class="chip em${v.icon === x ? " on" : ""}" data-a="vicon" data-v="${x}">${x}</button>`).join("")}<button class="chip" data-a="vicon" data-v="?">Autre…</button><button class="chip${!v.icon ? " on" : ""}" data-a="vicon" data-v="">${!v.icon && vi ? `Auto (${esc(vi)})` : "Aucune"}</button></div>
+      <h4><i>${IC.smile}</i>Icône de la vue</h4><div class="row emo">${VEMO.map(x => `<button class="chip em${v.icon === x ? " on" : ""}" data-a="vicon" data-v="${x}">${x}</button>`).join("")}<button class="chip" data-a="vicon" data-v="?">Autre…</button><button class="chip${!v.icon ? " on" : ""}" data-a="vicon" data-v="">${!v.icon && vi ? `Auto (${esc(vi)})` : "Aucune"}</button></div>
       <p class="sm">Sans icône choisie, une vue filtrée sur une étiquette à emoji reprend cet emoji.</p>
-      <h4>Cette vue dans la barre</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(v.disp || UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
+      <h4><i>${IC.name}</i>Cette vue dans la barre</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(v.disp || UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
       </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}<span class="sp"></span><button class="btn" data-a="sheetx">Valider</button>
         <div class="svs">${v.id !== "tous" ? `<button class="btn ghost wi" data-a="vsave" ${dirty() ? "" : "disabled"}>${IC.disk} Enregistrer sur « ${esc(v.name)} »</button>` : ""}<button class="btn ghost wi" data-a="saveview">＋ Nouvelle vue</button></div>
         ${dirty() ? `<p class="sm svn">Réglages modifiés, pas encore enregistrés. « Valider » les garde à l'écran jusqu'au changement de vue.</p>` : ""}</div></div></div>`;
@@ -1198,16 +1206,17 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     const H = load("balh", []).map(x => x.b), a = ACC || {}, mx = H.length ? Math.max(...H) : null, avg = H.length ? Math.round(H.reduce((p, x) => p + x, 0) / H.length) : null;
     const packs = a.packsTotal ?? load("packsOpened", 0);
     const blk = (cls, ic, big, lbl, sub) => `<div class="pb ${cls}"><b>${big}</b><span>${lbl}</span>${sub ? `<small>${sub}</small>` : ""}<i>${ic}</i></div>`;
-    return `<div class="design prof"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Profil</b><small>${a.at ? "relevé " + ago(a.at) : "en attente du profil WikiMasters"}</small></div></header>
+    return `<div class="design prof rg"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Profil</b><small>WikiUI${a.at ? " · relevé " + ago(a.at) : ""}</small></div><button class="ic" data-a="colopen" aria-label="Ma collection">${IC.rarity}</button></header>
       <div class="dbody">
-        <div class="phead"><i>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</i><div><b>${esc(a.user || "Joueur")}</b><small>${nf(tot)} cartes${first ? " · depuis le " + new Date(first).toLocaleDateString("fr-FR") : ""}</small></div></div>
+        <div class="pban">${a.banner ? `<img alt="" src="${esc(prox(a.banner))}" data-raw="${esc(a.banner)}" style="object-position:${+a.bx || 50}% ${+a.by || 50}%;transform:scale(${Math.max(1, +a.bz || 1)});transform-origin:${+a.bx || 50}% ${+a.by || 50}%">` : ""}</div>
+        <div class="phead"><i>${a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : esc(((a.user) || "?").slice(0, 1).toUpperCase())}</i><div><b>${esc(a.user || "Joueur")}</b>${a.title ? `<em>${esc(a.title.ic)} ${esc(a.title.t)}</em>` : ""}<small>${nf(tot)} cartes${first ? " · depuis le " + new Date(first).toLocaleDateString("fr-FR") : ""}</small></div></div>
         <div class="pstats">
           ${blk("k-w", IC.price, a.balance != null ? nf(a.balance) : "—", "wikibidous", mx != null ? `max ${nf(mx)} · moy. ${nf(avg)}` : "")}
           ${blk("k-c", ico('<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h9A1.5 1.5 0 0 1 20 4.5v12a1.5 1.5 0 0 1-1.5 1.5H15"/>'), nf(tot), "cartes au total", `${nf(uniq)} uniques`)}
           ${blk("k-p", IC.recent, nf(packs), "boosters ouverts", a.packsTotal != null ? "" : "comptés par la surcouche")}
           ${blk("k-d", IC.rarity, days ? (Math.round(tot / days * 10) / 10).toLocaleString("fr-FR") : "—", "cartes par jour", days ? `sur ${nf(days)} jours` : "")}
         </div>
-        ${accHTML()}
+        ${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Cartes", cardsHTML())}
       </div></div>`;
   }
   function designHTML() {
@@ -1240,7 +1249,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       <p class="sm">Bascule « Grande » / « Vignette » au-dessus de l'aperçu pour régler l'un ou l'autre.</p>`;
     if (dTab === "forme") body = `<div class="grp"><span>Forme</span>${drng("rad", "Arrondi de la carte", 0, 2, 0.05)}${drng("frame", "Épaisseur du cadre", 0, 1.2, 0.02)}${drng("mini.frame", "Cadre des vignettes", 0, 1.2, 0.02)}${drng("inner", "Arrondi intérieur", 0, 1.5, 0.05)}${drng("imgRad", "Arrondi des images", 0, 1.5, 0.05)}
       <div class="row2">${dsel("ratio", [["4/3", "Image 4:3"], ["3/2", "Image 3:2"], ["1/1", "Image carrée"], ["16/9", "Image 16:9"]], "Format de l'image")}<span></span></div></div>`;
-    if (dTab === "dev") body = netHTML() + badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
+    if (dTab === "dev") body = accHTML() + netHTML() + badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
       <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (finitions), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
       <div class="grp"><span>Partager ce design</span><div class="row"><button class="btn" data-a="dexport" data-v="file">Exporter wcx-design.json</button><button class="btn ghost" data-a="dexport" data-v="copy">Copier le code</button><button class="btn ghost" data-a="dimport">Importer…</button></div>
       <p class="sm">Envoie le fichier à Claude pour en faire le design par défaut de la prochaine version.</p><input class="dfile" type="file" accept="application/json,.json" hidden></div>
@@ -1300,7 +1309,6 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       }
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
-      case "pkx": PKP = null; clearInterval(pkT); if (tagSheet) { tagSheet = null; ficheId = null; } break;
       case "pkall": if (!PKP) return; PKP.tag = true; ficheId = PKP.ids[PKP.i]; tagSheet = { q: "" }; loadTags().then(() => pkRender()); pkRender(); return;
       case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).then(() => toast(e.starred ? "Ajoutée aux favoris (verrouillée)" : "Retirée des favoris")).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); }); return; }
       case "pkprice": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; el.classList.add("wait"); refreshPrice(e.card.id, rarOf(e)).then(ok => { busy = false; if (ok) { const p = priceOf(e); toast(p ? `₩ ${nf(p.avg)} (moyenne de la dernière semaine avec des ventes)` : "₩ Pas encore de vente connue pour cette carte"); } pkRender(); }); return; }
@@ -1353,7 +1361,8 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
         recycle(ids).then(j => { toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}`); SEL = new Set(); actSheet = null; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
       case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
-      case "design": designOpen = "player"; break;
+      case "design": designOpen = "profile"; break;
+      case "colopen": designOpen = false; PROFX = false; break;
       case "profile": designOpen = "profile"; break;
       case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
       case "tagfirst": UI.tagfirst = el.dataset.v === "1"; saveUI(); break;
@@ -1402,7 +1411,9 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
       case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
       case "netexport": exportNet(); return;
       case "netclear": if (!confirm("Vider le journal réseau ?")) return; NETLOG = []; idbSet("netlog", NETLOG).catch(() => {}); break;
-      case "dclose": designOpen = false; break;
+      case "dclose": designOpen = false; if (PROFX) { PROFX = false; UI.open = false; saveUI(); } break;
+      case "openprof": UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
+      case "ovtoggle": UI.off = !UI.off; saveUI(); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; break;
       case "dfin": dFin = el.dataset.v; break;
@@ -1441,7 +1452,10 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:#F2EFE8;-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:#F5B544;font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  #wcx.open .fab{display:none}
+  #wcx .fabs{pointer-events:none;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;z-index:2147483646}#wcx .fabs>*{pointer-events:auto}#wcx .fabs .fab{position:static}#wcx.open .fabs{display:none}
+  #wcx .ofb{width:30px;height:30px;border:0;border-radius:50%;padding:0;display:grid;place-items:center;background:rgba(17,19,22,.92);color:#B9B4AA;font:700 13px Inter,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #ffffff22}#wcx .ofb::before{content:"✕"}#wcx.off .ofb{color:#F5B544}#wcx.off .ofb::before{content:none}#wcx .ofb svg{width:15px;height:15px}
+  #wcx .pban{position:relative;height:118px;margin:-12px -14px 0;overflow:hidden;background:linear-gradient(135deg,#2A2414,#16191D)}#wcx .pban img{width:100%;height:100%;object-fit:cover;display:block}
+  #wcx .prof .phead{position:relative;margin-top:-34px}#wcx .prof .phead>i{width:72px;height:72px;overflow:hidden;border:3px solid #111316;font-size:28px}#wcx .prof .phead>i img{width:100%;height:100%;object-fit:cover;display:block}#wcx .prof .phead>div{padding-top:34px}#wcx .prof .phead em{display:block;font:600 12px Inter,sans-serif;font-style:normal;color:#F5B544}
   #wcx .app{display:none;pointer-events:auto;position:absolute;inset:0;background:#111316;flex-direction:column}
   #wcx.open .app{display:flex}
   #wcx button{font:inherit;color:inherit;cursor:pointer}
@@ -1476,12 +1490,13 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .tpl>i{font-style:normal;font-size:15px}#wcx .trow .tpl>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:normal;min-height:0}#wcx .tpl>small{flex:none;min-width:0;margin-left:2px;color:color-mix(in srgb,var(--c) 55%,#E6E2DA)}
   #wcx .trow.tp.ed .tpl{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent)}
   #wcx .tedit .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:#B9B4AA;font-size:15px;overflow:hidden;cursor:pointer}#wcx .tedit .sw .cp.on{border:2px solid #F2EFE8;box-shadow:0 0 0 2px rgba(245,181,68,.5)}#wcx .tedit .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
-  #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483646;animation:wcxin .25s ease}#wcx.open .pkp{display:none}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
-  #wcx .pkt1{left:8px;right:8px;top:calc(62px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;padding:5px 5px 5px 12px;border-radius:14px;background:rgba(17,19,22,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(0,0,0,.4);color:#F2EFE8;font:13px Inter,sans-serif}
-  #wcx .pkn{flex:none;font:600 11px 'IBM Plex Mono',ui-monospace,monospace;color:#8E8A82}#wcx .pkt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
-  #wcx .pkcol{right:5px;width:46px;top:calc(118px + env(safe-area-inset-top));bottom:calc(270px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:23px;background:rgba(17,19,22,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}#wcx .pkcol::-webkit-scrollbar{display:none}#wcx .pkcol .ft{font-size:8.5px;padding:3px 2px 3px 5px}#wcx .pkcol .ft.emo{width:36px;height:36px;font-size:17px}
-  #wcx .pkst{right:5px;bottom:calc(66px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;padding:5px;border-radius:24px;background:rgba(17,19,22,.85);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.4)}
-  #wcx .pkb{flex:none;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#22262C;color:#E6E2DA;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font:700 16px/1 Inter,sans-serif;text-decoration:none}#wcx .pkb svg{width:18px;height:18px}#wcx .pkb small{font:600 8.5px 'IBM Plex Mono',ui-monospace,monospace;color:#F5B544;margin-top:1px}#wcx .pkb.on{background:#3A2F17;color:#F5B544}#wcx .pkb.x{background:#2A1A1B;color:#FF8A8E;margin-top:6px}#wcx .pkb.wait{opacity:.5}#wcx .pkt1 .pkb{width:38px;height:38px;border-radius:12px}
+  #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483646}#wcx .pkp.first>*{animation:wcxin .25s ease}#wcx.open .pkp{display:none}@keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
+  #wcx .pkact{left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;padding:5px;border-radius:26px;background:rgba(17,19,22,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.4)}#wcx .pkp.first .pkact{animation:none}
+  #wcx .pkcol{right:5px;width:48px;top:calc(122px + env(safe-area-inset-top));bottom:calc(124px + env(safe-area-inset-bottom));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:5px 4px;border-radius:24px;background:rgba(17,19,22,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-sizing:border-box}#wcx .pkcol::-webkit-scrollbar{display:none}
+  #wcx .pkcol .ft{box-sizing:border-box;width:40px;max-width:40px;font-size:8.5px;padding:3px 2px 3px 5px}#wcx .pkcol .ft.emo{width:38px;height:38px;max-width:38px;font-size:17px;padding:0}
+  #wcx .pkb{flex:none;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#22262C;color:#E6E2DA;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:700 16px/1 Inter,sans-serif;text-decoration:none}#wcx .pkb svg{width:18px;height:18px}#wcx .pkb.on{background:#3A2F17;color:#F5B544}#wcx .pkb.wait{opacity:.5}
+  #wcx .pkb.pw{width:auto;min-width:42px;padding:0 14px;border-radius:21px;color:#F5B544;box-shadow:inset 0 0 0 1.5px #F5B54488}#wcx .pkb.pw small{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;color:#F2EFE8}
+  #wcx .pktg{right:8px;bottom:calc(68px + env(safe-area-inset-bottom));width:48px;height:48px;background:rgba(17,19,22,.92);box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 0 0 1.5px #ffffff33}#wcx .pktg svg{width:21px;height:21px}
   #wcx .pks{inset:0;z-index:2147483647}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:#2A2414;color:#F5B544;font:600 12px/1.4 Inter,sans-serif}#wcx .tile .kp.lk{background:#2A2414;color:#F5B544}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}#wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
@@ -1503,7 +1518,8 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .chip.wi,#wcx .btn.wi{display:inline-flex;align-items:center;gap:6px}#wcx .chip.wi svg,#wcx .chip.add svg{opacity:.85;flex:none}#wcx .chip.add{display:inline-flex;align-items:center;gap:5px}
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:#B9B4AA}
   #wcx .dens{display:flex;gap:4px}#wcx .dens button{border:0;background:none;color:#5E5A54;padding:6px 8px;border-radius:10px;line-height:0}#wcx .dens button.on{color:#F2EFE8;background:#22262C}
-  #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}#wcx .chip.rc.on{background:var(--rg) border-box;background-origin:border-box;color:var(--rt);border-color:transparent}
+  #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}#wcx .row.rl{flex-wrap:nowrap;gap:5px}#wcx .row.rl .chip{flex:1;min-width:0;padding-left:0;padding-right:0;justify-content:center;text-align:center}
+  #wcx .tiers{display:flex;gap:10px}#wcx .tiers>div{flex:1;min-width:0;display:flex;align-items:center;gap:3px}#wcx .tiers>div>i{flex:none;display:inline-flex;color:#B9B4AA;margin-right:2px}#wcx .tiers .chip{flex:1;min-width:0;height:28px;min-height:28px;padding:0;font-size:10.5px;justify-content:center;text-align:center;border-radius:14px}#wcx .chip.rc.on{background:var(--rg) border-box;background-origin:border-box;color:var(--rt);border-color:transparent}
   #wcx .sg{display:grid;grid-template-columns:1fr 1fr;gap:12px}#wcx .colb{display:flex;flex-direction:column;align-items:stretch;gap:6px}#wcx .colb .chip{justify-content:flex-start;width:100%;overflow:hidden;text-overflow:ellipsis}
   #wcx .sec{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:16px;padding:12px 2px 8px;border:0;border-top:1px solid #262A30;background:none;color:#F2EFE8;font:700 15px Inter,sans-serif;text-align:left}#wcx .sec svg{width:18px;height:18px;transition:transform .15s;color:#8E8A82;transform:rotate(-90deg)}#wcx .sec.op svg{transform:none}
   #wcx .secb>h4:first-child{margin-top:2px}
@@ -1542,8 +1558,8 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
   #wcx .tg{display:flex;flex-wrap:nowrap;overflow:hidden;gap:.25em;font-size:.5em;margin-top:auto}#wcx .tg i.more{background:none;border:0;padding:.15em .2em;flex:none}#wcx .tg+.sb{margin-top:0}#wcx .tg i{flex:0 1 auto;min-width:0}
   #wcx .tg i,#wcx .ftags i{font-style:normal;font-weight:600;padding:.15em .6em;border-radius:99px;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b{display:flex;align-items:center;justify-content:space-between;gap:.2em;min-width:0}#wcx .sb b span{overflow:hidden;text-overflow:clip;white-space:nowrap}#wcx .sb u{text-decoration:none;line-height:0;opacity:.75;flex:none;display:block}#wcx .sb u svg{width:1.05em;height:1.05em;display:block}
-  #wcx .pr{position:absolute;right:.5em;top:.5em;font:700 .6em/1 Inter,sans-serif;background:#111316;color:#F5B544;padding:.34em .6em .3em;border-radius:99px;align-items:center;justify-content:center}
-  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .pr{font-size:.9em;top:.55em;right:.55em}#wcx .cd.mini .sb b{padding:.2em .3em}
+  #wcx .pr{margin-left:auto;font:700 .97em/1 Inter,sans-serif;background:#111316;color:#F5B544;padding:.34em .6em .3em;border-radius:99px;align-items:center;justify-content:center;white-space:nowrap}
+  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .cd.mini .top .pr{font-size:1em}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
   @keyframes wcxholo{from{background-position:0 0}to{background-position:100% 100%}}@keyframes wcxsw{0%{background-position:100% 0}100%{background-position:-100% 0}}@keyframes wcxtw{from{opacity:.35}to{opacity:1}}
@@ -1658,7 +1674,7 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     const st = document.createElement("style"); st.id = "wcx-css"; st.textContent = CSS; document.head.appendChild(st);
     const sd = document.createElement("style"); sd.id = "wcx-design"; document.head.appendChild(sd); applyDesign();
     root = document.createElement("div"); root.id = "wcx";
-    root.innerHTML = `<button class="fab" data-a="open">◈ WikiUI</button><div class="app"></div><div class="toast"></div>`;
+    root.innerHTML = `<div class="fabs"><button class="fab" data-a="openprof">◈ WikiUI</button><button class="ofb" data-a="ovtoggle" aria-label="Activer / couper la surcouche"></button></div><div class="app"></div><div class="toast"></div>`;
     document.body.appendChild(root);
     root.addEventListener("input", ev => {
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
@@ -1720,6 +1736,17 @@ ${sel} .pr{display:${z.price ? "flex" : "none"}}
     root.addEventListener("pointerleave", ev => { const c = root.querySelector(".fcard .cd"); if (c) c.style.transform = ""; }, true);
     render();
   }
+  /* bouton « Collection » de la barre WikiMasters : toucher = collection WikiUI, appui long = page du site.
+     Seuls nos propres écouteurs : on n'appuie jamais à la place du joueur. */
+  (() => {
+    let t = null, lp = false, sx = 0, sy = 0;
+    const link = x => { const a = x && x.closest && x.closest("a[href]"); if (!a || (root && root.contains(a))) return null; try { return /^\/collection\/?$/.test(new URL(a.href, location.href).pathname) ? a : null; } catch (e) { return null; } };
+    document.addEventListener("pointerdown", ev => { if (UI.off) return; const a = link(ev.target); if (!a) return; lp = false; sx = ev.clientX; sy = ev.clientY; clearTimeout(t); t = setTimeout(() => { lp = true; haptic(); location.assign(a.href); }, 550); }, true);
+    ["pointerup", "pointercancel", "pointermove"].forEach(n => document.addEventListener(n, ev => { if (n === "pointermove" && (ev.clientX - sx) ** 2 + (ev.clientY - sy) ** 2 < 100) return; clearTimeout(t); }, true));
+    document.addEventListener("click", ev => { if (UI.off) return; const a = link(ev.target); if (!a) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (lp) { lp = false; return; } designOpen = false; PROFX = false; act("open"); }, true);
+    document.addEventListener("contextmenu", ev => { if (!UI.off && link(ev.target)) ev.preventDefault(); }, true);
+    const st = document.createElement("style"); st.textContent = 'a[href="/collection"],a[href$="/collection"]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}'; const put = () => (document.head || document.documentElement).appendChild(st); if (document.head) put(); else document.addEventListener("DOMContentLoaded", put);
+  })();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
   // chargement de la collection mémorisée (et reprise de l'ancien stockage)
   (async () => {
