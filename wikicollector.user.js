@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.19.0
+// @version      0.20.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -183,7 +183,7 @@ ${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.des
 ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}
 ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
-${sel} .pp{padding-bottom:calc(${(z.stat * 1.85).toFixed(2)}em + ${sel.includes("mini") ? ".85em" : ".95em"})}${sel} .sb{position:absolute;left:${sel.includes("mini") ? ".55em" : ".6em"};right:${sel.includes("mini") ? ".55em" : ".6em"};bottom:${sel.includes("mini") ? ".55em" : ".6em"};z-index:2;margin:0!important}
+${sel} .ca{line-height:${z.dlh || 1.25}}
 ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
 `;
   }
@@ -335,7 +335,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     if (designOpen === "dev" && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.19.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.20.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -732,6 +732,9 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   function badgeHTML(k, x) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
   const ico = (d, w) => `<svg viewBox="0 0 24 24" width="${w || 16}" height="${w || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const IC = {
+    sliders: ico('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+    cardi: ico('<rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="8" y="6" width="8" height="6" rx="1"/><path d="M8 15h8M8 18h5"/>'),
+    atop: ico('<path d="M6 4h12M12 20V8M7 13l5-5 5 5"/>'), aup: ico('<path d="M12 20V5M6 11l6-6 6 6"/>'), adn: ico('<path d="M12 4v15M6 13l6 6 6-6"/>'), abot: ico('<path d="M6 20h12M12 4v12M7 11l5 5 5-5"/>'),
     tree: ico('<rect x="9" y="3" width="6" height="4.5" rx="1"/><rect x="3" y="16.5" width="6" height="4.5" rx="1"/><rect x="15" y="16.5" width="6" height="4.5" rx="1"/><path d="M12 7.5V12M6 16.5V12h12v4.5"/>'),
     booster: ico('<path d="M6 3.5h12l-1 3H7z"/><path d="M7 6.5h10v14H7z"/><path d="M6 20.5h12"/><path d="M12 10l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>'),
     book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
@@ -785,21 +788,20 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     const statH = z.stat * 1.85, topH = z.topf === "float" || fm === "half" || fm === "full" ? 0 : (mini ? .9 : .62) * 1.7;
     const tagsH = z.tags && (e.tags || []).length ? z.tag * (z.tstyle === "all" ? 3.4 : 1.7) : 0;
     const R = { "auto": 2 / 3, "32": 2 / 3, "43": 3 / 4, "11": 1, "23": 1.5, "ta": D.ratio === "1/1" ? 1 : D.ratio === "3/2" ? 2 / 3 : D.ratio === "16/9" ? 9 / 16 : 3 / 4 }, k = fm === "full" ? 0 : fm === "half" ? (W + 1.2) * .75 - .6 : W * (R[fm.replace("/", "")] ?? .75);
-    const used = topH + k + titleH + statH + tagsH + 4 * gap, lh = .62 * 1.3, room = Hh - used;
-    const dl = fm === "full" ? Math.min(z.desc || 0, 2) : Math.max(0, Math.min(z.desc || 0, Math.floor(room / lh)));
+    const dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
     return { ns: Math.round(ns * 100) / 100, dl };
   }
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     const cs = CS[c.id], fin = (cs && cs.fin) || finOf(r), bon = mini ? D.badges.mini : D.badges.big;
     const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? D.mini : D.big, hi = hasImg(e);
-    let fm = (cs && cs.img) || z.img || "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
+    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
     if (fm === "auto" && hi && !z.desc && (!z.tags || !(e.tags || []).length)) fm = "full"; // plus aucun texte que le titre : full art
-    const ic = (hi ? ` i-${fm.replace("/", "")} fit-${fit} an-${anc}` : "") + (z.topf === "float" ? " tf" : "");
+    const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
     const LY = cardLayout(e, z, mini, hi ? fm : "ta");
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      <div class="top"><span class="rb">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}</div>
-      ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
+      <div class="tw"><div class="top"><span class="rb" style="--rc:${rarLine(r)};--rt:${rarInk(r)}">${r}</span>${bon ? badgeHTML("q", c.q_score) + badgeHTML("v", c.pageviews) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</div></div>
+      ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" ? ` style="--bg:url('${esc(prox(c.image_url))}')"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini)}
@@ -1072,7 +1074,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
           </div></div>
         <div class="fcol"><div class="ftags">${ficheTags(e)}</div><button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button></div></div>
       <section class="fstyle">
-        ${hasImg(e) ? `<select class="fsel" data-c="cimg" aria-label="Format de l'image de cette carte">${[["", "Format"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "Carrée"], ["2/3", "2:3"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<option value="${k}" ${(cs.img || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select><select class="fsel" data-c="cfit" aria-label="Cadrage de l'image de cette carte">${[["", "Cadrage"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]].map(([k, l]) => `<option value="${k}" ${(cs.fit ? cs.fit + "|" + (cs.anc || "center") : "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
+        ${hasImg(e) ? `<select class="fsel" data-c="cimg" aria-label="Format de l'image de cette carte">${[["", "Format"], ["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<option value="${k}" ${(cs.img || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select><select class="fsel" data-c="cfit" aria-label="Cadrage de l'image de cette carte">${[["", "Cadrage"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]].map(([k, l]) => `<option value="${k}" ${(cs.fit ? cs.fit + "|" + (cs.anc || "center") : "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
         <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + FINS[finOf(r)]}</button>`).join("")}</div>
       </section>
       <button class="finfo${open ? " open" : ""}${H ? " hh" : ""}" data-a="info" aria-expanded="${open}">${H ? sparkSVG(H) : ""}
@@ -1081,10 +1083,11 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
         <span class="fr"><small>Obtenue</small>${dshort(e.obtained_at)}</span>
       </button>
       ${open ? `<div class="fmore">
-        ${(() => { const k = dkey(e), cp = all().filter(x => dkey(x) === k), tot = cp.reduce((n, x) => n + (x.count || 1), 0), o = cp.filter(x => x.id !== e.id); return `<div><span>Exemplaires</span><b>${tot}</b>${o.length ? `<button class="lnk" data-a="fiche" data-id="${o[0].id}">voir l'autre ›</button>` : ""}</div>`; })()}
-        <div><span>Identifiant</span><b class="uid">${esc(String(e.id).slice(0, 8))}</b></div>
-        ${H ? `<div><span>Min · ${HV.length} sem.</span><b>${nf(Math.min(...HV))} W</b></div><div><span>Max</span><b>${nf(Math.max(...HV))} W</b></div>` : ""}
+        ${(() => { const k = dkey(e), cp = all().filter(x => dkey(x) === k), tot = cp.reduce((n, x) => n + (x.count || 1), 0), o = cp.filter(x => x.id !== e.id); return `<div><span>Exemplaires</span><b>${tot}${o.length ? `<button class="lnk" data-a="fiche" data-id="${o[0].id}" aria-label="Voir l'autre exemplaire">voir ›</button>` : ""}</b></div>`; })()}
+        <div class="pmx"><span>Min${H ? " · " + HV.length + " sem." : ""}</span><b>${H ? nf(Math.min(...HV)) + " W" : "—"}</b><em>−</em></div>
         <div><span>Qualité</span><b>${c.q_score == null ? "—" : Math.round(c.q_score)}${qt ? ` <i class="bdg bt-${qt}">${IC.q}<b>${qt}</b></i>` : ""}</b></div>
+        <div><span>Identifiant</span><b class="uid">${esc(String(e.id).slice(0, 8))}</b></div>
+        <div class="pmx"><span>Max</span><b>${H ? nf(Math.max(...HV)) + " W" : "—"}</b><em>+</em></div>
         <div><span>Vues/mois</span><b>${nf(c.pageviews)}${vt ? ` <i class="bdg bt-${vt}">${IC.v}<b>${vt}</b></i>` : ""}</b></div>
         ${rows.map(([k, x]) => `<div><span>Prix ${RN[k].toLowerCase()}</span><b>${nf(x.avg)} W</b></div>`).join("")}
       </div>` : ""}
@@ -1126,7 +1129,8 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   }
   /* panneau joueurs : réglages simples, le reste du design est fixé côté développeur */
   /* ---------- Réglages de la surcouche (⚙) : sections repliables ---------- */
-  function rsec(k, title, html) { const S = UI.rsec || {}, op = S[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="rsec" data-v="${k}" aria-expanded="${op}"><span>${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; }
+  const RSI = { tags: () => IC.tag, themes: () => IC.book, ui: () => IC.sliders, cards: () => IC.cardi };
+  function rsec(k, title, html) { const S = UI.rsec || {}, op = S[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="rsec" data-v="${k}" aria-expanded="${op}"><span>${RSI[k] ? `<i class="si">${RSI[k]()}</i>` : ""}${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; }
   // icône + libellé d'une étiquette : 1 emoji → dans le carré et retiré du texte ; plusieurs → le 1er dans le carré, nom complet en texte
   function tagFace(name) {
     const all = name.match(new RegExp(EMO.source, "gu")) || [];
@@ -1207,7 +1211,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     const sel = TEDIT && list.find(t => t.id === TEDIT);
     return `<div class="tfix"><div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
         <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Posées en tête</label></div>
-      ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">⤒</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">↑</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">↓</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">⤓</button></div>` : ""}
+      ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">${IC.atop}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">${IC.aup}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">${IC.adn}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">${IC.abot}</button></div>` : ""}
       ${sel ? tagEditHTML(sel, list) : ""}</div>
       <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
@@ -1230,15 +1234,16 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
       <p class="sm">Fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil. Le titre suit la police choisie.</p>
       <h4>Badges · ${SZ}</h4><div class="row">${dchip("badges." + dSize, true, "Qualité / Popularité affichés", "b")}${dchip("badges." + dSize, false, "Sans badges", "b")}</div>
       <h4>Texte · ${SZ}</h4>${drng("Z.desc", "Lignes de description", 0, 3, 1)}<div class="row">${dchip("Z.price", true, "Badge prix", "b")}${dchip("Z.price", false, "Sans prix", "b")}${dchip("Z.rarb", true, "Lettre de rareté", "b")}${dchip("Z.rarb", false, "Sans lettre", "b")}</div>
-      <h4>Infos du haut · ${SZ}</h4><div class="row">${[["in", "En haut de la carte"], ["float", "Sur l'image"]].map(([k, l]) => `<button class="chip${(D[dSize].topf || "in") === k ? " on" : ""}" data-a="dimg" data-k="topf" data-v="${k}">${l}</button>`).join("")}</div>
+
       <h4>Étiquettes · ${SZ}</h4><div class="row">${dchip("Z.tags", false, "Aucune", "b")}${[["dots", "Pastilles"], ["icons", "Icônes"], ["line", "Une ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${D[dSize].tags && (D[dSize].tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join("")}</div>
-      <h4>Image · ${SZ}</h4><div class="row">${[["auto", "Adaptative"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "Carrée"], ["2/3", "2:3"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(D[dSize].img || "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
+      <h4>Image · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(D[dSize].img) ? D[dSize].img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
       <div class="row">${[["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(D[dSize].fit || "cover") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(D[dSize].anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}</div>
-      <p class="sm">Adaptative : moins il y a de texte, plus l'image est grande (de 3:2 à 2:3) ; avec seulement le titre, la carte passe en full art. Les cartes sans image gardent leur format. Chaque carte peut avoir son propre réglage dans sa fiche.</p>`;
+      ${drng("Z.dlh", "Interlignage du résumé", 1, 1.7, 0.05)}
+      <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante, jusqu'en haut. Sans résumé ni étiquette, la carte passe en full art. Chaque carte peut avoir son propre réglage dans sa fiche.</p>`;
   }
   function playerDesignHTML() {
     return `<div class="design rg"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">✕</button><div class="tt"><b>Réglages</b><small>WikiUI</small></div></header>
-      <div class="dbody">${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Cartes", cardsHTML())}</div></div>`;
+      <div class="dbody">${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Affichage des cartes", cardsHTML())}</div></div>`;
   }
   /* ---------- mini page Profil ---------- */
   const avatarHTML = () => { const a = ACC || {}; return a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : `<span>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</span>`; };
@@ -1258,17 +1263,18 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     const H = load("balh", []).map(x => x.b), a = ACC || {}, mx = H.length ? Math.max(...H) : null, avg = H.length ? Math.round(H.reduce((p, x) => p + x, 0) / H.length) : null;
     const packs = a.packsTotal ?? load("packsOpened", 0);
     const blk = (cls, ic, big, lbl, sub) => `<div class="pb ${cls}${PSTAT === cls ? " open" : ""}" data-long="pstat" data-k="${cls}"><b>${big}</b><span>${lbl}</span>${sub ? `<small>${sub}</small>` : ""}<i>${ic}</i></div>`;
-    return `<div class="design prof rg"><header class="hd"><div class="tt"><b>Profil</b><small>WikiUI${a.at ? " · relevé " + ago(a.at) : ""}</small></div><button class="ic xr" data-a="dclose" aria-label="Fermer">✕</button></header>
+    return `<div class="design prof rg"><header class="hd"><i class="hav">${avatarHTML()}</i><div class="tt"><b>Profil</b><small>WikiUI${a.at ? " · relevé " + ago(a.at) : ""}</small></div><button class="ic xr" data-a="dclose" aria-label="Fermer">✕</button></header>
       <div class="dbody">
-        <div class="pban">${a.banner ? `<img alt="" src="${esc(prox(a.banner))}" data-raw="${esc(a.banner)}" style="object-position:${+a.bx || 50}% ${+a.by || 50}%;transform:scale(${Math.max(1, +a.bz || 1)});transform-origin:${+a.bx || 50}% ${+a.by || 50}%">` : ""}</div>
-        <div class="phead"><i>${a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : esc(((a.user) || "?").slice(0, 1).toUpperCase())}</i><div><b>${esc(a.user || "Joueur")}</b>${a.title ? `<em>${esc(a.title.ic)} ${esc(a.title.t)}</em>` : ""}${syncing ? `<small>${syncing.full ? "Synchro complète" : "Synchro"}… page ${syncing.page} · ${syncing.n} cartes</small>` : META.syncedAt ? `<small>synchro ${ago(META.syncedAt)}</small>` : ""}</div><button class="ic psy" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)">${SYNCI()}</button></div>
+        <div class="pban">${a.banner ? `<img alt="" src="${esc(prox(a.banner))}" data-raw="${esc(a.banner)}" style="object-position:${+a.bx || 50}% ${+a.by || 50}%${(+a.bz || 1) > 1 ? `;transform:scale(${+a.bz});transform-origin:${+a.bx || 50}% ${+a.by || 50}%` : ""}">` : ""}</div>
+        <div class="phead"><i>${a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : esc(((a.user) || "?").slice(0, 1).toUpperCase())}</i><div><b>${esc(a.user || "Joueur")}</b>${a.title ? `<em>${esc(a.title.ic)} ${esc(a.title.t)}</em>` : ""}</div></div>
         <div class="pstats">
           ${blk("k-w", IC.price, a.balance != null ? nf(a.balance) : "—", "wikibidous", mx != null ? `max ${nf(mx)} · moy. ${nf(avg)}` : "")}
           ${blk("k-c", ico('<rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h9A1.5 1.5 0 0 1 20 4.5v12a1.5 1.5 0 0 1-1.5 1.5H15"/>'), nf(tot), "cartes au total", `${nf(uniq)} uniques`)}
           ${blk("k-p", IC.recent, nf(packs), "boosters ouverts", a.packsTotal != null ? "" : "comptés par la surcouche")}
           ${blk("k-d", IC.rarity, days ? (Math.round(tot / days * 10) / 10).toLocaleString("fr-FR") : "—", "cartes par jour", days ? `sur ${nf(days)} jours` : "")}
-        </div>${PSTAT ? pstatHTML(PSTAT, L, H) : `<p class="sm pshint">Appui long sur un bloc : détails.</p>`}
-        ${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Cartes", cardsHTML())}
+        </div>${PSTAT ? pstatHTML(PSTAT, L, H) : ""}
+        <div class="psync"><span class="sm">${PSTAT ? "" : "Appui long sur un bloc : détails.<br>"}${syncing ? `${syncing.full ? "Synchro complète" : "Synchro"}… page ${syncing.page} · ${syncing.n} cartes` : META.syncedAt ? "Collection synchronisée " + ago(META.syncedAt) : "Collection pas encore synchronisée"}</span><button class="ic psy" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)">${SYNCI()}</button></div>
+        ${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Affichage des cartes", cardsHTML())}
       </div></div>`;
   }
   function designHTML() {
@@ -1618,7 +1624,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .sb{margin-top:auto;display:flex;justify-content:space-between;gap:.3em}#wcx .sb b{flex:1;font:700 1em 'IBM Plex Mono',ui-monospace,monospace;background:var(--stat);border-radius:.35em;padding:.25em .4em}#wcx .sb b{display:flex;align-items:center;justify-content:space-between;gap:.2em;min-width:0}#wcx .sb b span{overflow:hidden;text-overflow:clip;white-space:nowrap}#wcx .sb u{text-decoration:none;line-height:0;opacity:.75;flex:none;display:block}#wcx .sb u svg{width:1.05em;height:1.05em;display:block}
   #wcx .pr{margin-left:auto;font:700 .97em/1 Inter,sans-serif;background:#111316;color:#F5B544;padding:.34em .6em .3em;border-radius:99px;align-items:center;justify-content:center;white-space:nowrap}
   #wcx .cd{--iw:calc(15em - 2 * .42em - 1.2em)}#wcx .cd.mini{--iw:calc(15em - 2 * .42em - 1.1em)}
-  #wcx .cd.i-auto .im{flex:1 1 0;aspect-ratio:auto;min-height:calc(var(--iw) * .6667);max-height:calc(var(--iw) * 1.5)}
+  #wcx .cd.i-auto .im{flex:1 1 0;aspect-ratio:auto;min-height:0;max-height:none}
   #wcx .cd.i-32 .im{aspect-ratio:3/2}#wcx .cd.i-43 .im{aspect-ratio:4/3}#wcx .cd.i-11 .im{aspect-ratio:1/1}#wcx .cd.i-23 .im{aspect-ratio:2/3}
   #wcx .cd .ca{flex:none}#wcx .cd .nm{flex:none}
   #wcx .cd.tf .top{position:absolute;top:.6em;left:.6em;right:.6em;z-index:2}#wcx .cd.mini.tf .top{top:.55em;left:.55em;right:.55em}#wcx .cd.tf .st{text-shadow:0 0 .3em rgba(0,0,0,.6)}#wcx .cd.tf:not(.i-half):not(.i-full) .im{margin-top:0}
@@ -1681,6 +1687,37 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .chip.qchip{color:#F5B544;border-color:#F5B54477}
   /* style de la carte dans la fiche */
   #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}
+  /* --- carte dessinée depuis le bas (0.20) --- */
+  #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}
+  #wcx .cd .tw{position:absolute;top:calc(var(--pd) + .4em);left:calc(var(--pd) + .4em);right:calc(var(--pd) + .4em);z-index:3;pointer-events:none}
+  #wcx .cd .top{position:relative;min-height:1.6em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
+  #wcx .cd .top .st{margin-left:auto;text-shadow:0 0 .25em rgba(0,0,0,.6),0 0 .1em rgba(0,0,0,.5)}
+  #wcx .cd .top .pr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;background:rgba(17,19,22,.84);color:#F5B544;box-shadow:inset 0 0 0 .13em #F5B544}
+  #wcx .cd .rb{background:var(--rc);color:var(--rt);box-shadow:0 0 0 .1em rgba(0,0,0,.25)}
+  #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
+  #wcx .cd .im img{inset:-.25em;width:calc(100% + .5em);height:calc(100% + .5em)}
+  #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
+  #wcx .cd.an-top .im img{object-position:50% 0}#wcx .cd.an-bottom .im img{object-position:50% 100%}
+  #wcx .cd .nm,#wcx .cd .ca,#wcx .cd .tg,#wcx .cd .sb{flex:none;margin-top:0!important;position:relative}
+  #wcx .cd .sb{gap:var(--g,.35em)}
+  #wcx .cd.i-half .im{flex:none!important;aspect-ratio:4/3!important;margin:calc(-1 * var(--pd)) calc(-1 * var(--pd)) 0!important;border-radius:0}#wcx .cd.i-half .nm{margin-top:auto!important}
+  #wcx .cd.i-full .im{position:absolute!important;inset:0;flex:none!important;border-radius:0;z-index:0}#wcx .cd.i-full .nm{margin-top:auto!important}
+  #wcx .cd::before,#wcx .cd::after{border-radius:inherit}#wcx .pp,#wcx .sh{-webkit-mask-image:-webkit-radial-gradient(white,black);isolation:isolate}
+  #wcx .tile .kp.lk{position:absolute;left:8%;right:8%;top:40%;z-index:5;margin:0;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  /* fiche : tuiles */
+  #wcx .fmore .pmx{position:relative}#wcx .fmore .pmx em{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:600 22px Inter,sans-serif;font-style:normal;color:#5A5F68}
+  #wcx .fmore .lnk{display:inline;margin:0 0 0 10px;font-size:12px;vertical-align:2px}
+  /* profil */
+  #wcx .pban{height:230px!important}#wcx .prof .phead{margin-top:-52px!important}#wcx .prof .phead>i{width:100px!important;height:100px!important}#wcx .prof .phead>div{padding-top:56px!important}
+  #wcx .psync{display:flex;align-items:center;gap:10px;margin:10px 2px 4px}#wcx .psync .sm{flex:1;margin:0}#wcx .psync .psy{flex:none;background:#22262C}
+  #wcx .prof .hd .hav{width:0;height:40px;flex:none;border-radius:50%;overflow:hidden;opacity:0;transition:width .2s,opacity .2s,margin .2s;margin-right:-10px}#wcx .prof.sc .hd .hav{width:40px;opacity:1;margin-right:0}#wcx .prof .hd .hav img{width:100%;height:100%;object-fit:cover;display:block}#wcx .prof .hd .hav span{display:grid;place-items:center;height:100%;background:#22262C;color:#F5B544;font:700 16px Inter,sans-serif}
+  #wcx .sec .si{display:inline-flex;margin-right:10px;color:#B9B4AA;vertical-align:-3px}#wcx .sec>span{display:inline-flex;align-items:center}
+  /* étiquettes / thèmes */
+  #wcx .tmg.fl{border:1px solid #2E333A;border-radius:14px;padding:10px!important;gap:6px!important}#wcx .tmg.fl .tpl{height:26px!important;padding:0 9px!important;gap:4px!important}#wcx .tmg.fl .tpl>span{font-size:12px!important}#wcx .tmg.fl .tpl>i{font-size:12px!important}#wcx .tmg.fl .tpl>small{font-size:10px!important}
+  #wcx .tfix .tmv .mv{display:grid;place-items:center}#wcx .tfix .tmv .mv svg{width:18px;height:18px}
+  #wcx .tmg.thl{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}#wcx .tmg.thl .tedit,#wcx .tmg.thl>p{grid-column:1/-1}#wcx .thl .trow{min-width:0}#wcx .thl .trow span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* gaucher : toute la symétrie */
+  #wcx.lefty .hd,#wcx.lefty .shead{flex-direction:row-reverse}#wcx.lefty .hd .tt{text-align:left}#wcx.lefty .psync{flex-direction:row-reverse}#wcx.lefty .psync .sm{text-align:right}
   #wcx .hd .ic.xr{background:#3A1E22;color:#FFB4B8}#wcx .hd .pfb{border-radius:50%;overflow:hidden;padding:0;display:grid;place-items:center}#wcx .hd .pfb img{width:100%;height:100%;object-fit:cover;display:block}#wcx .hd .pfb span{font:700 18px Inter,sans-serif;color:#F5B544}
   #wcx .prof .phead{align-items:flex-start}#wcx .prof .phead>div{flex:1;min-width:0}#wcx .prof .psy{flex:none;margin-top:38px;background:#22262C}
   #wcx .pb{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}#wcx .pb.open{box-shadow:inset 0 0 0 1.5px #F5B54488}#wcx .pshint{margin:6px 2px 0}
@@ -1703,7 +1740,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
   #wcx .chip.fp.fp-nuit{background:radial-gradient(1.3px 1.3px at 18% 30%,#fff,transparent),radial-gradient(1px 1px at 62% 65%,#fff,transparent),radial-gradient(1.4px 1.4px at 42% 78%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#fff,transparent),#14121C;border-color:#3A3450;color:#F3EBD2}
   #wcx .chip.fp.fp-verre.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 0 2px rgba(245,181,68,.45)}
   #wcx .rcy{flex:none;width:44px;height:36px;border-radius:99px;border:1px solid #5A2A2C;background:#2A1A1B;color:#FF8A8E;font-size:19px;line-height:1}#wcx .rcy:disabled{opacity:.3}
-  #wcx .cd.cust .top::after{content:"✎";margin-left:.3em;opacity:.6}
+
   #wcx .grab{width:40px;height:4px;border-radius:9px;background:#3A3F46;margin:4px auto 6px}
   #wcx .sheet h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#8E8A82}
   #wcx .row{display:flex;flex-wrap:wrap;gap:6px}#wcx .row.end{justify-content:flex-end;margin-top:16px}#wcx .row.tags{max-height:160px;overflow-y:auto}
@@ -1824,6 +1861,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-block"}}
     root.addEventListener("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
     root.addEventListener("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !root.contains(el)) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
+    root.addEventListener("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
     root.addEventListener("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
     root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
