@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.22.1
+// @version      0.22.2
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -335,7 +335,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     if (designOpen && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.1", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.2", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -799,9 +799,9 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? D.mini : D.big, hi = hasImg(e);
     let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
-    const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon);
+    const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false;
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && bv !== "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${bv === "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" ? ` style="--bg:url('${esc(prox(c.image_url))}')"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
@@ -1232,7 +1232,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     const qv = (k, bk) => { const m = bmode(z, k, on); return b(k, "off", "Masqué", m === "off") + b(k, "icon", "Icône", m === "icon") + b(k, "full", "Icône + lettre", m === "full") + `<span class="sp"></span>` + b(bk, "t", "Fond noir", !!z[bk]); };
     return row("Rareté", b("rarb", "f", "Masquée", z.rarb === false) + b("rarb", "t", "Lettre", z.rarb !== false) + `<span class="sp"></span>` + b("rbk", "t", "Fond noir", !!z.rbk))
       + row("Qualité", qv("bq", "qbk")) + row("Popularité", qv("bv", "vbk")) + row("Prix", b("price", "t", "Affiché", z.price !== false) + b("price", "f", "Masqué", z.price === false))
-      + `<p class="sm">Les badges sont posés à cheval sur le haut de l'image, le prix au centre. Popularité en « Icône + lettre » : elle passe à droite, à côté de l'étoile.</p>`;
+      + `<p class="sm">Les badges sont posés à cheval sur le haut de l'image, le prix au centre. Quand le prix est affiché, la popularité passe à droite, à côté de l'étoile.</p>`;
   }
   const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"]];
   function cardsHTML() {
@@ -1732,11 +1732,11 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
   #wcx .cd.i-half .tw,#wcx .cd.i-full .tw{top:calc(var(--pd) * .8)}
   #wcx .cd .top .bdg{box-shadow:0 .1em .35em rgba(0,0,0,.35)}#wcx .cd .top .bdg.bk,#wcx .fmore .bdg.bk{background:rgba(17,19,22,.9);color:#F2EFE8;box-shadow:inset 0 0 0 .08em rgba(255,255,255,.22),0 .1em .35em rgba(0,0,0,.35)}
   #wcx .cd .top .trt{margin-left:auto;display:flex;align-items:center;gap:.35em}
-  #wcx .cd .top .st{font-size:1.75em;line-height:1;color:#F7C548;background:linear-gradient(180deg,#FFE08A,#F2B32E 55%,#C98B12);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.55))}
-  #wcx .cd .top{position:relative;flex:1;min-height:0;font-size:.7em}#wcx .cd.mini .top{font-size:.95em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
+  #wcx .cd .top .st{font-size:1.3em;line-height:1;color:#F7C548;background:linear-gradient(180deg,#FFE08A,#F2B32E 55%,#C98B12);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.55))}
+  #wcx .cd .top{position:relative;flex:1;min-height:0}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
 
   #wcx .cd .top .pr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;background:rgba(17,19,22,.84);color:#F5B544;box-shadow:inset 0 0 0 .13em #F5B544}
-  #wcx .cd .top .bdg{font-size:1em;height:1.6em;padding-top:0;padding-bottom:0;box-sizing:border-box}#wcx .cd .top .bdg svg{width:1.1em;height:1.1em}#wcx .cd .top .bdg.io{width:1.6em;justify-content:center;padding:0}#wcx .cd .top .rb.bdg{font-size:1.12em;height:1.52em;padding:0 .5em;letter-spacing:.03em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
+  #wcx .cd .top .bdg.io{padding:.12em}#wcx .cd.mini .top .bdg:not(.rb){font-size:.8em}#wcx .cd .top .rb.bdg{font:inherit;line-height:1;padding:.15em .55em;letter-spacing:.05em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
   #wcx .cd .im img{inset:-5px;width:calc(100% + 10px)!important;height:calc(100% + 10px)!important;max-width:none!important;max-height:none!important}
   #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
