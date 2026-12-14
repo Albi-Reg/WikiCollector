@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.22.0
+// @version      0.22.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -335,7 +335,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     if (designOpen && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.1", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -801,7 +801,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
     const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon);
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && bv !== "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="tr">${bv === "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && bv !== "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${bv === "full" ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" ? ` style="--bg:url('${esc(prox(c.image_url))}')"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
@@ -1679,7 +1679,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
   /* pagination, sélection, actions */
   #wcx .pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:16px 0 70px;color:#B9B4AA;font-weight:600}#wcx .pager .ic:disabled{opacity:.3}
   #wcx .endl{text-align:center;padding:18px 0 70px;color:#6E6A63;font-size:12px}
-  #wcx .selbar{align-items:center}#wcx .selbar .ic{background:#2A2E35}#wcx .selbar .btn{flex:none;padding:10px 12px}#wcx .selbar .selc{flex:1;color:#B9B4AA;font-size:13px}#wcx .selbar .selc b{color:#F2EFE8;font-size:15px}
+  #wcx .selbar{align-items:center}#wcx .selbar .ic{background:#2A2E35}#wcx .selbar .btn{flex:none;padding:10px 12px}#wcx .dock .btn{white-space:nowrap}#wcx .selbar .selc{flex:1;color:#B9B4AA;font-size:13px}#wcx .selbar .selc b{color:#F2EFE8;font-size:15px}
   #wcx .btn.danger{background:#E5484D;color:#fff}#wcx .btn:disabled{opacity:.4}
   #wcx .alist{display:flex;flex-direction:column;gap:4px;margin-top:4px}#wcx .alist button{display:flex;align-items:center;gap:12px;border:0;background:#1C1F24;border-radius:12px;padding:13px 14px;font-weight:600;text-align:left}#wcx .alist b{width:22px;text-align:center;color:#F5B544}#wcx .alist .dz{color:#FF8A8E}#wcx .alist .dz b{color:#FF8A8E}#wcx .alist button:disabled{opacity:.35}
   #wcx .big{font-size:16px;margin:6px 0 10px}#wcx .warn{color:#FFB224;font-weight:600;font-size:13px}
@@ -1727,16 +1727,16 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
   #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}
   /* --- carte dessinée depuis le bas (0.20) --- */
   #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}
-  #wcx .cd .pp{--bt:0em}#wcx .cd:not(.i-half):not(.i-full) .pp{--bt:.5em;padding-top:calc(var(--pd) + .5em)!important}
-  #wcx .cd .tw{position:absolute;top:calc(var(--pd) + var(--bt) - .5em);height:1em;display:flex;align-items:center;left:calc(var(--pd) + .35em);right:calc(var(--pd) + .35em);z-index:3;pointer-events:none}
+  #wcx .cd .pp{--bt:0em}
+  #wcx .cd .tw{position:absolute;top:calc(var(--pd) - .5em);height:1em;display:flex;align-items:center;left:calc(var(--pd) - .3em);right:calc(var(--pd) - .3em);z-index:3;pointer-events:none}
   #wcx .cd.i-half .tw,#wcx .cd.i-full .tw{top:calc(var(--pd) * .8)}
   #wcx .cd .top .bdg{box-shadow:0 .1em .35em rgba(0,0,0,.35)}#wcx .cd .top .bdg.bk,#wcx .fmore .bdg.bk{background:rgba(17,19,22,.9);color:#F2EFE8;box-shadow:inset 0 0 0 .08em rgba(255,255,255,.22),0 .1em .35em rgba(0,0,0,.35)}
-  #wcx .cd .top .tr{margin-left:auto;display:flex;align-items:center;gap:.35em}
+  #wcx .cd .top .trt{margin-left:auto;display:flex;align-items:center;gap:.35em}
   #wcx .cd .top .st{font-size:1.75em;line-height:1;color:#F7C548;background:linear-gradient(180deg,#FFE08A,#F2B32E 55%,#C98B12);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.55))}
-  #wcx .cd .top{position:relative;flex:1;min-height:0;font-size:.8em}#wcx .cd.mini .top{font-size:.95em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
+  #wcx .cd .top{position:relative;flex:1;min-height:0;font-size:.7em}#wcx .cd.mini .top{font-size:.95em}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
 
   #wcx .cd .top .pr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;background:rgba(17,19,22,.84);color:#F5B544;box-shadow:inset 0 0 0 .13em #F5B544}
-  #wcx .cd .rb.bdg{padding:.12em .5em;letter-spacing:.03em;background:var(--bg);color:var(--fg)}
+  #wcx .cd .top .bdg{font-size:1em;height:1.6em;padding-top:0;padding-bottom:0;box-sizing:border-box}#wcx .cd .top .bdg svg{width:1.1em;height:1.1em}#wcx .cd .top .bdg.io{width:1.6em;justify-content:center;padding:0}#wcx .cd .top .rb.bdg{font-size:1.12em;height:1.52em;padding:0 .5em;letter-spacing:.03em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
   #wcx .cd .im img{inset:-5px;width:calc(100% + 10px)!important;height:calc(100% + 10px)!important;max-width:none!important;max-height:none!important}
   #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
