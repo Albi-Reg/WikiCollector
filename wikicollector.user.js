@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.22.2
+// @version      0.23.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -166,7 +166,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
   function designCSS() {
     const T = D.typo, F = n => FONTS[n] || FONTS.Inter;
     let c = `/* WikiUI · design des cartes */
-#wcx .cd{border-radius:${D.rad}em;font-family:${F(T.body)}}
+#wcx .cd{--fr:${D.frame}em;border-radius:${D.rad}em;font-family:${F(T.body)}}
 #wcx .pp{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}#wcx .sh{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}
 #wcx .im{border-radius:${D.imgRad}em;aspect-ratio:${D.ratio}}
 #wcx .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
@@ -335,7 +335,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     if (designOpen && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.22.2", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: "0.23.0", at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast("wcx-journal.json exporté");
   }
   function netHTML() {
@@ -801,13 +801,13 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
     const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false;
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div>
       ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" ? ` style="--bg:url('${esc(prox(c.image_url))}')"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini)}
       <div class="sb"><b title="Attaque"><span>${nf(c.atk)}</span><u>${IC_ATK}</u></b><b title="Défense"><u>${IC_DEF}</u><span>${nf(c.def)}</span></b></div>
-    </div><div class="sh"></div></div>`;
+    </div><div class="sh"></div>
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${e.starred ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
   const $ = s => root.querySelector(s);
   let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "img", dRar = "SR", dFin = "standard", dSize = "big";
@@ -1672,7 +1672,7 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
   #wcx .cd.i-full .top,#wcx .cd.i-full .nm,#wcx .cd.i-full .ca,#wcx .cd.i-full .tg{position:relative;z-index:1}#wcx .cd.i-full .nm{margin-top:auto;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}#wcx .cd.i-full .ca{color:#ffffffcc}#wcx .cd.i-full .sb{margin-top:0!important}#wcx .cd.i-full .sb b{background:rgba(255,255,255,.88);color:#1B1A17}
   #wcx .tg.td,#wcx .tg.ti{gap:.3em;align-items:center}#wcx .tg i.dt{flex:none;width:.95em;height:.95em;padding:0;border-radius:50%;background:var(--c);border:0}#wcx .tg i.ei{flex:none;padding:0;background:none;border:0;font-size:1.35em;line-height:1}
   #wcx .tg.ta2{flex-wrap:wrap}#wcx .tg i.more{font-weight:700;color:var(--soft)}
-  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .brow .bl{flex:none;width:78px;font:600 12px Inter,sans-serif;color:#8E8A82}#wcx .brow{align-items:center}#wcx .cd.mini .top .pr{font-size:1em}#wcx .cd.mini .sb b{padding:.2em .3em}
+  #wcx .cd.mini .pp{padding:.55em;gap:.3em}#wcx .cd.mini .top{font-size:.9em}#wcx .brow .bl{flex:none;width:78px;font:600 12px Inter,sans-serif;color:#8E8A82}#wcx .brow{align-items:center}#wcx .cd.mini .sb b{padding:.2em .3em}
   #wcx .sh{position:absolute;inset:.42em;pointer-events:none;border-radius:.55em;background:var(--shine);mix-blend-mode:var(--blend);opacity:var(--so)}
   @keyframes wcxfr{from{background-position:0 0}to{background-position:100% 0}}
   @keyframes wcxholo{from{background-position:0 0}to{background-position:100% 100%}}@keyframes wcxsw{0%{background-position:100% 0}100%{background-position:-100% 0}}@keyframes wcxtw{from{opacity:.35}to{opacity:1}}
@@ -1726,17 +1726,17 @@ ${sel} .rb{display:${z.rarb === false ? "none" : "inline-flex"}}
   /* style de la carte dans la fiche */
   #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}
   /* --- carte dessinée depuis le bas (0.20) --- */
-  #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}
+  #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}#wcx .cd{--pd:.6em}#wcx .cd.mini{--pd:.55em}
   #wcx .cd .pp{--bt:0em}
-  #wcx .cd .tw{position:absolute;top:calc(var(--pd) - .5em);height:1em;display:flex;align-items:center;left:calc(var(--pd) - .3em);right:calc(var(--pd) - .3em);z-index:3;pointer-events:none}
-  #wcx .cd.i-half .tw,#wcx .cd.i-full .tw{top:calc(var(--pd) * .8)}
+  #wcx .cd>.tw{position:absolute;top:calc(var(--fr,.42em) + var(--pd) - .3em);z-index:6;height:auto;display:flex;align-items:flex-start;left:calc(var(--fr,.42em) + var(--pd) - .3em);right:calc(var(--fr,.42em) + var(--pd) - .3em);pointer-events:none}#wcx .cd>.tw .top{position:relative!important;inset:auto!important;z-index:auto}
+  
   #wcx .cd .top .bdg{box-shadow:0 .1em .35em rgba(0,0,0,.35)}#wcx .cd .top .bdg.bk,#wcx .fmore .bdg.bk{background:rgba(17,19,22,.9);color:#F2EFE8;box-shadow:inset 0 0 0 .08em rgba(255,255,255,.22),0 .1em .35em rgba(0,0,0,.35)}
   #wcx .cd .top .trt{margin-left:auto;display:flex;align-items:center;gap:.35em}
   #wcx .cd .top .st{font-size:1.3em;line-height:1;color:#F7C548;background:linear-gradient(180deg,#FFE08A,#F2B32E 55%,#C98B12);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 .05em .12em rgba(0,0,0,.55))}
   #wcx .cd .top{position:relative;flex:1;min-height:0}#wcx .cd .top .nb{margin-left:0;color:#fff;background:rgba(17,19,22,.7);padding:.1em .45em;border-radius:99px}
 
   #wcx .cd .top .pr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;background:rgba(17,19,22,.84);color:#F5B544;box-shadow:inset 0 0 0 .13em #F5B544}
-  #wcx .cd .top .bdg.io{padding:.12em}#wcx .cd.mini .top .bdg:not(.rb){font-size:.8em}#wcx .cd .top .rb.bdg{font:inherit;line-height:1;padding:.15em .55em;letter-spacing:.05em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
+  #wcx .cd .top .bdg.io{padding:.12em}#wcx .cd.mini .top .bdg:not(.rb){font-size:.7em}#wcx .cd.mini .top .st{font-size:1.6em}#wcx .cd .top .rb.bdg,#wcx .cd .top .pr{height:1.64em;box-sizing:border-box;display:inline-flex;align-items:center;padding-top:0;padding-bottom:0;line-height:1}#wcx .cd .top .rb.bdg{font:800 1em/1 Inter,sans-serif;padding-left:.55em;padding-right:.55em;letter-spacing:.05em}#wcx .cd .top .pr{font-size:1em}#wcx .cd .top .bdg:not(.rb){font-size:.76em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
   #wcx .cd .im img{inset:-5px;width:calc(100% + 10px)!important;height:calc(100% + 10px)!important;max-width:none!important;max-height:none!important}
   #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
