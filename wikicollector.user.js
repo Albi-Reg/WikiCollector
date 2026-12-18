@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.24.0
+// @version      0.25.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -260,7 +260,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     try { const t = await rest("GET", `tags?select=*&user_id=eq.${u}&order=name.asc`, null, "return=representation"); if (Array.isArray(t)) { TAGS = t; store("tags", TAGS); } } catch (e) {}
   }
   /* exemplaires que le serveur refuse de modifier (403) : en vente aux enchères, d'après Gabriel (13/12) */
-  let LOCKED = load("locked", {});
+  let LOCKED = load("locked", {}), TUSE = load("tuse", {}); // TUSE : dernière pose de chaque étiquette depuis WikiUI
   const isLocked = id => !!LOCKED[id];
   function lockGuard(ids, err) {
     if (err && err.status === 403) {
@@ -274,6 +274,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     try { await setTag0(ucIds, tag, on); unlock(ucIds); } catch (e) { throw lockGuard(ucIds, e); }
   }
   async function setTag0(ucIds, tag, on) {
+    if (on) { TUSE[tag.id] = Date.now(); store("tuse", TUSE); }
     if (on) await rest("POST", "user_card_tags?on_conflict=user_card_id,tag_id", ucIds.map(id => ({ user_card_id: id, tag_id: tag.id })), "resolution=ignore-duplicates,return=minimal");
     else for (const id of ucIds) await rest("DELETE", `user_card_tags?user_card_id=eq.${id}&tag_id=eq.${tag.id}`);
     for (const id of ucIds) { const e = DB[id]; if (!e) continue; e.tags = (e.tags || []).filter(t => t.id !== tag.id); if (on) e.tags.push(tag); }
@@ -376,6 +377,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <div class="${a.sanctionAt ? "bad" : "ok"}"><small>Dernière sanction</small><b>${a.sanctionAt ? dt(a.sanctionAt) + (a.sanctionType ? " · " + esc(a.sanctionType) : "") : "aucune"}</b></div>
       <div><small>Solde</small><b>${a.balance != null ? nf(a.balance) + " W" : "—"}</b></div>
       <div><small>Paquets disponibles</small><b>${a.packs ?? "—"}</b></div>
+      <div><small>Enchères en cours</small><b>${a.auc ? a.auc.n + " / " + a.auc.max : "—"}</b></div>
       <div><small>Vérif. « humaine » paquets</small><b>${dt(a.humanAt)}</b></div>
     </div><p class="sm">Relevé ${ago(a.at)}, dans le profil chargé par WikiMasters.</p></div>`;
   }
@@ -415,7 +417,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function pkHTML() {
     const id = PKP.ids[PKP.i], e = DB[id]; if (!e) return "";
     const c = e.card, pr = priceOf(e);
-    return `<div class="pkbg"></div><div class="pkcol">${ficheTags(e).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
+    const prop = autoTags(e);
+    return `<div class="pkbg"></div><div class="pkcol">${prop.length ? `<button class="pkok" data-a="pkautook" aria-label="Valider les étiquettes automatiques">✓ Auto</button>` : ""}${ficheTags(e, prop).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
       <a class="pkb pkw" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
       <button class="pkb pw" data-a="pkprice" aria-label="Prix moyen">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
       <button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>
@@ -449,6 +452,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
+      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); } }).catch(() => {});
+      if (/\/api\/marketplace(\?|$)/.test(url) && String((init && init.method) || (input && input.method) || "GET").toUpperCase() === "POST") { // mise aux enchères faite sur le site : exemplaire verrouillé tout de suite
+        let cid = null; try { cid = JSON.parse(init && init.body || "{}").card_id; } catch (e) {}
+        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (UI.open) render(); } }).catch(() => {});
+      }
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
       }
@@ -820,7 +828,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}` : " i-auto";
     const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false;
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${ic}"><div class="pp">
-      ${hasImg(e) ? `<div class="im"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
+      ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       <div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini)}
@@ -837,13 +845,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
     const has = t => ids.length && ids.every(id => (DB[id].tags || []).some(x => x.id === t.id));
     const f = (tagSheet.q || "").toLowerCase();
-    return `<div class="scrim" data-a="tagx"></div><div class="sheet${ficheId ? "" : " float"}"><div class="grab"></div>
+    return `<div class="scrim" data-a="tagx"></div><div class="sheet tsh${ficheId ? "" : " float"}"><div class="grab"></div>
       <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
-      <div class="tools" style="padding:0 0 8px"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"></div>
-      <div class="row">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${has(t) ? "✓ " : ""}${esc(t.name)}</button>`).join("")}
+      <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${has(t) ? "✓ " : ""}${esc(t.name)}</button>`).join("")}
       ${f && !list.some(t => t.name.toLowerCase() === f) ? `<button class="chip add" data-a="tagnew">＋ Créer « ${esc(tagSheet.q)} »</button>` : ""}</div>
       ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
-      <div class="row end"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
+      <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
   }
   function pagerHTML(PI, total) {
     if (PI.pages < 2) return "";
@@ -897,7 +904,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.24.0";
+  const APPV = "0.25.0";
+  setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); toast(`Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente. WikiUI notera la mise en vente.`, 7000); } } catch (_) {} }, 2500);
+  try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
 
   const GP = {}; // page affichée dans chaque groupe déplié
@@ -1043,9 +1052,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         ${dirty() ? `<p class="sm svn">Non enregistré : ${v.id !== "tous" ? `<i>${IC.disk}</i> cette vue · ` : ""}＋ nouvelle vue</p>` : ""}</div></div></div>`;
   }
   /* ordre des étiquettes dans la colonne de la fiche (réglage joueurs) */
+  const TORDS = [["alpha", "Alphabétique"], ["mine", "Personnalisé"], ["recent", "Dernière utilisation"], ["count", "Nombre d'utilisations"]];
+  const tordMode = () => TORDS.some(x => x[0] === UI.tagord) ? UI.tagord : "alpha";
   function tagOrder(arr, on) {
-    const mode = UI.tagord === "mine" ? "mine" : "alpha", first = UI.tagfirst !== false, mine = UI.tagmine || [], pos = id => { const k = mine.indexOf(id); return k < 0 ? 1e6 : k; };
-    const cmp = mode === "alpha" ? (a, b) => a.name.localeCompare(b.name, "fr") : mode === "mine" ? (a, b) => pos(a.id) - pos(b.id) || b.n - a.n || a.name.localeCompare(b.name, "fr") : (a, b) => b.n - a.n || a.name.localeCompare(b.name, "fr");
+    const mode = tordMode(), first = UI.tagfirst !== false, mine = UI.tagmine || [], pos = id => { const k = mine.indexOf(id); return k < 0 ? 1e6 : k; };
+    const cmp = mode === "alpha" ? (a, b) => a.name.localeCompare(b.name, "fr") : mode === "recent" ? (a, b) => (TUSE[b.id] || 0) - (TUSE[a.id] || 0) || b.n - a.n || a.name.localeCompare(b.name, "fr") : mode === "mine" ? (a, b) => pos(a.id) - pos(b.id) || b.n - a.n || a.name.localeCompare(b.name, "fr") : (a, b) => b.n - a.n || a.name.localeCompare(b.name, "fr");
     return arr.sort((a, b) => (first && on ? on.has(b.id) - on.has(a.id) : 0) || cmp(a, b));
   }
   function allTagsUse() { const use = new Map(); for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); } for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t)); return [...use.values()]; }
@@ -1053,15 +1064,22 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const mode = UI.tagord || "use";
     const list = mode === "mine" ? tagOrder(allTagsUse(), null) : [];
     return `<div class="grp"><span>Étiquettes de la fiche</span><div class="row">${[["use", "Les plus utilisées"], ["alpha", "Alphabétique"], ["mine", "Mon ordre"]].map(([k, l]) => `<button class="chip${mode === k ? " on" : ""}" data-a="tagord" data-v="${k}">${l}</button>`).join("")}</div>
-      <div class="row"><button class="chip${UI.tagfirst !== false ? " on" : ""}" data-a="tagfirst" data-v="1">Étiquettes posées en tête</button><button class="chip${UI.tagfirst === false ? " on" : ""}" data-a="tagfirst" data-v="0">Ordre strict</button></div>
+      <div class="row"><button class="chip${UI.tagfirst !== false ? " on" : ""}" data-a="tagfirst" data-v="1">Étiquettes utilisées en tête</button><button class="chip${UI.tagfirst === false ? " on" : ""}" data-a="tagfirst" data-v="0">Ordre strict</button></div>
       ${mode === "mine" ? `<div class="tord">${list.map((t, i) => `<div><i style="--c:${esc(t.color)}"></i><span>${esc(t.name)}</span><small>${t.n}</small><button class="ic" data-a="tagmv" data-id="${t.id}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="ic" data-a="tagmv" data-id="${t.id}" data-d="1" ${i < list.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button></div>`).join("")}</div>` : ""}</div>`;
   }
-  function ficheTags(e) {
+  /* étiquettes automatiques des thèmes : proposées à la révélation, jamais envoyées sans validation ; un refus est mémorisé (THX) */
+  let THX = load("thx", {});
+  const autoOk = (e, tagId) => !THX[e.id + "|" + tagId] && !(e.tags || []).some(x => x.id === tagId);
+  function autoTags(e) { const out = []; for (const t of themesOf(e.card)) if (t.auto && tagById(t.auto) && autoOk(e, t.auto) && !out.some(x => x.id === t.auto)) out.push(tagById(t.auto)); return out; }
+  function autoRefuse(e, tagId) { if (themesOf(e.card).some(t => t.auto === tagId)) { THX[e.id + "|" + tagId] = 1; store("thx", THX); } }
+  function ficheTags(e, prop) {
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
     const list = tagOrder([...use.values()], on);
-    return list.map(t => { const em = t.name.match(EMO); return `<button class="ft${on.has(t.id) ? " on" : ""}${em ? " emo" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
+    const pr = new Set((prop || []).map(t => t.id));
+    if (pr.size) list.sort((a, b) => pr.has(b.id) - pr.has(a.id)); // propositions automatiques en tête
+    return list.map(t => { const em = t.name.match(EMO); return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : ""}${em ? " emo" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
   }
   /* historique des prix : courbe en fond du bandeau d'infos (semaines sans vente = trou) */
   function sparkSVG(H) {
@@ -1090,7 +1108,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
           <div class="facts">
             <a class="ib art" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire l'article sur Wikipédia" aria-label="Article Wikipédia">${IC.globe}</a>
             <button class="ib rcy" data-a="recycle1" ${e.starred ? "disabled" : ""} title="${e.starred ? "Carte en favori (verrouillée) : retire le favori pour la recycler" : "Recycler cette carte"}" aria-label="Recycler">♲</button>
-            ${pm ? (last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`}
+            ${pm ? (last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-long="sellsite" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`}
             <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button>
           </div></div>
         <div class="fcol"><div class="ftags">${ficheTags(e)}</div><button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button></div></div>
@@ -1146,7 +1164,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const sel = (c, lbl, opts, cur) => `<select class="fsel" data-c="${c}" aria-label="${lbl}">${opts.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<label class="fic${cs.img ? " own" : ""}" title="Format de l'image">${FMI[fm]}${sel("cimg", "Format de l'image de cette carte", [["", "Format : réglage général"], ["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]], cs.img || "")}</label>`
       + `<label class="fic${cs.fit ? " own" : ""}" title="Cadrage de l'image">${FTI[fit] || FTI.cover}${ANI[anc] ? `<b>${ANI[anc]}</b>` : ""}${sel("cfit", "Cadrage de l'image de cette carte", [["", "Cadrage : réglage général"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]], cs.fit ? cs.fit + "|" + (cs.anc || "center") : "")}</label>`
-      + `<label class="fic${cs.zoom ? " own" : ""}" title="Zoom de l'image">${ZMI}${zm > 1 ? `<b>${Math.round(zm * 100)}</b>` : ""}${sel("czoom", "Zoom de l'image de cette carte", [["", "Zoom : 100 %"], ["1.1", "110 %"], ["1.2", "120 %"], ["1.3", "130 %"], ["1.4", "140 %"], ["1.5", "150 %"]], cs.zoom ? String(cs.zoom) : "")}</label>`;
+      + `<label class="fic${cs.zoom ? " own" : ""}" title="Zoom de l'image">${ZMI}${zm !== 1 ? `<b>${Math.round(zm * 100)}</b>` : ""}${sel("czoom", "Zoom de l'image de cette carte", [["", "Zoom : 100 %"], ["0.7", "70 %"], ["0.8", "80 %"], ["0.9", "90 %"], ["1.1", "110 %"], ["1.2", "120 %"], ["1.3", "130 %"], ["1.4", "140 %"], ["1.5", "150 %"]], cs.zoom ? String(cs.zoom) : "")}</label>`;
   }
   function sampleFor(r) {
     const b = sampleBase(r); if (SAMPLE === "real") return b;
@@ -1245,18 +1263,17 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <h5>Mots-clés · <b class="thn">${themeCount(t)}</b> carte(s)</h5>
       <div class="row">${(t.kw || []).map((w, k) => `<button class="chip bw" data-a="thkwdel" data-id="${t.id}" data-k="${k}">${esc(w)} ✕</button>`).join("") || '<span class="sm">Ajoute des mots : footballeur, stade, Coupe du monde…</span>'}</div>
       <div class="tnew"><input type="text" class="thkw" data-c="thkw" data-id="${t.id}" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="thkwadd" data-id="${t.id}">Ajouter</button></div>
-      <div class="row"><button class="btn" data-a="thsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="thedit" data-id="">Fermer</button></div>
-      <h5>Étiquettes WikiMasters</h5>
-      <div class="row"><button class="btn ghost" data-a="th2tag" data-id="${t.id}">Créer une étiquette « ${esc(t.name)} » sur ses cartes</button></div>
-      <div class="row"><select class="thtags" multiple size="4" aria-label="Étiquettes à appliquer">${tags.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn ghost" data-a="thapply" data-id="${t.id}">Appliquer aux cartes du thème</button></div>
-      <div class="row"><button class="btn dz" data-a="thdel" data-id="${t.id}">Supprimer le thème</button></div></div>`;
+      <div class="row"><button class="btn" data-a="thsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="thedit" data-id="">Fermer</button><button class="btn dz thdz" data-a="thdel" data-id="${t.id}">Supprimer</button></div>
+      <h5>Étiquette automatique</h5>
+      <div class="row thar"><select class="fsel thauto" aria-label="Étiquette du thème"><option value="">Sélectionner un tag</option>${tags.map(x => `<option value="${x.id}" ${t.auto === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select><button class="btn ghost" data-a="thauto" data-id="${t.id}">Appliquer auto</button></div>
+      ${t.auto && tagById(t.auto) ? (() => { const n = themeCards(t).filter(e => autoOk(e, t.auto)).length; return `<p class="sm">« ${esc(tagById(t.auto).name)} » est proposée sur les nouvelles cartes du thème à leur révélation ; tu valides ou tu retires.</p>${n ? `<div class="row"><button class="btn ghost" data-a="thapply" data-id="${t.id}">Appliquer aux ${n} carte${n > 1 ? "s" : ""} déjà en collection</button></div>` : ""}`; })() : ""}</div>`;
   }
   function tagsMgmtHTML() {
-    const mode = UI.tagord === "mine" ? "mine" : "alpha", first = UI.tagfirst !== false;
-    const list = mode === "alpha" ? allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")) : tagOrder(allTagsUse(), null);
+    const mode = tordMode(), first = UI.tagfirst !== false;
+    const list = tagOrder(allTagsUse(), null);
     const sel = TEDIT && list.find(t => t.id === TEDIT);
-    return `<div class="tfix"><div class="tord1"><span>Ordre</span><button class="chip on" data-a="tagord" data-v="${mode === "alpha" ? "mine" : "alpha"}">${mode === "alpha" ? "Alphabétique" : "Personnalisé"} ⇄</button>
-        <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Posées en tête</label></div>
+    return `<div class="tfix"><div class="tord1"><span>Ordre</span><select class="fsel tosel" data-c="tagord" aria-label="Ordre des étiquettes">${TORDS.map(([k, l]) => `<option value="${k}" ${mode === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Utilisés en tête</label></div>
       ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">${IC.atop}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">${IC.aup}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">${IC.adn}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">${IC.abot}</button></div>` : ""}
       ${sel ? tagEditHTML(sel, list) : ""}</div>
       <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
@@ -1343,7 +1360,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (k === "k-c") { const by = {}; for (const e of L) { const r = rarOf(e); by[r] = (by[r] || 0) + (e.count || 1); } return `<div class="pdx">${RAR.slice().reverse().map(r => `<span><b class="bt-${r}">${r}</b>${nf(by[r] || 0)}</span>`).join("")}</div>`; }
     if (k === "k-w") { const h = load("balh", []); if (!h.length) return `<div class="pdx"><span>Pas encore de relevé.</span></div>`; const mn = Math.min(...h.map(x => x.b)); return `<div class="pdx"><span>min ${nf(mn)}</span><span>max ${nf(Math.max(...h.map(x => x.b)))}</span><span>${h.length} relevés depuis le ${new Date(h[0].t).toLocaleDateString("fr-FR")}</span>${h.length > 1 ? sparkSVG(h.slice(-40).map(x => x.b)) : ""}</div>`; }
     if (k === "k-p") return `<div class="pdx"><span>${a.packs != null ? nf(a.packs) + " paquet(s) disponible(s)" : "Paquets disponibles : inconnu"}</span>${a.humanAt ? `<span>Vérification anti-robot : ${ago(Date.parse(a.humanAt) || a.humanAt)}</span>` : ""}</div>`;
-    if (k === "k-d") { const d = {}; for (const e of L) { const t = (e.obtained_at || "").slice(0, 10); if (t) d[t] = (d[t] || 0) + 1; } const keys = Object.keys(d).sort().slice(-7); return `<div class="pdx">${keys.map(x => `<span>${x.slice(8, 10)}/${x.slice(5, 7)} · <b>${d[x]}</b></span>`).join("") || "<span>—</span>"}</div>`; }
+    if (k === "k-d") { const d = {}; for (const e of L) { const t = (e.obtained_at || "").slice(0, 10); if (t) d[t] = (d[t] || 0) + 1; } const keys = Object.keys(d).sort().slice(-7); if (!keys.length) return `<div class="pdx"><span>—</span></div>`; const mx = Math.max(...keys.map(x => d[x])); return `<div class="pbars">${keys.map(x => `<div><b>${d[x]}</b><i style="height:${Math.max(4, Math.round(d[x] / mx * 72))}%"></i><small>${x.slice(8, 10)}/${x.slice(5, 7)}</small></div>`).join("")}</div>`; }
     if (k === "k-v") { const top = L.map(e => [e, priceOf(e)]).filter(x => x[1] && x[1].avg).sort((x, y) => y[1].avg - x[1].avg).slice(0, 5); return top.length ? `<div class="pdx">${top.map(([e, p]) => `<span>${esc(e.card.wikipedia_title)} · <b>${nf(p.avg)} W</b></span>`).join("")}</div>` : `<div class="pdx"><span>Aucun prix connu : touche ₩ dans une fiche.</span></div>`; }
     return "";
   }
@@ -1445,7 +1462,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "fiche": ficheId = el.dataset.id; if (!TAGS.length) loadTags().then(() => { if (ficheId) render(); }); break;
       case "ftag": {
         if (busy || !ficheId) return; const e = DB[ficheId]; const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
-        const on = !(e.tags || []).some(t => t.id === tag.id); busy = true;
+        const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true;
         const sc = root.querySelector(".ftags"), y = sc ? sc.scrollTop : 0;
         setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
         return;
@@ -1458,8 +1475,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "pktag": {
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return;
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
-        const on = !(e.tags || []).some(t => t.id === tag.id); busy = true; pkRender();
+        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); pkRender(); toast(`« ${tag.name} » ne sera plus proposée pour cette carte`); return; } // toucher une proposition = la refuser
+        const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true; pkRender();
         setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => toast(on ? `« ${tag.name} » ajoutée` : `« ${tag.name} » retirée`)).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); });
+        return;
+      }
+      case "pkautook": {
+        const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; pkRender();
+        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ ${prop.map(t => "« " + t.name + " »").join(", ")} posée${prop.length > 1 ? "s" : ""}`)).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); });
         return;
       }
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
@@ -1510,6 +1533,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "dtst": D[dSize].tags = true; D[dSize].tstyle = el.dataset.v; saveDesign(); applyDesign(); break;
       case "dimg": D[dSize][el.dataset.k] = el.dataset.v; saveDesign(); applyDesign(); break;
       case "dsample": SAMPLE = el.dataset.v; break;
+      case "sellsite": { // appui long sur ₩ : vendre sur WikiMasters (la vente se fait dans la fenêtre du site)
+        const e = ficheId && DB[ficheId]; if (e) { try { sessionStorage.setItem("wcx:sell", e.card.wikipedia_title); } catch (_) {} }
+        if (ACC && ACC.auc && ACC.auc.n >= ACC.auc.max) toast(`Déjà ${ACC.auc.n} enchères en cours sur ${ACC.auc.max} possibles.`, 4000);
+        UI.open = false; saveUI(); designOpen = false; ficheId = null; render(); location.assign("/collection"); return;
+      }
       case "dcopy": { // réglage de base à intégrer au script : copié pour être collé à Claude
         const fin = el.dataset.k === "fin", txt = `WikiUI ${APPV} · design ${fin ? "finition " + dFin + " (" + FINS[dFin] + ")" : "cadre " + dRar} :\n` + JSON.stringify(fin ? { fin: { [dFin]: D.fin[dFin] } } : { rar: { [dRar]: D.rar[dRar] } });
         const ok = () => toast("Copié : à coller à Claude"), ko = () => { try { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); ok(); } catch (e) { toast("Copie impossible"); } };
@@ -1549,8 +1577,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         if (!confirm(`${ex ? "Poser l'étiquette existante" : "Créer l'étiquette"} « ${t.name} » sur ${ids.length} carte(s) ?`)) return; busy = true; toast("Étiquetage en cours…");
         (ex ? Promise.resolve(ex) : createTag((t.emo ? t.emo : "") + t.name)).then(async tag => { for (const part of chunks(ids, 200)) await setTag(part, { id: tag.id, name: tag.name, color: tag.color }, true); return tag; })
           .then(tag => { patchCardsAdd(ids, tag); toast(`✓ « ${tag.name} » posée sur ${ids.length} carte(s)`); }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
-      case "thapply": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), sel = [...el.closest(".tedit").querySelectorAll(".thtags option:checked")].map(o => tagById(o.value)).filter(Boolean); if (!t) return; if (!sel.length) { toast("Choisis au moins une étiquette."); return; }
-        const ids = themeCards(t).map(e => e.id); if (!ids.length) { toast("Aucune carte dans ce thème."); return; }
+      case "thauto": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const v = el.closest(".tedit").querySelector(".thauto").value; if (v) t.auto = v; else delete t.auto; saveUI(); toast(v ? `Auto : « ${(tagById(v) || {}).name} » sera proposée à la révélation` : "Étiquette automatique retirée"); break; }
+      case "thapply": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), sel = t && t.auto && tagById(t.auto) ? [tagById(t.auto)] : []; if (!t) return; if (!sel.length) { toast("Choisis d'abord l'étiquette du thème."); return; }
+        const ids = themeCards(t).filter(e => autoOk(e, t.auto)).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter."); return; }
         if (!confirm(`Poser ${sel.map(x => "« " + x.name + " »").join(", ")} sur les ${ids.length} carte(s) du thème « ${t.name} » ?`)) return; busy = true; toast("Étiquetage en cours…");
         (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.length} étiquette(s) posée(s) sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
       case "rsec": { UI.rsec = UI.rsec || {}; UI.rsec[el.dataset.v] = UI.rsec[el.dataset.v] === false; saveUI(); break; }
@@ -1654,7 +1683,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pkw{left:8px;bottom:calc(var(--cby,90px) - 22px)}
   #wcx .pkb.pw{right:var(--pwr,6px);max-width:calc(var(--cbr,90px) - 8px);bottom:calc(var(--cby,90px) - 20px);width:auto;min-width:44px;height:40px;padding:0 14px;border-radius:20px;color:#F5B544;box-shadow:inset 0 0 0 1.5px #F5B54488,0 6px 18px rgba(0,0,0,.45)}#wcx .pkb.pw small{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;color:#F2EFE8}
   #wcx .pktg{right:6px;bottom:calc(var(--pky,150px) - 2px);width:48px;height:48px;border:1.5px solid transparent;background:linear-gradient(#1C1F24,#1C1F24) padding-box,linear-gradient(135deg,#FF8A8E,#F5B544,#7BD88F,#6FB7FF,#C49BFF) border-box}#wcx .pktg svg{width:21px;height:21px}
-  #wcx .pks{inset:0;z-index:2147483647}#wcx.lefty .pkbg,#wcx.lefty .pkcol{right:auto;left:5px}#wcx.lefty .pkcol{align-items:flex-start}#wcx.lefty .pkcol .ft{margin-right:0;margin-left:4px}#wcx.lefty .pkcol .ft.emo{margin-left:6px}#wcx.lefty .pktg{right:auto;left:6px}#wcx.lefty .pkb.pw{right:auto;left:var(--pwr,6px)}#wcx.lefty .pkw{left:auto;right:8px}@keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}#wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
+  #wcx .pks{inset:0;z-index:2147483647}#wcx.lefty .pkbg,#wcx.lefty .pkcol{right:auto;left:5px}#wcx.lefty .pkcol{align-items:flex-start}#wcx.lefty .pkcol .ft{margin-right:0;margin-left:4px}#wcx.lefty .pkcol .ft.emo{margin-left:6px}#wcx.lefty .pkok{align-self:flex-start;margin:0 0 2px 4px}#wcx.lefty .pktg{right:auto;left:6px}#wcx.lefty .pkb.pw{right:auto;left:var(--pwr,6px)}#wcx.lefty .pkw{left:auto;right:8px}@keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}#wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:#2A2414;color:#F5B544;font:600 12px/1.4 Inter,sans-serif}#wcx .tile .kp.lk{background:#2A2414;color:#F5B544}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}#wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
   #wcx .tnew{display:flex;gap:8px;margin-top:8px}#wcx .tnew input{flex:1;min-width:0;height:44px;border:1px solid #2E333A;border-radius:12px;background:#1C1F24;color:#F2EFE8;font:15px Inter,sans-serif;padding:0 12px}
@@ -1757,7 +1786,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx textarea.css{width:100%;min-height:140px;background:#0D0F12;color:#DCE6F0;border:1px solid #2E333A;border-radius:10px;padding:10px;font:12px/1.45 Menlo,ui-monospace,monospace}
   /* panneau affichage */
   #wcx .scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
-  #wcx .sheet{position:absolute;left:0;right:0;bottom:0;max-height:82%;overflow-y:auto;background:#16191D;border-radius:18px 18px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom))}
+  #wcx .sheet{position:absolute;left:0;right:0;bottom:var(--kb,0px);max-height:82%;overflow-y:auto;background:#16191D;border-radius:18px 18px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom))}
   #wcx .sheet.vs{display:flex;flex-direction:column;overflow:hidden;padding:0;max-height:88%}
   #wcx .shead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 8px;border-bottom:1px solid #262A30}#wcx .shead b{display:block;font-size:15px}#wcx .shead small{color:#8E8A82;font-size:12px}
   #wcx .sbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
@@ -1779,7 +1808,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .qbar{flex:none;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#2A2416;color:#F5B544;font-size:12px}#wcx .qbar b{font-size:13px}#wcx .qbar span{flex:1;color:#D8C9A0}#wcx .qbar .chip{padding:5px 10px;font-size:12px}
   #wcx .chip.qchip{color:#F5B544;border-color:#F5B54477}
   /* style de la carte dans la fiche */
-  #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}#wcx .fic{position:relative;flex:none;width:38px;height:34px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;display:flex;align-items:center;justify-content:center;gap:1px}#wcx .fic .fsel{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;padding:0;border:0}#wcx .fic b{font:800 10px Inter,sans-serif;margin-left:-2px}#wcx .fic.own{border-color:#F5B544;color:#F5B544}#wcx .cd .im img{transform:scale(var(--zm,1));transform-origin:50% var(--zo,50%)}
+  #wcx .fstyle{flex:none;display:flex;align-items:center;gap:8px;padding-top:10px}#wcx .fsel{flex:none;max-width:96px;height:34px;padding:0 6px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;font:600 12px Inter,sans-serif}#wcx .fic{position:relative;flex:none;width:38px;height:34px;border-radius:17px;border:1px solid #2E333A;background:#1C1F24;color:#E6E2DA;display:flex;align-items:center;justify-content:center;gap:1px}#wcx .fic .fsel{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;padding:0;border:0}#wcx .fic b{font:800 10px Inter,sans-serif;margin-left:-2px}#wcx .cd .im.zo img{z-index:1}#wcx .sheet.tsh{display:flex;flex-direction:column;overflow:hidden;max-height:calc(88% - var(--kb,0px))}#wcx .tsh .tsl{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:flex-start;padding-bottom:6px}#wcx .tsh .tsb{flex:none;display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid #2A2E35;margin-top:4px}#wcx .tsh .tsb .q{flex:1;min-width:0}#wcx .tsh .tsb .btn{flex:none}#wcx .sheet.float.tsh{bottom:calc(10px + env(safe-area-inset-bottom) + var(--kb,0px))}#wcx button,#wcx .ib,#wcx [data-long],#wcx .chip,#wcx .pb{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#wcx .tosel{max-width:none;height:34px;padding:0 10px}#wcx .ft.prop{border-style:dashed!important;background:color-mix(in srgb,var(--c) 30%,transparent)!important;animation:wcxpulse 1.6s ease-in-out infinite}@keyframes wcxpulse{50%{opacity:.6}}#wcx .pkok{flex:none;align-self:flex-end;margin:0 4px 2px 0;padding:0 10px;height:28px;border-radius:15px;border:0;background:#F5B544;color:#111316;font:800 12px Inter,sans-serif}#wcx .thdz{margin-left:auto}#wcx .thar .fsel{flex:1;max-width:none}#wcx .fic.own{border-color:#F5B544;color:#F5B544}#wcx .cd .im img{transform:scale(var(--zm,1));transform-origin:50% var(--zo,50%)}
   /* --- carte dessinée depuis le bas (0.20) --- */
   #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em)}#wcx .cd.mini .pp{--pd:.55em;--g:.3em}#wcx .cd{--pd:.6em}#wcx .cd.mini{--pd:.55em}
   #wcx .cd .pp{--bt:0em}
@@ -1794,11 +1823,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .cd .top .bdg.io{padding:.12em}#wcx .cd.mini .top .bdg:not(.rb){font-size:.7em}#wcx .cd.mini .top .st{font-size:1.6em}#wcx .cd .top .rb.bdg,#wcx .cd .top .pr{height:1.64em;box-sizing:border-box;display:inline-flex;align-items:center;padding-top:0;padding-bottom:0;line-height:1}#wcx .cd .top .rb.bdg{font:800 1em/1 Inter,sans-serif;padding-left:.55em;padding-right:.55em;letter-spacing:.05em}#wcx .cd .top .pr{font-size:1em}#wcx .cd .top .bdg:not(.rb){font-size:.76em}#wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0!important;min-height:0;aspect-ratio:auto!important;max-height:none!important;margin:0!important}
   #wcx .cd .im img{inset:-5px;width:calc(100% + 10px)!important;height:calc(100% + 10px)!important;max-width:none!important;max-height:none!important}
-  #wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
+  #wcx .cd .im.zo::before,#wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}#wcx .cd.fit-contain .im img{inset:0;width:100%!important;height:100%!important;object-fit:contain;z-index:1}
   #wcx .cd.an-top .im img{object-position:50% 0}#wcx .cd.an-bottom .im img{object-position:50% 100%}
   #wcx .cd .nm,#wcx .cd .ca,#wcx .cd .tg,#wcx .cd .sb{flex:none;margin-top:0!important;position:relative}
   #wcx .cd .sb{gap:var(--g,.35em)}
-  #wcx .cd.i-half .im{flex:1 1 0!important;aspect-ratio:auto!important;min-height:0;margin:calc(-1 * var(--pd)) calc(-1 * var(--pd)) .15em!important;border-radius:0}
+  #wcx .cd.i-half .im{flex:1 1 0!important;aspect-ratio:auto!important;min-height:0;margin:calc(var(--pd) / -3) calc(var(--pd) / -3) .05em!important;border-radius:0}
   #wcx .cd.i-full .im{position:absolute!important;inset:0;flex:none!important;border-radius:0;z-index:0}#wcx .cd.i-full .nm{margin-top:auto!important}
   #wcx .cd::before,#wcx .cd::after{border-radius:inherit}#wcx .pp,#wcx .sh{-webkit-mask-image:-webkit-radial-gradient(white,black);isolation:isolate}
   #wcx .tile .kp.lk{position:absolute;left:8%;right:8%;top:40%;z-index:5;margin:0;box-shadow:0 4px 12px rgba(0,0,0,.5)}
@@ -1819,7 +1848,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .hd .ic.xr{background:#3A1E22;color:#FFB4B8}#wcx .hd .pfb{border-radius:50%;overflow:hidden;padding:0;display:grid;place-items:center}#wcx .hd .pfb img{width:100%;height:100%;object-fit:cover;display:block}#wcx .hd .pfb span{font:700 18px Inter,sans-serif;color:#F5B544}
   #wcx .prof .phead{align-items:flex-start}#wcx .prof .phead>div{flex:1;min-width:0}#wcx .prof .psy{flex:none;margin-top:38px;background:#22262C}
   #wcx .pb{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}#wcx .pb.open{box-shadow:inset 0 0 0 1.5px #F5B54488}#wcx .pshint{margin:6px 2px 0}
-  #wcx .psd{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#1C1F24;font:500 13px Inter,sans-serif;color:#E6E2DA}#wcx .psd b{font-weight:700}#wcx .psd b[class^="bt-"]{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--fg);font-size:11px}#wcx .psd svg{width:100%;height:40px}#wcx .psd{flex-direction:column;align-items:stretch;gap:10px}#wcx .pdx{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}#wcx .pdx:empty{display:none}#wcx .pchoose small{display:block;margin-bottom:6px;color:#8E8A82;font-size:11px;text-transform:uppercase;letter-spacing:.06em}#wcx .pchoose .row{gap:6px}#wcx .pchoose .chip{padding:5px 10px;font-size:12px}
+  #wcx .psd{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#1C1F24;font:500 13px Inter,sans-serif;color:#E6E2DA}#wcx .psd b{font-weight:700}#wcx .psd b[class^="bt-"]{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--fg);font-size:11px}#wcx .psd svg{width:100%;height:40px}#wcx .psd{flex-direction:column;align-items:stretch;gap:10px}#wcx .pdx{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;position:relative}#wcx .pdx .spark{position:relative;inset:auto;display:block;flex:1 0 100%;height:44px}#wcx .pbars{display:flex;align-items:flex-end;gap:6px;height:118px}#wcx .pbars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}#wcx .pbars i{display:block;width:100%;max-width:34px;border-radius:6px 6px 2px 2px;background:linear-gradient(#9EE0B8,#4C9C6E);opacity:.85}#wcx .pbars b{font:700 11px "JetBrains Mono",monospace;color:#CFEAD8}#wcx .pbars small{font:600 10px Inter,sans-serif;color:#8E8A82}#wcx .pbars>div>i{flex:none}#wcx .pdx:empty{display:none}#wcx .pchoose small{display:block;margin-bottom:6px;color:#8E8A82;font-size:11px;text-transform:uppercase;letter-spacing:.06em}#wcx .pchoose .row{gap:6px}#wcx .pchoose .chip{padding:5px 10px;font-size:12px}
   #wcx .sfoot .vsv:disabled{opacity:.35}#wcx .sfoot .ic{font-size:20px}#wcx .sfoot .svn{flex:1 1 100%;order:-1;margin:0;color:#F5B544}#wcx .sfoot .svn svg{vertical-align:-3px}
   #wcx .tfix .tmv{display:flex;gap:6px;margin:6px 0 2px}#wcx .tfix .tmv .mv{flex:1;height:34px;border-radius:10px;border:0;background:#22262C;color:#E6E2DA;font:700 17px Inter,sans-serif}
   #wcx .tmg.fl{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-content:flex-start;padding:4px 2px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -1940,6 +1969,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (t.dataset && t.dataset.c === "tagord") { const v = t.value; if (v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(x => x.id); UI.tagord = v; saveUI(); render(); return; }
       if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit" || t.dataset.c === "czoom") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
         if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else if (t.dataset.c === "czoom") { if (t.value) o.zoom = +t.value; else delete o.zoom; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }
         if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); render(); return; }
