@@ -17,6 +17,10 @@ const SANS_ANIM = "#wcx *,#wcx *::before,#wcx *::after{animation:none!important;
 const clic = (p, sel) => p.locator(sel).first().evaluate(el => el.click());
 const voir = (p, sel) => p.locator(sel).first().evaluate(el => el.scrollIntoView({ block: "start" }));
 const pause = (p, ms = 350) => p.waitForTimeout(ms);
+const appuiLong = (p, sel) => p.locator(sel).first().evaluate(el => new Promise(ok => { const o = { bubbles: true, pointerId: 1, isPrimary: true }; el.dispatchEvent(new PointerEvent("pointerdown", o)); setTimeout(() => { el.dispatchEvent(new PointerEvent("pointerup", o)); ok(); }, 800); }));
+const choisir = (p, sel, val) => p.locator(sel).first().evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, val);
+const ouvrirProfil = async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 700); };
+const ouvrirFiche = async (p, n = 0) => { await ouvrirCollection(p); await p.locator('#wcx [data-a="fiche"]').nth(n).evaluate(el => el.click()); await pause(p, 600); };
 async function ouvrirCollection(p) { await clic(p, 'nav a[href="/collection"]'); await p.waitForSelector("#wcx .tile", { timeout: 8000 }); await pause(p, 900); }
 
 // chaque écran : réglages enregistrés au départ (localStorage wcx:…), page de départ, puis gestes dans la surcouche
@@ -35,6 +39,15 @@ const SCENES = {
   "interface": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 600); await voir(p, '[data-a="rsec"][data-v="ui"]'); await pause(p, 600); } },
   "fond-raye": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-a="vbg"][data-v="rayures"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p, 600); } },
   "paquet": { start: "/pulls", go: async p => { await pause(p, 1800); } },
+  "paquet-gaucher": { start: "/pulls", ui: { hand: "left" }, go: async p => { await pause(p, 1800); } },
+  "collection-groupee": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-k="group"][data-v="rarity"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p); await clic(p, '[data-a="fold"]'); await pause(p, 600); } },
+  "fiche-fullart": { go: async p => { await ouvrirFiche(p, 1); await choisir(p, 'select[data-c="cimg"]', "full"); await pause(p, 500); } },
+  "fiche-demi-adapte": { go: async p => { await ouvrirFiche(p, 2); await choisir(p, 'select[data-c="cimg"]', "half"); await pause(p); await choisir(p, 'select[data-c="cfit"]', "contain|top"); await pause(p); await choisir(p, 'select[data-c="czoom"]', "0.8"); await pause(p, 500); } },
+  "fiche-sans-image": { go: async p => { await ouvrirFiche(p, 3); } },
+  "fiche-colonnes": { ui: { fbv: ["tags", "acts", "style"], ftn: 2, hand: "left" }, go: async p => { await ouvrirFiche(p, 4); } },
+  "profil-details": { go: async p => { await ouvrirProfil(p); await appuiLong(p, '[data-long="pstat"]'); await pause(p, 500); } },
+  "reglages-etiquette": { go: async p => { await ouvrirProfil(p); await clic(p, '[data-a="tedit"][data-id]'); await pause(p, 500); } },
+  "reglages-theme": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure", "papier"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirProfil(p); await voir(p, '[data-a="rsec"][data-v="themes"]'); await clic(p, '[data-a="thedit"][data-id="tha"]'); await pause(p, 500); } },
 };
 
 const browser = await chromium.launch();
