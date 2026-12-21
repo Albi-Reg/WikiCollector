@@ -33,6 +33,7 @@ for f in sorted(os.listdir(a)):
         if k not in sa or k not in sb:
             diffs.append((k, "(élément " + ("en plus" if k in sb else "disparu") + ")", "", "")); continue
         for p in sorted(set(sa[k]) | set(sb[k])):
+            if p.startswith("--") and p not in sa[k]: continue  # nouvelle variable CSS : seul son effet compte
             if sa[k].get(p) != sb[k].get(p):
                 diffs.append((k, p, sa[k].get(p), sb[k].get(p)))
     total += (px != 0) + len(diffs)
