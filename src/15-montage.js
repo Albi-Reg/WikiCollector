@@ -82,9 +82,9 @@
     root.addEventListener("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
-    root.addEventListener("scroll", ev => { // rebond iOS en haut de la liste : la barre du haut s'étend (scrollTop négatif)
+    root.addEventListener("scroll", ev => { // rebond iOS en haut de la liste (scrollTop négatif) : le bloc du haut s'étire de --ov (styles.css)
       const b = ev.target; if (!b || !b.classList || !b.classList.contains("body")) return; const a = b.closest(".app"); if (!a) return;
-      const o = Math.max(0, -b.scrollTop); a.style.setProperty("--ov", o + "px"); if (o) a.style.setProperty("--ovt", b.offsetTop + "px");
+      a.style.setProperty("--ov", Math.max(0, -b.scrollTop) + "px");
     }, true);
     root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
     root.addEventListener("touchend", ev => { if (sx == null) return; const dx = ev.changedTouches[0].clientX - sx, dy = ev.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) act("nav", { dataset: { d: dx < 0 ? 1 : -1 } }); }, { passive: true });

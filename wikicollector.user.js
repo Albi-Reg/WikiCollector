@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.28.1
+// @version      0.29.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -996,7 +996,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.28.1";
+  const APPV = "0.29.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
@@ -2461,11 +2461,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .app.vbg .views{background:linear-gradient(rgba(17,19,22,.84) 22%,rgba(17,19,22,.6) 52%,rgba(17,19,22,.25) 80%,rgba(17,19,22,0))}
   #wcx .app.vbg .dock{background:linear-gradient(0deg,rgba(17,19,22,.84) calc(env(safe-area-inset-bottom) + 18px),rgba(17,19,22,.6) calc(env(safe-area-inset-bottom) + 40px),rgba(17,19,22,.25) calc(env(safe-area-inset-bottom) + 64px),rgba(17,19,22,0))}
   #wcx .ths .tedit{margin-top:8px}
-  #wcx .app::after{content:"";position:absolute;left:0;right:0;top:var(--ovt,0px);height:var(--ov,0px);background:var(--w-fond);z-index:5;pointer-events:none}
   /* rebond en haut : la barre du haut s'étend */
-  #wcx .app.vbg::after{background:rgba(17,19,22,.84)}
   #wcx .ft.prop.alt{animation:none;opacity:.55;background:transparent!important}
   #wcx .kwh b{color:var(--w-or)}
+  /* rebond iOS en haut de la liste (--ov = hauteur du rebond, posée en JS) : le dernier élément du bloc du haut (en-tête, ou bandeau de synchro s'il est affiché) s'étire vers le bas ; la marge négative laisse la liste à sa place */
+  #wcx .app.vbg .hd:has(+ .body),#wcx .app.vbg .bar:has(+ .body){position:relative;z-index:6;margin-bottom:calc(0px - var(--ov,0px))}
+  #wcx .app.vbg .hd:has(+ .body){padding-bottom:calc(8px + var(--ov,0px))}
+  #wcx .app.vbg .bar:has(+ .body){padding-bottom:calc(10px + var(--ov,0px))}
   /* --- END 0.26 --- */
   `;
 
@@ -2552,9 +2554,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     root.addEventListener("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
-    root.addEventListener("scroll", ev => { // rebond iOS en haut de la liste : la barre du haut s'étend (scrollTop négatif)
+    root.addEventListener("scroll", ev => { // rebond iOS en haut de la liste (scrollTop négatif) : le bloc du haut s'étire de --ov (styles.css)
       const b = ev.target; if (!b || !b.classList || !b.classList.contains("body")) return; const a = b.closest(".app"); if (!a) return;
-      const o = Math.max(0, -b.scrollTop); a.style.setProperty("--ov", o + "px"); if (o) a.style.setProperty("--ovt", b.offsetTop + "px");
+      a.style.setProperty("--ov", Math.max(0, -b.scrollTop) + "px");
     }, true);
     root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
     root.addEventListener("touchend", ev => { if (sx == null) return; const dx = ev.changedTouches[0].clientX - sx, dy = ev.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) act("nav", { dataset: { d: dx < 0 ? 1 : -1 } }); }, { passive: true });
