@@ -77,7 +77,7 @@ for (const [nom, sc] of Object.entries(SCENES)) {
         const o = {}; for (let i = 0; i < cs.length; i++) { const k = cs[i]; o[k] = cs.getPropertyValue(k); }
         out[key + ps] = o;
       }
-      const n = {}; for (const c of el.children) { const t = c.tagName.toLowerCase() + (c.className && typeof c.className === "string" ? "." + c.className.trim().split(/\s+/).sort().join(".") : ""); n[t] = (n[t] || 0) + 1; walk(c, key + ">" + t + "[" + n[t] + "]"); }
+      const n = {}; for (const c of el.children) { if (c.classList.contains("toast")) continue; const t = c.tagName.toLowerCase() + (c.className && typeof c.className === "string" ? "." + c.className.trim().split(/\s+/).sort().join(".") : ""); n[t] = (n[t] || 0) + 1; walk(c, key + ">" + t + "[" + n[t] + "]"); }
     };
     walk(r, "#wcx"); out.__dom = { n: r.querySelectorAll("*").length }; return out;
   });

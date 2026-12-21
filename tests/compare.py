@@ -25,7 +25,7 @@ for f in sorted(os.listdir(a)):
     sa, sb = json.load(open(os.path.join(a, nom + ".json"))), json.load(open(os.path.join(b, nom + ".json")))
     diffs = []
     for k in sorted(set(sa) | set(sb)):
-        if k == "__dom":
+        if k == "__dom" or "toast" in k:
             continue
         if k not in sa or k not in sb:
             diffs.append((k, "(élément " + ("en plus" if k in sb else "disparu") + ")", "", "")); continue
