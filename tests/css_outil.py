@@ -97,7 +97,7 @@ def co_classes():
     if _CO is not None: return _CO
     import glob, json
     _CO = []
-    for f in glob.glob("tests/out/ref/*.json"):
+    for f in [g for g in glob.glob("tests/out/ref/*.json") if not g.endswith(".match.json")]:
         for k in json.load(open(f)):
             seg = k.split(">")[-1].split("::")[0]
             seg = re.sub(r"\[\d+\]$", "", seg)
@@ -117,12 +117,36 @@ def subject(sel):
     cls = set(re.findall(r"\.([\w-]+)", base))
     return tag, cls, pe
 
+_MATCH = None
+def matches():
+    """{sélecteur : [ensemble d'éléments visés par écran]} relevé par le navigateur au banc de référence."""
+    global _MATCH
+    if _MATCH is None:
+        import glob, json
+        _MATCH = {}
+        for f in sorted(glob.glob("tests/out/ref/*.match.json")):
+            for k, v in json.load(open(f)).items(): _MATCH.setdefault(k, []).append(set(v or []))
+    return _MATCH
+
+def nsel(x): return re.sub(r"\s*([>+~])\s*", r"\1", re.sub(r"\s+", " ", x.replace('"', "").replace("'", ""))).strip()
+
 def may_meet(s1, s2):
+    M = matches()
     for x in split_sel(s1):
         for y in split_sel(s2):
+            mx, my = M.get(nsel(x)), M.get(nsel(y))
+            if mx and my and any(mx) and any(my) and len(mx) == len(my):
+                if any(a & b for a, b in zip(mx, my)): return True
+                continue  # vus tous les deux au banc, jamais sur le même élément
             t1, c1, p1 = subject(x); t2, c2, p2 = subject(y)
             if p1 != p2: continue
             if t1 and t2 and t1.lower() != t2.lower(): continue
+            if t1 and not t2 and c2:
+                tg = tags_of(y)
+                if tg is not None and t1.lower() not in tg: continue
+            if t2 and not t1 and c1:
+                tg = tags_of(x)
+                if tg is not None and t2.lower() not in tg: continue
             if not c1 or not c2: return True
             need = c1 | c2
             if any(need <= s for s in co_classes()): return True
@@ -187,6 +211,78 @@ def nettoie(items):
                 return n + nettoie(items)  # une modification à la fois, puis on recalcule tout
     return n
 
+# --- !important : lesquels servent vraiment ? ---------------------------------------------------
+INLINE = {"background", "font", "height", "object", "transform", "line", "overflow", "pointer", "transition", "position", "inset", "width", "opacity", "z"}
+PREFLIGHT_TAGS = {"img", "svg", "video", "canvas", "button", "input", "select", "textarea", "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "a", "b", "strong", "figure", "hr", "pre", "blockquote", "dl", "dd", "optgroup"}
+
+def design_fams():
+    """Familles de propriétés écrites par le CSS généré en JS (designCSS, sizeCSS…) : feuille chargée après styles.css."""
+    import glob
+    t = "".join(open(f, encoding="utf8").read() for f in glob.glob("src/*.js"))
+    out = set()
+    for m in re.finditer(r"`([^`]*)`", t):
+        if "{" in m.group(1): out |= {family(x) for x in re.findall(r"(?<![\w$.-])(-?[a-z][a-z-]*)\s*:", m.group(1))}
+    return out
+
+_OBS = None
+def observed():
+    """[(balise, classes, style en ligne)] de tous les éléments vus au banc de référence."""
+    global _OBS
+    if _OBS is None:
+        import glob, json
+        _OBS = []
+        for f in [g for g in glob.glob("tests/out/ref/*.json") if not g.endswith(".match.json")]:
+            for k, v in json.load(open(f)).items():
+                if "::" in k or k == "__dom": continue
+                seg = re.sub(r"\[\d+\]$", "", k.split(">")[-1]); parts = seg.split(".")
+                _OBS.append((parts[0], set(parts[1:]), v.get("@style", "")))
+    return _OBS
+
+_DES = None
+def design_rules():
+    global _DES
+    if _DES is None:
+        import glob
+        t = "".join(open(f, encoding="utf8").read() for f in glob.glob("tests/out/ref/*.design.css"))
+        _DES = [it for it in parse(t) if it[0] == "rule"]
+    return _DES
+
+def tags_of(sel):
+    """Balises sur lesquelles le sujet du sélecteur a été vu (banc) ; None si inconnu."""
+    import glob, json
+    tag, cls, pe = subject(sel)
+    if tag: return {tag.lower()}
+    if not cls: return None
+    seen = {t for t, c, _ in observed() if cls <= c}
+    return seen or None
+
+def important_needed(items, k, d):
+    """Raison de garder ce !important, ou None s'il est inutile."""
+    it = items[k]; f = family(prop(d)); sp = specs(it[1])
+    for r in design_rules():
+        if not may_meet(r[1], it[1]): continue
+        for d2 in r[2]:
+            if family(prop(d2)) == f and ("!important" in d2 or any(x >= y for x in specs(r[1]) for y in sp)): return "CSS généré : " + r[1][:40]
+    tag, cls, pe = subject(it[1])
+    if not pe:
+        for t, c, st in observed():
+            if cls and cls <= c and st and any(family(prop(x)) == f for x in st.split(";") if ":" in x): return "style en ligne"
+        if not cls:
+            for t, c, st in observed():
+                if tag and t == tag.lower() and st and any(family(prop(x)) == f for x in st.split(";") if ":" in x): return "style en ligne (" + t + ")"
+    if f in ("box", "border") : return "feuille du site (*)"
+    tg = tags_of(it[1])
+    if tg is None: return "élément jamais vu au banc"
+    if tg & PREFLIGHT_TAGS: return "feuille du site (" + ",".join(sorted(tg & PREFLIGHT_TAGS)) + ")"
+    for j, other in enumerate(items):
+        if j == k or other[0] != "rule" or not may_meet(other[1], it[1]): continue
+        for d2 in other[2]:
+            if family(prop(d2)) != f: continue
+            if "!important" in d2: return "autre !important : " + other[1][:40]
+            if any(x > y for x in specs(other[1]) for y in sp): return "règle plus précise : " + other[1][:40]
+            if j > k and specs(other[1]) & sp: return "règle plus loin, même précision : " + other[1][:40]
+    return None
+
 def has_fallback(decls):
     c = collections.Counter(prop(d) for d in decls); return any(v > 1 for v in c.values())
 
@@ -213,11 +309,38 @@ def stats(items):
     cols = collections.Counter(m.lower() for it in R for d in it[2] for m in re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)", d))
     print("couleurs les plus fréquentes :", ", ".join(f"{k} ×{v}" for k, v in cols.most_common(14)))
 
+DESIGN = set()
 if __name__ == "__main__":
+    DESIGN = design_fams()
     txt = open(P, encoding="utf8").read()
     items = parse(txt)
     assert dump(items) == txt.replace("\r", "") or True
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     if cmd == "stats": stats(items)
+    elif cmd == "mortes":
+        # classes jamais produites par le code (vérifiées à la main le 21/12/2026) : les sélecteurs qui les exigent ne visent rien
+        DEAD = set(sys.argv[2].split(","))
+        n = 0
+        for k, it in enumerate(items):
+            if it[0] != "rule": continue
+            keep = [x for x in split_sel(it[1]) if not (set(re.findall(r"\.([\w-]+)", re.sub(r":(not)\([^()]*\)", "", x))) & DEAD)]
+            if len(keep) != len(split_sel(it[1])):
+                n += len(split_sel(it[1])) - len(keep)
+                items[k] = ("rule", ",".join(keep), it[2]) if keep else ("ws", "")
+        open(P, "w", encoding="utf8").write(dump(items)); print("sélecteurs morts retirés :", n); stats(items)
+    elif cmd in ("importants", "sans-important"):
+        kept = removed = 0
+        for k, it in enumerate(items):
+            if it[0] != "rule": continue
+            new = []
+            for d in it[2]:
+                if "!important" in d:
+                    why = important_needed(items, k, d)
+                    if cmd == "importants": print(("GARDÉ  " + why if why else "INUTILE") .ljust(60)[:60], "|", it[1][-38:], "|", d[:50])
+                    if why is None and cmd == "sans-important": d = d.replace("!important", "").rstrip(); removed += 1
+                    else: kept += 1
+                new.append(d)
+            items[k] = ("rule", it[1], new)
+        if cmd == "sans-important": open(P, "w", encoding="utf8").write(dump(items)); print("retirés :", removed, "· gardés :", kept)
     elif cmd == "fusion":
         n = fusion(items); m = nettoie(items); open(P, "w", encoding="utf8").write(dump(items)); print("fusions :", n, "· nettoyages :", m); stats(items)

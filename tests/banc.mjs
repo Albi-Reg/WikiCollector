@@ -75,6 +75,7 @@ for (const [nom, sc] of Object.entries(SCENES)) {
       for (const ps of ["", "::before", "::after"]) {
         const cs = getComputedStyle(el, ps || null); if (ps && cs.content === "none") continue;
         const o = {}; for (let i = 0; i < cs.length; i++) { const k = cs[i]; o[k] = cs.getPropertyValue(k); }
+        if (!ps && el.getAttribute("style")) o["@style"] = el.getAttribute("style"); // style en ligne (pour css_outil.py)
         out[key + ps] = o;
       }
       const n = {}; for (const c of el.children) { if (c.classList.contains("toast")) continue; const t = c.tagName.toLowerCase() + (c.className && typeof c.className === "string" ? "." + c.className.trim().split(/\s+/).sort().join(".") : ""); n[t] = (n[t] || 0) + 1; walk(c, key + ">" + t + "[" + n[t] + "]"); }
@@ -82,6 +83,24 @@ for (const [nom, sc] of Object.entries(SCENES)) {
     walk(r, "#wcx"); out.__dom = { n: r.querySelectorAll("*").length }; return out;
   });
   fs.writeFileSync(path.join(OUT, nom + ".json"), JSON.stringify(styles));
+  // éléments réellement visés par chaque sélecteur (styles.css + CSS généré), pour css_outil.py
+  fs.writeFileSync(path.join(OUT, nom + ".match.json"), JSON.stringify(await p.evaluate(() => {
+    const r = document.getElementById("wcx"), all = r ? [r, ...r.querySelectorAll("*")] : [], id = new Map(all.map((e, i) => [e, i])), out = {};
+    const parts = t => { const o = []; let c = "", d = 0; for (const ch of t) { if (ch === "(") d++; if (ch === ")") d--; if (ch === "," && !d) { o.push(c.trim()); c = ""; } else c += ch; } if (c.trim()) o.push(c.trim()); return o; };
+    for (const sid of ["wcx-css", "wcx-design"]) {
+      const sh = document.getElementById(sid); if (!sh || !sh.sheet) continue;
+      for (const rule of sh.sheet.cssRules) {
+        if (!rule.selectorText) continue;
+        for (const ps of parts(rule.selectorText)) {
+          const pe = /::?(before|after)/.test(ps) ? (/before/.test(ps) ? ":b" : ":a") : "";
+          let m = []; try { m = [...document.querySelectorAll(ps.replace(/::?(before|after|placeholder|-webkit-[\w-]+)/g, ""))].filter(e => id.has(e)).map(e => id.get(e) + pe); } catch (e) { m = null; }
+          out[ps.replace(/["']/g, "").replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, "$1").trim()] = m;
+        }
+      }
+    }
+    return out;
+  })));
+  fs.writeFileSync(path.join(OUT, nom + ".design.css"), await p.evaluate(() => { const s = document.getElementById("wcx-design"); return s ? s.textContent : ""; }));
   console.log(nom.padEnd(20), styles.__dom && styles.__dom.n, "éléments", err.length ? "· erreurs : " + err.join(" | ") : "");
   await ctx.close();
 }

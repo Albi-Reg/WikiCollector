@@ -10,7 +10,7 @@ a, b = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.join(b, "diff"), exist_ok=True)
 total = 0
 for f in sorted(os.listdir(a)):
-    if not f.endswith(".png"):
+    if not f.endswith(".png") or f.startswith("_"):
         continue
     nom = f[:-4]
     if not os.path.exists(os.path.join(b, f)):
@@ -23,6 +23,9 @@ for f in sorted(os.listdir(a)):
         if px:
             m = ib.copy(); m.paste((255, 0, 0), mask=d); m.save(os.path.join(b, "diff", f))
     sa, sb = json.load(open(os.path.join(a, nom + ".json"))), json.load(open(os.path.join(b, nom + ".json")))
+    for x in (sa, sb):
+        for v in x.values():
+            if isinstance(v, dict): v.pop("@style", None)
     diffs = []
     for k in sorted(set(sa) | set(sb)):
         if k == "__dom" or "toast" in k:
