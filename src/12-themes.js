@@ -44,12 +44,12 @@
   const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };
   function fbars() {
     const o = (UI.fbo || []).filter(k => FBK[k]); for (const k of Object.keys(FBK)) if (!o.includes(k)) o.push(k);
-    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k])); // le Marché reste horizontal
+    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k]).slice(-2)); // le Marché reste horizontal ; 2 colonnes au plus (sinon la carte devient minuscule)
     return { order: o, hide: new Set((UI.fbh || []).filter(k => k !== "acts")), vert, tpos: vert.has("tags") ? "col" : "row", tn: UI.ftn === 2 ? 2 : 1, btn: UI.fbtn === "themes" ? "themes" : "tags" };
   }
   function fbarsHTML() {
     const FB = fbars(), OFF = `<span class="eo">${EYEOFF}</span>`;
-    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre. La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
+    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre ; 2 au plus (en passer une 3e en colonne renvoie la plus ancienne sous la carte). La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
       <div class="fbl">${FB.order.map((k, i) => { const h = FB.hide.has(k), v = FB.vert.has(k); return `<div class="fbr${h ? " off" : ""}"><span>${FBK[k][1]} ${FBK[k][0]}</span>
         ${k === "mkt" ? "" : `<button class="chip${v ? " on" : ""}" data-a="fbvert" data-k="${k}" aria-pressed="${v}" title="En colonne à côté de la carte">${v ? "Colonne" : "Dessous"}</button>`}
         <button class="chip" data-a="fbmv" data-k="${k}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="chip" data-a="fbmv" data-k="${k}" data-d="1" ${i < FB.order.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button>

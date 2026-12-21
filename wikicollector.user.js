@@ -1408,12 +1408,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };
   function fbars() {
     const o = (UI.fbo || []).filter(k => FBK[k]); for (const k of Object.keys(FBK)) if (!o.includes(k)) o.push(k);
-    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k])); // le Marché reste horizontal
+    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k]).slice(-2)); // le Marché reste horizontal ; 2 colonnes au plus (sinon la carte devient minuscule)
     return { order: o, hide: new Set((UI.fbh || []).filter(k => k !== "acts")), vert, tpos: vert.has("tags") ? "col" : "row", tn: UI.ftn === 2 ? 2 : 1, btn: UI.fbtn === "themes" ? "themes" : "tags" };
   }
   function fbarsHTML() {
     const FB = fbars(), OFF = `<span class="eo">${EYEOFF}</span>`;
-    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre. La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
+    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre ; 2 au plus (en passer une 3e en colonne renvoie la plus ancienne sous la carte). La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
       <div class="fbl">${FB.order.map((k, i) => { const h = FB.hide.has(k), v = FB.vert.has(k); return `<div class="fbr${h ? " off" : ""}"><span>${FBK[k][1]} ${FBK[k][0]}</span>
         ${k === "mkt" ? "" : `<button class="chip${v ? " on" : ""}" data-a="fbvert" data-k="${k}" aria-pressed="${v}" title="En colonne à côté de la carte">${v ? "Colonne" : "Dessous"}</button>`}
         <button class="chip" data-a="fbmv" data-k="${k}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="chip" data-a="fbmv" data-k="${k}" data-d="1" ${i < FB.order.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button>
@@ -1770,7 +1770,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
       case "fbmv": { const o = fbars().order, i = o.indexOf(el.dataset.k), j = i + +el.dataset.d; if (i < 0 || !o[j]) return; [o[i], o[j]] = [o[j], o[i]]; UI.fbo = o; saveUI(); break; }
       case "fbhide": { const k = el.dataset.k; if (k === "acts") return; const h = new Set(UI.fbh || []); h.has(k) ? h.delete(k) : h.add(k); UI.fbh = [...h]; saveUI(); break; }
-      case "fbvert": { const k = el.dataset.k, v = fbars().vert; if (k === "mkt") return; v.has(k) ? v.delete(k) : v.add(k); UI.fbv = [...v]; saveUI(); break; }
+      case "fbvert": { const k = el.dataset.k, v = fbars().vert; if (k === "mkt") return; v.has(k) ? v.delete(k) : v.add(k); UI.fbv = [...v].slice(-2); /* 2 colonnes au plus : la plus ancienne repasse sous la carte */ saveUI(); break; }
       case "fbtn": UI.fbtn = el.dataset.v; saveUI(); break;
       case "ftn": UI.ftn = +el.dataset.v; saveUI(); break;
       case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
@@ -2393,10 +2393,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .fbar .back{flex:1;font-size:15px;font-weight:700}
   #wcx .fbar small{color:var(--w-pale);font-weight:500;margin-left:6px}
   #wcx .fbar button:disabled{opacity:.3}
-  #wcx .toast{top:calc(8px + env(safe-area-inset-top))!important;bottom:auto!important;font-size:13px;padding:7px 12px;transform:translateX(-50%) translateY(-12px)!important;box-shadow:0 6px 20px rgba(0,0,0,.35)}
-  #wcx .toast.on{transform:translateX(-50%)!important;opacity:1}
-  #wcx:not(.open) .toast{max-width:34vw;font-size:12px;padding:7px 10px}
-  #wcx .toast{position:absolute;z-index:20;left:50%;max-width:calc(100% - 32px);white-space:normal!important;text-align:center;border-radius:16px!important;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;padding:9px 14px;border-radius:99px;pointer-events:none;white-space:nowrap}
   /* --- 0.26 : ventes récentes (fiche) --- */
   #wcx .fsales{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
   #wcx .fsales i{font:700 11px 'IBM Plex Mono',ui-monospace,monospace;font-style:normal;background:#2A2E35;border-radius:8px;padding:3px 7px;white-space:nowrap;display:flex;flex-direction:column;align-items:center}
@@ -2468,6 +2464,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .app.vbg .hd:has(+ .body),#wcx .app.vbg .bar:has(+ .body){position:relative;z-index:6;margin-bottom:calc(0px - var(--ov,0px))}
   #wcx .app.vbg .hd:has(+ .body){padding-bottom:calc(8px + var(--ov,0px))}
   #wcx .app.vbg .bar:has(+ .body){padding-bottom:calc(10px + var(--ov,0px))}
+  /* messages (toasts) : toujours en haut, un seul à la fois ; WikiUI fermée (pages du site) : sous la barre du haut du site, en pleine largeur */
+  #wcx .toast{position:absolute;z-index:20;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:normal;text-align:center;border-radius:16px;transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
+  #wcx .toast.on{transform:translateX(-50%);opacity:1}
+  #wcx:not(.open) .toast{font-size:12px;padding:7px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
   /* --- END 0.26 --- */
   `;
 
