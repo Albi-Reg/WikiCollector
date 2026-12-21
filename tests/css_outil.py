@@ -283,6 +283,34 @@ def important_needed(items, k, d):
             if j > k and specs(other[1]) & sp: return "règle plus loin, même précision : " + other[1][:40]
     return None
 
+def tokens(x):
+    x = re.sub(r":(not|is|has|where)\([^()]*\)", "", x)
+    x = re.sub(r"::?[\w-]+", lambda m: m.group(0) if m.group(0).startswith("::") else "", x)
+    return set(re.findall(r"[#.]?[A-Za-z][\w-]*|::[\w-]+", x))
+
+def last(x): return re.split(r"\s*[ >+~]\s*(?![^(]*\))", x.strip())[-1]
+
+def implies(c, r):
+    """Tout élément visé par c l'est aussi par r (approximation : r n'exige rien que c n'exige pas, même sujet)."""
+    for cp in split_sel(c):
+        if not any(tokens(rp) <= tokens(cp) and tokens(last(rp)) <= tokens(last(cp)) and subject(rp)[2] == subject(cp)[2] for rp in split_sel(r)): return False
+    return True
+
+def morts_sous_important(items):
+    """Déclarations normales toujours battues par un !important d'une règle qui les englobe : retirées."""
+    n = 0
+    for k, it in enumerate(items):
+        if it[0] != "rule": continue
+        for d in it[2]:
+            if "!important" not in d: continue
+            p = prop(d)
+            for j, o in enumerate(items):
+                if j == k or o[0] != "rule" or not implies(o[1], it[1]): continue
+                keep = [d2 for d2 in o[2] if not (prop(d2) == p and "!important" not in d2)]
+                if len(keep) != len(o[2]) and not has_fallback(o[2]):
+                    n += len(o[2]) - len(keep); items[j] = ("rule", o[1], keep) if keep else ("ws", "")
+    return n
+
 def has_fallback(decls):
     c = collections.Counter(prop(d) for d in decls); return any(v > 1 for v in c.values())
 
@@ -317,6 +345,8 @@ if __name__ == "__main__":
     assert dump(items) == txt.replace("\r", "") or True
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     if cmd == "stats": stats(items)
+    elif cmd == "sous-important":
+        n = morts_sous_important(items); open(P, "w", encoding="utf8").write(dump(items)); print("déclarations battues retirées :", n)
     elif cmd == "mortes":
         # classes jamais produites par le code (vérifiées à la main le 21/12/2026) : les sélecteurs qui les exigent ne visent rien
         DEAD = set(sys.argv[2].split(","))
