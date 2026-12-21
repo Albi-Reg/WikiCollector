@@ -56,6 +56,7 @@
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (t.dataset && t.dataset.c === "tact") { TSRC = TSRCS[t.value] ? t.value : "merge"; const b = t.closest(".tedit"); b.querySelector(".tmerge").innerHTML = tsrcOpts(t.dataset.id); b.querySelector(".tgo").textContent = TSRCS[TSRC][1]; return; } // sur place : garde le nom et la couleur en cours de saisie
       if (t.dataset && t.dataset.c === "tagord") { const v = t.value; if (v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(x => x.id); UI.tagord = v; saveUI(); render(); return; }
       if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit" || t.dataset.c === "czoom") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
         if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else if (t.dataset.c === "czoom") { if (t.value) o.zoom = +t.value; else delete o.zoom; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }

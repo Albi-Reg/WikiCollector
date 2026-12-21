@@ -11,12 +11,20 @@
   let TEDIT = null, THEDIT = null, SHOWED = null;
   const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af", "#4A4F57", "#F2EFE8", "#0B0B0D"];
   const cpick = (col, k, id) => { const own = col && !TCOLS.includes(col); return `<label class="cp${own ? " on" : ""}" style="${own ? "background:" + esc(col) : ""}" aria-label="Autre couleur">${own ? "" : "＋"}<input type="color" data-c="${k}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label>`; };
+  /* source d'une étiquette : fusionner dans une autre, copier les cartes d'une autre, prendre les cartes d'un thème */
+  let TSRC = "merge";
+  const TSRCS = { merge: ["Fusionner dans une étiquette", "Fusionner", "Fusionner dans…"], dup: ["Dupliquer à partir d'une étiquette", "Dupliquer", "Étiquette à copier…"], theme: ["Créer à partir d'un thème", "Créer", "Choisir un thème…"] };
+  const themeOpts = () => (UI.themes || []).map(x => `<option value="${esc(x.id)}">${esc((x.emo ? x.emo + " " : "") + x.name)} (${themeCount(x)})</option>`).join("");
+  const tsrcOpts = id => `<option value="">${TSRCS[TSRC][2]}</option>` + (TSRC === "theme" ? themeOpts() : tagOrder(allTagsUse(), null).filter(x => x.id !== id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join(""));
+  /* pose une étiquette sur des cartes, par paquets ; les exemplaires en vente (verrouillés) sont laissés de côté */
+  async function tagSpread(ids, tag) { const g = { id: tag.id, name: tag.name, color: tag.color }; for (const part of chunks(ids, 200)) await setTag(part, g, true); patchCardsAdd(ids, g); }
   function tagEditHTML(t, list) {
-    return `<div class="tedit" style="--c:${esc(t.color)}">
+    return `<div class="tedit thed" style="--c:${esc(t.color)}"><div class="tedb">
       <input type="text" class="tname" value="${esc(t.name)}" maxlength="48" aria-label="Nom de l'étiquette">
       <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "tcolp", "")}</div>
-      <div class="row"><button class="btn" data-a="tsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="tedit" data-id="">Annuler</button><span class="sp"></span><button class="btn dz" data-a="tdel" data-id="${t.id}">Supprimer</button></div>
-      <div class="row"><select class="tmerge" aria-label="Fusionner dans"><option value="">Fusionner dans…</option>${list.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join("")}</select><button class="btn ghost" data-a="tmerge" data-id="${t.id}">Fusionner</button></div></div>`;
+      <select class="tact" data-c="tact" data-id="${t.id}" aria-label="Fusionner, dupliquer ou créer">${Object.entries(TSRCS).map(([k, x]) => `<option value="${k}" ${TSRC === k ? "selected" : ""}>${x[0]}</option>`).join("")}</select>
+      <div class="row"><select class="tmerge" aria-label="Étiquette ou thème">${tsrcOpts(t.id)}</select><button class="btn ghost tgo" data-a="tmerge" data-id="${t.id}">${TSRCS[TSRC][1]}</button></div></div>
+      <div class="tedf"><button class="ic dz" data-a="tdel" data-id="${t.id}" aria-label="Supprimer l'étiquette" title="Supprimer l'étiquette">${IC.trash}</button><span class="sp"></span><button class="ic sv" data-a="tsave" data-id="${t.id}" aria-label="Enregistrer" title="Enregistrer">${IC.disk}</button><button class="ic" data-a="tedit" data-id="" aria-label="Fermer" title="Fermer">✕</button></div></div>`;
   }
   /* étiquettes : modifier, fusionner, supprimer (envoyé à WikiMasters) */
   function patchCardsAdd(ids, tag) { for (const id of ids) { const e = DB[id]; if (!e) continue; e.tags = e.tags || []; if (!e.tags.some(x => x.id === tag.id)) e.tags.push({ id: tag.id, name: tag.name, color: tag.color }); } TAGN = null; saveCards(); }

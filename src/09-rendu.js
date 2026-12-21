@@ -231,9 +231,15 @@
     for (const x of ((c.wikipedia_title || "") + " " + cat).split(/[\s,;:()«»"'’\-–—./]+/)) add(x);
     return w.slice(0, 14);
   }
+  /* messages : étiquettes et thèmes dessinés comme dans les Réglages. mTag / mTheme rendent un repère que toast() remplace par le dessin (le reste du message est du texte brut, échappé) */
+  const MREF = []; let mrefN = 0;
+  const mref = html => { const i = mrefN++ % 400; MREF[i] = html; return "\uE000" + i + "\uE001"; };
+  const mTag = t => { const [ic, lb] = tagFace(t.name || ""); return mref(`<span class="mtg" style="--c:${esc(t.color || "#888")}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${lb ? `<span>${esc(lb)}</span>` : ""}</span>`); };
+  const mTheme = t => mref(`<span class="mtg th" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span></span>`);
+  const mHTML = m => esc(String(m == null ? "" : m)).replace(/\uE000(\d+)\uE001/g, (_, i) => MREF[i] || "");
   function thToast(t, w, add) {
     const n = themeCount(t), a = t.auto && tagById(t.auto);
-    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${t.emo || ""} ${t.name}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour « ${a.name} »` : "dans le thème"}`, 3200);
+    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${mTheme(t)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour ${mTag(a)}` : "dans le thème"}`, 3200);
   }
   function thSheetHTML() {
     const e = ficheId && DB[ficheId]; if (!e) return "";
@@ -302,11 +308,11 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.30.0";
+  const APPV = "0.31.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
-  function toast(m, ms, o) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.toggle("wm", !!(o && o.wm)); if (o && o.wm) t.insertAdjacentHTML("afterbegin", '<b class="twm" title="Message de WikiMasters">W</b>'); const q = UI.open && root.querySelector(".qbar"); t.style.top = q ? Math.round(q.getBoundingClientRect().bottom + 8) + "px" : ""; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms || 2200); }
+  function toast(m, ms, o) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.innerHTML = mHTML(m); t.classList.toggle("wm", !!(o && o.wm)); if (o && o.wm) t.insertAdjacentHTML("afterbegin", '<b class="twm" title="Message de WikiMasters">W</b>'); const q = UI.open && root.querySelector(".qbar"); t.style.top = q ? Math.round(q.getBoundingClientRect().bottom + 8) + "px" : ""; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms || 2200); }
 
   const GP = {}; // page affichée dans chaque groupe déplié
   function pageInfo(v, L) {

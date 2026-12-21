@@ -88,10 +88,10 @@
     for (const id of ucIds) { const e = DB[id]; if (!e) continue; e.tags = (e.tags || []).filter(t => t.id !== tag.id); if (on) e.tags.push(tag); }
     saveCards();
   }
-  async function createTag(name) {
+  async function createTag(name, color) {
     const u = uid(); if (!u) throw new Error("Synchronise d'abord ta collection.");
     const cols = ["#38bdf8", "#4ade80", "#f4a4c0", "#c084fc", "#ffd977", "#fb923c", "#86efac", "#9ba50e"];
-    const t = await rest("POST", "tags?select=*", { user_id: u, name: name.trim().slice(0, 48), color: cols[Math.floor(Math.random() * cols.length)] }, "return=representation");
+    const t = await rest("POST", "tags?select=*", { user_id: u, name: name.trim().slice(0, 48), color: color || cols[Math.floor(Math.random() * cols.length)] }, "return=representation");
     const tag = Array.isArray(t) ? t[0] : t; if (tag) { TAGS.push(tag); store("tags", TAGS); } return tag;
   }
   const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };

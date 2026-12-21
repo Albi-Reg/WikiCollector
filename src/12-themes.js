@@ -38,7 +38,8 @@
       ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">${IC.atop}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">${IC.aup}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">${IC.adn}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">${IC.abot}</button></div>` : ""}
       ${sel ? tagEditHTML(sel, list) : ""}</div>
       <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
-      <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
+      <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>
+      ${(UI.themes || []).length ? `<div class="tnew"><select class="nthsel" aria-label="Créer une étiquette à partir d'un thème"><option value="">À partir d'un thème…</option>${themeOpts()}</select><button class="btn ghost" data-a="th2tag">Créer</button></div>` : ""}`;
   }
   /* fiche : 4 barres réordonnables (la barre d'action reste toujours affichée) */
   const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };

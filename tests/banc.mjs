@@ -49,6 +49,7 @@ const SCENES = {
   "fiche-colonnes": { ui: { fbv: ["tags", "acts"], ftn: 2, hand: "left" }, go: async p => { await ouvrirFiche(p, 4); } },
   "profil-details": { go: async p => { await ouvrirProfil(p); await appuiLong(p, '[data-long="pstat"]'); await pause(p, 500); } },
   "reglages-etiquette": { go: async p => { await ouvrirProfil(p); await clic(p, '[data-a="tedit"][data-id]'); await pause(p, 500); } },
+  "reglages-etiquette-editeur": { ui: { tagord: "mine", themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure", "papier"] }] }, go: async p => { await ouvrirProfil(p); await clic(p, '[data-a="tedit"][data-id]'); await voir(p, '[data-a="rsec"][data-v="tags"]'); await pause(p, 500); } },
   "reglages-theme": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure", "papier"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirProfil(p); await voir(p, '[data-a="rsec"][data-v="themes"]'); await clic(p, '[data-a="thedit"][data-id="tha"]'); await pause(p, 500); } },
 };
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.30.0
+// @version      0.31.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -281,10 +281,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const id of ucIds) { const e = DB[id]; if (!e) continue; e.tags = (e.tags || []).filter(t => t.id !== tag.id); if (on) e.tags.push(tag); }
     saveCards();
   }
-  async function createTag(name) {
+  async function createTag(name, color) {
     const u = uid(); if (!u) throw new Error("Synchronise d'abord ta collection.");
     const cols = ["#38bdf8", "#4ade80", "#f4a4c0", "#c084fc", "#ffd977", "#fb923c", "#86efac", "#9ba50e"];
-    const t = await rest("POST", "tags?select=*", { user_id: u, name: name.trim().slice(0, 48), color: cols[Math.floor(Math.random() * cols.length)] }, "return=representation");
+    const t = await rest("POST", "tags?select=*", { user_id: u, name: name.trim().slice(0, 48), color: color || cols[Math.floor(Math.random() * cols.length)] }, "return=representation");
     const tag = Array.isArray(t) ? t[0] : t; if (tag) { TAGS.push(tag); store("tags", TAGS); } return tag;
   }
   const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
@@ -927,9 +927,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const x of ((c.wikipedia_title || "") + " " + cat).split(/[\s,;:()«»"'’\-–—./]+/)) add(x);
     return w.slice(0, 14);
   }
+  /* messages : étiquettes et thèmes dessinés comme dans les Réglages. mTag / mTheme rendent un repère que toast() remplace par le dessin (le reste du message est du texte brut, échappé) */
+  const MREF = []; let mrefN = 0;
+  const mref = html => { const i = mrefN++ % 400; MREF[i] = html; return "\uE000" + i + "\uE001"; };
+  const mTag = t => { const [ic, lb] = tagFace(t.name || ""); return mref(`<span class="mtg" style="--c:${esc(t.color || "#888")}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${lb ? `<span>${esc(lb)}</span>` : ""}</span>`); };
+  const mTheme = t => mref(`<span class="mtg th" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span></span>`);
+  const mHTML = m => esc(String(m == null ? "" : m)).replace(/\uE000(\d+)\uE001/g, (_, i) => MREF[i] || "");
   function thToast(t, w, add) {
     const n = themeCount(t), a = t.auto && tagById(t.auto);
-    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${t.emo || ""} ${t.name}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour « ${a.name} »` : "dans le thème"}`, 3200);
+    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${mTheme(t)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour ${mTag(a)}` : "dans le thème"}`, 3200);
   }
   function thSheetHTML() {
     const e = ficheId && DB[ficheId]; if (!e) return "";
@@ -998,11 +1004,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.30.0";
+  const APPV = "0.31.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
-  function toast(m, ms, o) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.toggle("wm", !!(o && o.wm)); if (o && o.wm) t.insertAdjacentHTML("afterbegin", '<b class="twm" title="Message de WikiMasters">W</b>'); const q = UI.open && root.querySelector(".qbar"); t.style.top = q ? Math.round(q.getBoundingClientRect().bottom + 8) + "px" : ""; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms || 2200); }
+  function toast(m, ms, o) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.innerHTML = mHTML(m); t.classList.toggle("wm", !!(o && o.wm)); if (o && o.wm) t.insertAdjacentHTML("afterbegin", '<b class="twm" title="Message de WikiMasters">W</b>'); const q = UI.open && root.querySelector(".qbar"); t.style.top = q ? Math.round(q.getBoundingClientRect().bottom + 8) + "px" : ""; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms || 2200); }
 
   const GP = {}; // page affichée dans chaque groupe déplié
   function pageInfo(v, L) {
@@ -1329,12 +1335,20 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   let TEDIT = null, THEDIT = null, SHOWED = null;
   const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af", "#4A4F57", "#F2EFE8", "#0B0B0D"];
   const cpick = (col, k, id) => { const own = col && !TCOLS.includes(col); return `<label class="cp${own ? " on" : ""}" style="${own ? "background:" + esc(col) : ""}" aria-label="Autre couleur">${own ? "" : "＋"}<input type="color" data-c="${k}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label>`; };
+  /* source d'une étiquette : fusionner dans une autre, copier les cartes d'une autre, prendre les cartes d'un thème */
+  let TSRC = "merge";
+  const TSRCS = { merge: ["Fusionner dans une étiquette", "Fusionner", "Fusionner dans…"], dup: ["Dupliquer à partir d'une étiquette", "Dupliquer", "Étiquette à copier…"], theme: ["Créer à partir d'un thème", "Créer", "Choisir un thème…"] };
+  const themeOpts = () => (UI.themes || []).map(x => `<option value="${esc(x.id)}">${esc((x.emo ? x.emo + " " : "") + x.name)} (${themeCount(x)})</option>`).join("");
+  const tsrcOpts = id => `<option value="">${TSRCS[TSRC][2]}</option>` + (TSRC === "theme" ? themeOpts() : tagOrder(allTagsUse(), null).filter(x => x.id !== id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join(""));
+  /* pose une étiquette sur des cartes, par paquets ; les exemplaires en vente (verrouillés) sont laissés de côté */
+  async function tagSpread(ids, tag) { const g = { id: tag.id, name: tag.name, color: tag.color }; for (const part of chunks(ids, 200)) await setTag(part, g, true); patchCardsAdd(ids, g); }
   function tagEditHTML(t, list) {
-    return `<div class="tedit" style="--c:${esc(t.color)}">
+    return `<div class="tedit thed" style="--c:${esc(t.color)}"><div class="tedb">
       <input type="text" class="tname" value="${esc(t.name)}" maxlength="48" aria-label="Nom de l'étiquette">
       <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "tcolp", "")}</div>
-      <div class="row"><button class="btn" data-a="tsave" data-id="${t.id}">Enregistrer</button><button class="btn ghost" data-a="tedit" data-id="">Annuler</button><span class="sp"></span><button class="btn dz" data-a="tdel" data-id="${t.id}">Supprimer</button></div>
-      <div class="row"><select class="tmerge" aria-label="Fusionner dans"><option value="">Fusionner dans…</option>${list.filter(x => x.id !== t.id).map(x => `<option value="${x.id}">${esc(x.name)} (${x.n})</option>`).join("")}</select><button class="btn ghost" data-a="tmerge" data-id="${t.id}">Fusionner</button></div></div>`;
+      <select class="tact" data-c="tact" data-id="${t.id}" aria-label="Fusionner, dupliquer ou créer">${Object.entries(TSRCS).map(([k, x]) => `<option value="${k}" ${TSRC === k ? "selected" : ""}>${x[0]}</option>`).join("")}</select>
+      <div class="row"><select class="tmerge" aria-label="Étiquette ou thème">${tsrcOpts(t.id)}</select><button class="btn ghost tgo" data-a="tmerge" data-id="${t.id}">${TSRCS[TSRC][1]}</button></div></div>
+      <div class="tedf"><button class="ic dz" data-a="tdel" data-id="${t.id}" aria-label="Supprimer l'étiquette" title="Supprimer l'étiquette">${IC.trash}</button><span class="sp"></span><button class="ic sv" data-a="tsave" data-id="${t.id}" aria-label="Enregistrer" title="Enregistrer">${IC.disk}</button><button class="ic" data-a="tedit" data-id="" aria-label="Fermer" title="Fermer">✕</button></div></div>`;
   }
   /* étiquettes : modifier, fusionner, supprimer (envoyé à WikiMasters) */
   function patchCardsAdd(ids, tag) { for (const id of ids) { const e = DB[id]; if (!e) continue; e.tags = e.tags || []; if (!e.tags.some(x => x.id === tag.id)) e.tags.push({ id: tag.id, name: tag.name, color: tag.color }); } TAGN = null; saveCards(); }
@@ -1408,7 +1422,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">${IC.atop}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">${IC.aup}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">${IC.adn}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">${IC.abot}</button></div>` : ""}
       ${sel ? tagEditHTML(sel, list) : ""}</div>
       <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
-      <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>`;
+      <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>
+      ${(UI.themes || []).length ? `<div class="tnew"><select class="nthsel" aria-label="Créer une étiquette à partir d'un thème"><option value="">À partir d'un thème…</option>${themeOpts()}</select><button class="btn ghost" data-a="th2tag">Créer</button></div>` : ""}`;
   }
   /* fiche : 4 barres réordonnables (la barre d'action reste toujours affichée) */
   const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };
@@ -1644,7 +1659,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "ftag": {
         if (busy || !ficheId) return; const e = DB[ficheId]; const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
         if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { ASEL[e.id] = tag.id; break; } // au cas par cas : toucher une autre proposition = la choisir
-        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); toast(`« ${tag.name} » ne sera plus proposée pour cette carte`); break; } // toucher une proposition = la refuser
+        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); toast(`${mTag(tag)} ne sera plus proposée pour cette carte`); break; } // toucher une proposition = la refuser
         const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true;
         const sc = root.querySelector(".ftags"), y = sc ? sc.scrollTop : 0;
         setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
@@ -1660,19 +1675,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return;
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
         if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { ASEL[e.id] = tag.id; pkRender(); return; } // au cas par cas : toucher une autre proposition = la choisir
-        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); pkRender(); toast(`« ${tag.name} » ne sera plus proposée pour cette carte`); return; } // toucher une proposition = la refuser
+        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); pkRender(); toast(`${mTag(tag)} ne sera plus proposée pour cette carte`); return; } // toucher une proposition = la refuser
         const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true; pkRender();
         setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
         return;
       }
       case "fautook": {
         const e = ficheId && DB[ficheId]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; render();
-        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(t => t.name).join(", ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
+        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(mTag).join(" ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
       case "pkautook": {
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; pkRender();
-        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(t => t.name).join(", ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
+        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(mTag).join(" ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
         return;
       }
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
@@ -1696,7 +1711,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "price": {
         if (busy) return; busy = true; el.classList.add("wait");
         const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
-        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(t => (t.emo ? t.emo + " " : "") + t.name).join(" · ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(mTheme).join(" ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }
@@ -1750,11 +1765,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tcol": { const b = el.closest(".tedit"); b.querySelectorAll(".sw button").forEach(x => x.classList.toggle("on", x === el)); b.style.setProperty("--c", el.dataset.v); b.dataset.col = el.dataset.v; return; }
       case "tsave": { const b = el.closest(".tedit"), t = tagById(el.dataset.id); if (!t || busy) return; busy = true;
         tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
-      case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (!B) { toast("Choisis l'étiquette de destination."); return; }
+      case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (busy || !A) return;
+        if (TSRC !== "merge") { // dupliquer (cartes d'une autre étiquette) ou créer à partir d'un thème : la source n'est pas modifiée
+          const th = TSRC === "theme" && (UI.themes || []).find(x => x.id === to); if (TSRC === "theme" ? !th : !B) { toast(TSRC === "theme" ? "Choisis d'abord un thème." : "Choisis d'abord l'étiquette à copier."); return; }
+          const ids = (th ? themeCards(th) : all().filter(e => (e.tags || []).some(g => g.id === B.id))).filter(e => !isLocked(e.id) && !(e.tags || []).some(g => g.id === A.id)).map(e => e.id);
+          if (!ids.length) { toast("Aucune carte à ajouter : elles ont déjà cette étiquette."); return; }
+          if (!confirm(`Poser « ${A.name} » sur ${ids.length} carte(s) ${th ? `du thème « ${th.name} »` : `de « ${B.name} »`} ?\n\n${th ? "Le thème" : `« ${B.name} »`} ne change pas.`)) return; busy = true; toast("Étiquetage en cours…");
+          tagSpread(ids, A).then(() => toast(`✓ ${mTag(A)} posée sur ${nf(ids.length)} carte${ids.length > 1 ? "s" : ""}\n${th ? "du thème " + mTheme(th) : "de " + mTag(B)}`, 3200)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return;
+        }
+        if (!B) { toast("Choisis l'étiquette de destination."); return; }
         if (!confirm(`Fusionner « ${A.name} » dans « ${B.name} » ?\n\nLes ${A.n} carte(s) de « ${A.name} » reçoivent « ${B.name} », puis « ${A.name} » est supprimée. Irréversible.`)) return; busy = true; toast("Fusion en cours…");
-        tagMerge(A.id, B.id).then(n => { toast(`✓ ${n} carte(s) passées dans « ${B.name} »`); TEDIT = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
+        tagMerge(A.id, B.id).then(n => { toast(`✓ ${n} carte(s) passées dans ${mTag(B)}`); TEDIT = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
       case "tdel": { const A = tagById(el.dataset.id); if (!A || !confirm(`Supprimer l'étiquette « ${A.name} » ?\n\nElle sera retirée de ses ${A.n} carte(s). Irréversible.`)) return; busy = true;
-        tagDelete(A.id).then(n => { toast(`✓ « ${A.name} » supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        tagDelete(A.id).then(n => { toast(`✓ ${mTag(A)} supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thnew": { const i = root.querySelector(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; break; }
       case "thedit": THDR = null; if (thSheet) thSheet.ed = null;  THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "thcol": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.color = el.dataset.v; saveUI(); break; }
@@ -1762,23 +1785,25 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "thkwdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.kw = (t.kw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); THK = null; break; }
       case "thsave": { THDR = null; const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim(); saveUI(); THK = null; THEDIT = null; break; }
       case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer le thème « ${t.name} » ? (les cartes et les étiquettes ne sont pas touchées)`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); saveViews(); saveUI(); THK = null; THEDIT = null; break; }
-      case "th2tag": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const ids = themeCards(t).map(e => e.id); if (!ids.length) { toast("Aucune carte dans ce thème."); return; }
-        const ex = allTagsUse().find(x => x.name.toLowerCase() === t.name.toLowerCase());
-        if (!confirm(`${ex ? "Poser l'étiquette existante" : "Créer l'étiquette"} « ${t.name} » sur ${ids.length} carte(s) ?`)) return; busy = true; toast("Étiquetage en cours…");
-        (ex ? Promise.resolve(ex) : createTag((t.emo ? t.emo : "") + t.name)).then(async tag => { for (const part of chunks(ids, 200)) await setTag(part, { id: tag.id, name: tag.name, color: tag.color }, true); return tag; })
-          .then(tag => { patchCardsAdd(ids, tag); toast(`✓ « ${tag.name} » posée sur ${ids.length} carte(s)`); }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
-      case "thauto": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const v = el.closest(".tedit").querySelector(".thauto").value; if (v) t.auto = v; else delete t.auto; saveUI(); toast(v ? `Auto : « ${(tagById(v) || {}).name} » sera proposée à la révélation` : "Étiquette automatique retirée"); break; }
+      case "th2tag": { const s0 = root.querySelector(".nthsel"), t = (UI.themes || []).find(x => x.id === (s0 && s0.value)); if (busy) return; if (!t) { toast("Choisis d'abord un thème."); return; }
+        const typed = ((root.querySelector(".ntag") || {}).value || "").trim().slice(0, 48), name = typed || ((t.emo ? t.emo + " " : "") + t.name).slice(0, 48), same = x => x.trim().toLowerCase();
+        const ex = allTagsUse().find(x => same(x.name) === same(name) || (!typed && same(x.name) === same(t.name)));
+        const ids = themeCards(t).filter(e => !isLocked(e.id) && !(ex && (e.tags || []).some(g => g.id === ex.id))).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter dans ce thème."); return; }
+        if (!confirm(`${ex ? "Poser l'étiquette existante" : "Créer l'étiquette"} « ${ex ? ex.name : name} » ${ex ? "" : "et la poser "}sur les ${ids.length} carte(s) du thème « ${t.name} » ?`)) return; busy = true; toast("Étiquetage en cours…");
+        (async () => { const tag = ex || await createTag(name, t.color); if (!tag) throw new Error("Étiquette non créée."); if (!ex) { UI.tagmine = [...(UI.tagmine || []), tag.id]; saveUI(); } await tagSpread(ids, tag); return tag; })()
+          .then(tag => toast(`✓ ${mTag(tag)} posée sur ${nf(ids.length)} carte${ids.length > 1 ? "s" : ""}`, 3200)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+      case "thauto": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const v = el.closest(".tedit").querySelector(".thauto").value; if (v) t.auto = v; else delete t.auto; saveUI(); toast(v ? `Auto : ${mTag(tagById(v) || {})} sera proposée à la révélation` : "Étiquette automatique retirée"); break; }
       case "automode": UI.automode = el.dataset.v; saveUI(); break;
       case "thprio": { const L = UI.themes || [], i = L.findIndex(x => x.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; saveUI(); THK = null; break; }
-      case "thautox": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; delete t.auto; saveUI(); toast(`Étiquette auto retirée du thème « ${t.name} »`); break; }
+      case "thautox": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; delete t.auto; saveUI(); toast(`Étiquette auto retirée du thème ${mTheme(t)}`); break; }
       case "thclean": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), tag = t && tagById(t.auto); if (!tag || busy) return; const L = thOut(t); if (!L.length) return;
         if (!confirm(`Retirer « ${tag.name} » de ${L.length} carte(s) qui ne sont plus dans le thème « ${t.name} » ?\n\n${L.slice(0, 6).map(e => "· " + e.card.wikipedia_title).join("\n")}${L.length > 6 ? "\n…" : ""}\n\nAttention : l'étiquette est retirée même si tu l'avais posée à la main.`)) return;
         busy = true; toast("Retrait en cours…");
-        bulkUntag(L.map(e => e.id), tag.id).then(() => toast(`✓ « ${tag.name} » retirée de ${L.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        bulkUntag(L.map(e => e.id), tag.id).then(() => toast(`✓ ${mTag(tag)} retirée de ${L.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thapply": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), sel = t && t.auto && tagById(t.auto) ? [tagById(t.auto)] : []; if (!t) return; if (!sel.length) { toast("Choisis d'abord l'étiquette du thème."); return; }
         const ids = themeCards(t).filter(e => autoOk(e, t.auto)).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter."); return; }
         if (!confirm(`Poser ${sel.map(x => "« " + x.name + " »").join(", ")} sur les ${ids.length} carte(s) du thème « ${t.name} » ?`)) return; busy = true; toast("Étiquetage en cours…");
-        (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.length} étiquette(s) posée(s) sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.map(mTag).join(" ")} posée sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "rsec": { UI.rsec = UI.rsec || {}; UI.rsec[el.dataset.v] = UI.rsec[el.dataset.v] === false; saveUI(); break; }
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
       case "fbmv": { const o = fbars().order, i = o.indexOf(el.dataset.k), j = i + +el.dataset.d; if (i < 0 || !o[j]) return; [o[i], o[j]] = [o[j], o[i]]; UI.fbo = o; saveUI(); break; }
@@ -1827,7 +1852,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(e => e.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
         const on = ficheId ? !(DB[ficheId].tags || []).some(t => t.id === tag.id) : true;
         busy = true; render();
-        setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => { if (ids.length > 1) toast(`« ${tag.name} » posée sur ${ids.length} cartes`); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
+        setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => { if (ids.length > 1) toast(`${mTag(tag)} posée sur ${ids.length} cartes`); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
       case "tagnew": {
@@ -1843,7 +1868,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* ---------- styles (src/styles.css) ---------- */
   const CSS = `
   /* couleurs communes (à réutiliser pour les fonds de vue, les finitions…) : --w-or doré (accent) · --w-fond fond de l'interface · --w-panneau fond des panneaux et blocs · --w-bouton fond des boutons · --w-trait bordures · --w-texte texte principal · --w-texte2 texte secondaire clair · --w-doux texte atténué · --w-pale texte discret, légendes · --w-rouge alerte, suppression · --w-vert succès */
-  #wcx{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-texte2:#E6E2DA;--w-doux:#B9B4AA;--w-pale:#8E8A82;--w-rouge:#FF8A8E;--w-vert:#7BD88F;position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
+  #wcx{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-texte2:#E6E2DA;--w-doux:#B9B4AA;--w-pale:#8E8A82;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-r-bloc:18px;--w-r-btn:12px;--w-ec:10px;position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:var(--w-or);font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #wcx .fabs{pointer-events:none;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;z-index:2147483645}
@@ -1868,24 +1893,24 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .tt{flex:1;min-width:0}
   #wcx .tt b{display:block;font:700 18px 'Space Grotesk',Inter,sans-serif}
   #wcx .tt small{color:var(--w-pale);font-size:12px}
-  #wcx .ic{width:40px;height:40px;border-radius:12px;border:0;background:var(--w-panneau);font-size:18px;display:grid;place-items:center;flex:none}
+  #wcx .ic{width:40px;height:40px;border-radius:var(--w-r-btn);border:0;background:var(--w-panneau);font-size:18px;display:grid;place-items:center;flex:none}
   #wcx .ic.on{background:var(--w-or);color:var(--w-fond)}
   #wcx .ic .sy{display:block;transform-origin:50% 50%}
   #wcx .ic .sy.spin{animation:wcxspin 1s linear infinite}
   @keyframes wcxspin{to{transform:rotate(360deg)}}
-  #wcx .bar{margin:0 12px 6px;padding:7px 10px;border-radius:10px;background:var(--w-panneau);color:var(--w-or);font-size:12px;margin-top:6px}
+  #wcx .bar{margin:0 12px 6px;padding:7px 10px;border-radius:var(--w-r-bloc);background:var(--w-panneau);color:var(--w-or);font-size:12px;margin-top:6px}
   #wcx .tools{display:flex;gap:8px;padding:0 12px 8px}
-  #wcx .q{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid var(--w-trait);background:var(--w-panneau);color:var(--w-texte);padding:0 12px;font:15px Inter,system-ui,sans-serif}
+  #wcx .q{flex:1;min-width:0;height:40px;border-radius:var(--w-r-btn);border:1px solid var(--w-trait);background:var(--w-panneau);color:var(--w-texte);padding:0 12px;font:15px Inter,system-ui,sans-serif}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:3;margin:0 -12px 2px;padding:2px 12px 16px;background:linear-gradient(var(--w-fond) 22%,rgba(17,19,22,.8) 52%,rgba(17,19,22,.35) 80%,rgba(17,19,22,0))}
   #wcx .views::-webkit-scrollbar{display:none}
   #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:9;padding:16px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--w-fond) calc(env(safe-area-inset-bottom) + 18px),rgba(17,19,22,.8) calc(env(safe-area-inset-bottom) + 40px),rgba(17,19,22,.35) calc(env(safe-area-inset-bottom) + 64px),rgba(17,19,22,0));pointer-events:none}
-  #wcx .dock .tools{pointer-events:auto;align-items:center;margin:0 12px;padding:8px;gap:8px;border-radius:18px;background:rgba(28,31,36,.55);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #wcx .dock .tools{pointer-events:auto;align-items:center;margin:0 12px;padding:8px;gap:8px;border-radius:var(--w-r-bloc);background:rgba(28,31,36,.55);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
   #wcx .dock .tools .ic{background:#2A2E35}
   #wcx .dock .q{border-color:var(--w-trait)}
   #wcx .lay{display:contents}
   #wcx .rg .dbody,#wcx .prof .dbody{gap:0}
   #wcx .rg .dbody>*,#wcx .prof .dbody>*,#wcx .secb>*{flex:none}
-  #wcx .secb{display:flex;flex-direction:column;gap:6px;padding-bottom:6px}
+  #wcx .secb{display:flex;flex-direction:column;gap:var(--w-ec);padding-bottom:6px}
   #wcx .rg .dprev{height:32vh}
   #wcx .rg .dbody .sec:first-child{margin-top:4px}
   #wcx .design>.hd{position:relative;z-index:5;background:var(--w-fond)}
@@ -1895,8 +1920,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .tord1>span{font-size:13px;color:var(--w-doux)}
   #wcx .ck{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--w-texte2);white-space:nowrap}
   #wcx .ck input{width:20px;height:20px;accent-color:var(--w-or);margin:0}
-  #wcx .tmg{display:flex;flex-direction:column;gap:3px;margin:6px 0;max-height:min(560px,55vh);overflow-y:auto;overscroll-behavior:contain;border-radius:12px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  #wcx .trow{flex:none;display:flex;align-items:center;gap:8px;padding:3px 4px 3px 4px;min-height:36px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,var(--w-panneau));box-shadow:inset 3px 0 0 var(--c);touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .tmg{display:flex;flex-direction:column;gap:3px;margin:0;max-height:min(560px,55vh);overflow-y:auto;border-radius:var(--w-r-bloc);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wcx .trow{flex:none;display:flex;align-items:center;gap:8px;padding:3px 4px 3px 4px;min-height:36px;border-radius:var(--w-r-btn);background:color-mix(in srgb,var(--c) 16%,var(--w-panneau));box-shadow:inset 3px 0 0 var(--c);touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   #wcx .trow>i{width:28px;height:28px;border-radius:8px;background:rgba(0,0,0,.25);color:var(--c);display:grid;place-items:center;font:800 14px Inter,sans-serif;font-style:normal;flex:none}
   #wcx .trow>i.em{font-size:16px}
   #wcx .trow span{flex:1;min-width:0;min-height:28px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}
@@ -1905,14 +1930,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .trow.drag{box-shadow:inset 3px 0 0 var(--c),0 6px 18px rgba(0,0,0,.5);transform:scale(1.02);position:relative;z-index:2}
   #wcx .trow.moved{animation:wcxmv .7s}
   @keyframes wcxmv{0%{filter:brightness(1.6)}100%{filter:none}}
-  #wcx .tedit{display:flex;flex-direction:column;gap:8px;margin:2px 0 6px;padding:10px;border-radius:12px;background:#17191D;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
-  #wcx .tedit input[type=text]{height:40px;border:1px solid var(--w-trait);border-radius:10px;background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 10px;flex:1;min-width:0}
+  #wcx .tedit{display:flex;flex-direction:column;gap:8px;margin:0;padding:12px;border-radius:var(--w-r-bloc);background:#17191D;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+  #wcx .tedit input[type=text]{height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 10px;flex:1;min-width:0}
   #wcx .tedit .themo{flex:none;width:56px;text-align:center}
   #wcx .tedit .sw{display:flex;flex-wrap:wrap;gap:6px}
   #wcx .tedit .sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;padding:0}
   #wcx .tedit .sw button.on{border-color:var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
-  #wcx .tedit select{flex:1;min-width:0;min-height:40px;border:1px solid var(--w-trait);border-radius:10px;background:var(--w-panneau);color:var(--w-texte);font:14px Inter,sans-serif;padding:0 8px}
-  #wcx .tedit h5{margin:6px 0 0;font:600 11px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--w-pale)}
+  #wcx .tedit select{flex:1;min-width:0;min-height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:14px Inter,sans-serif;padding:0 8px}
+  #wcx h5{margin:6px 0 0;font:600 11px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--w-pale)}
   #wcx .btn.dz{background:#2A1A1B;color:var(--w-rouge)}
   #wcx .trow.ed{box-shadow:inset 3px 0 0 var(--c),0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
   #wcx .trow span[data-a],#wcx .trow i[data-a]{cursor:pointer}
@@ -1955,12 +1980,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx.lefty .pkw{left:auto;right:8px}
   @keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   #wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
-  #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:12px;background:#2A2414;color:var(--w-or);font:600 12px/1.4 Inter,sans-serif}
+  #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:var(--w-r-bloc);background:#2A2414;color:var(--w-or);font:600 12px/1.4 Inter,sans-serif}
   #wcx .tile .kp.lk{background:#2A2414;color:var(--w-or);position:absolute;left:8%;right:8%;top:40%;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.5)}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}
   #wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
-  #wcx .tnew{display:flex;gap:8px;margin-top:8px}
-  #wcx .tnew input{flex:1;min-width:0;height:44px;border:1px solid var(--w-trait);border-radius:12px;background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 12px}
+  #wcx .tnew{display:flex;gap:var(--w-ec);margin-top:0}
+  #wcx .tnew input,#wcx .tnew select{flex:1;min-width:0;height:44px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 12px}
   #wcx .chip.bw{background:var(--w-bouton)}
   #wcx .cd.bl .im img{filter:blur(18px) saturate(.6);transform:scale(1.15)}
   #wcx .cd.bl .im{position:relative;overflow:hidden}
@@ -1986,14 +2011,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pb.k-d{background:#1F2B26}
   #wcx .pb.k-d b{color:#BDE6CF}
   #wcx .acc{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  #wcx .acc>div{background:var(--w-panneau);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+  #wcx .acc>div{background:var(--w-panneau);border-radius:var(--w-r-bloc);padding:7px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
   #wcx .acc small{font-size:10.5px;color:var(--w-pale)}
   #wcx .acc b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #wcx .acc .ok b{color:var(--w-vert)}
   #wcx .acc .bad{box-shadow:inset 0 0 0 1px #5A2A2C}
   #wcx .acc .bad b{color:var(--w-rouge)}
   #wcx .tord{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-  #wcx .tord>div{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:var(--w-panneau)}
+  #wcx .tord>div{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:var(--w-r-bloc);background:var(--w-panneau)}
   #wcx .tord i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
   #wcx .tord span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
   #wcx .tord small{color:#6E6A63;font-size:11px}
@@ -2002,8 +2027,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .netl div{display:flex;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #wcx .netl small{margin-left:auto;color:#6E6A63}
   #wcx .body,#wcx .sbody,#wcx .dbody,#wcx .ftags,#wcx .strip,#wcx .views{overscroll-behavior:contain}
-  #wcx .selban{position:absolute;z-index:10;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(40,36,26,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(245,181,68,.35);color:var(--w-texte2);font-size:12.5px;line-height:1.35}
-  #wcx .selban button{flex:none;max-width:52%;border:0;background:var(--w-or);color:var(--w-fond);border-radius:10px;padding:8px 10px;font:700 12px Inter,sans-serif;text-align:center}
+  #wcx .selban{position:absolute;z-index:10;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--w-r-bloc);background:rgba(40,36,26,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(245,181,68,.35);color:var(--w-texte2);font-size:12.5px;line-height:1.35}
+  #wcx .selban button{flex:none;max-width:52%;border:0;background:var(--w-or);color:var(--w-fond);border-radius:var(--w-r-btn);padding:8px 10px;font:700 12px Inter,sans-serif;text-align:center}
   #wcx .fiche,#wcx .scrim,#wcx .sheet{z-index:10}
   #wcx .vchip i{font-style:normal;margin-right:5px}
   #wcx .vchip.ico{padding:5px 10px;font-size:16px;line-height:1.2}
@@ -2013,7 +2038,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .chip.add{display:inline-flex;align-items:center;gap:5px;color:var(--w-or)}
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:var(--w-doux)}
   #wcx .dens{display:flex;gap:4px}
-  #wcx .dens button{border:0;background:none;color:#5E5A54;padding:6px 8px;border-radius:10px;line-height:0}
+  #wcx .dens button{border:0;background:none;color:#5E5A54;padding:6px 8px;border-radius:var(--w-r-btn);line-height:0}
   #wcx .dens button.on{color:var(--w-texte);background:var(--w-bouton)}
   #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}
   #wcx .row.rl{flex-wrap:nowrap;gap:5px}
@@ -2031,14 +2056,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sec.op>svg{transform:none}
   #wcx .secb>h4:first-child{margin-top:2px}
   #wcx .agrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
-  #wcx .agrid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:0;background:var(--w-panneau);border-radius:14px;padding:12px;font-weight:600;font-size:13px;text-align:left;line-height:1.2}
+  #wcx .agrid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:0;background:var(--w-panneau);border-radius:var(--w-r-btn);padding:12px;font-weight:600;font-size:13px;text-align:left;line-height:1.2}
   #wcx .agrid b{color:var(--w-or);line-height:0}
   #wcx .agrid b svg{width:24px;height:24px}
   #wcx .agrid .dz{color:var(--w-rouge)}
   #wcx .agrid .dz b{color:var(--w-rouge)}
   #wcx .agrid button:disabled{opacity:.35}
   #wcx .agrid .wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
-  #wcx .sheet.float{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:22px;padding-bottom:14px;background:rgba(22,25,29,.82);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
+  #wcx .sheet.float{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:var(--w-r-bloc);padding-bottom:14px;background:rgba(22,25,29,.82);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
   #wcx .row.emo .chip.em{font-size:17px;padding:4px 8px;line-height:1.2}
   #wcx .bdg{display:inline-flex;align-items:center;gap:.18em;padding:.12em .45em .12em .28em;border-radius:99px;background:var(--bg);color:var(--fg);font:800 .9em/1 Inter,sans-serif;font-style:normal;letter-spacing:.02em;flex:none}
   #wcx .bdg svg{width:1.15em;height:1.15em;display:block}
@@ -2049,7 +2074,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .bdist{display:flex;flex-direction:column;gap:6px}
   #wcx .bdist>div{display:grid;grid-template-columns:58px 104px 1fr;align-items:center;gap:10px;font-size:12px;color:var(--w-doux)}
   #wcx .bdist .bdg{font-size:12px;justify-self:start}
-  #wcx .bdist input{height:34px;border:1px solid var(--w-trait);border-radius:9px;background:var(--w-panneau);color:var(--w-texte);font:13px Menlo,ui-monospace,monospace;padding:0 8px;width:100%}
+  #wcx .bdist input{height:34px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:13px Menlo,ui-monospace,monospace;padding:0 8px;width:100%}
   #wcx .bdist input:disabled{opacity:.4}
   /* vignettes : pas d'animation ni de flou (défilement fluide sur iPhone) */
   #wcx .cd.mini,#wcx .cd.mini .sh,#wcx .cd.mini::after,#wcx .cd.mini::before{animation:none}
@@ -2076,7 +2101,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .grid.c1 .tile{max-width:340px;margin:0 auto;width:100%}
   #wcx .empty{text-align:center;padding:40px 20px;color:var(--w-doux)}
   #wcx .sm{font-size:12px;color:var(--w-pale)}
-  #wcx .btn{border:0;border-radius:12px;background:var(--w-or);color:var(--w-fond);font-weight:700;padding:11px 16px}
+  #wcx .btn{border:0;border-radius:var(--w-r-btn);background:var(--w-or);color:var(--w-fond);font-weight:700;padding:11px 16px}
   #wcx .btn.ghost{background:var(--w-bouton);color:var(--w-texte)}
   /* carte */
   #wcx .cd{--s:calc(100cqw / 15);font-size:var(--s);position:relative;aspect-ratio:5/7;border-radius:.9em;padding:.42em;background:var(--frame);box-shadow:0 .5em 1.2em rgba(0,0,0,.4);overflow:hidden;--paper:#FBFAF7;--ink:#1B1A17;--soft:#6E6A63;--stat:rgba(27,26,23,.07);--shine:none;--blend:overlay;--so:1;--iw:calc(15em - 2 * .42em - 1.2em);--pd:.6em}
@@ -2177,19 +2202,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .rng b{font:600 12px Menlo,ui-monospace,monospace;text-align:right}
   #wcx .cols{display:flex;flex-direction:column;gap:12px}
   #wcx .col{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:#D8D4CC;width:100%}
-  #wcx .col input[type=color]{width:40px;height:40px;border:1px solid var(--w-trait);border-radius:10px;padding:2px;background:var(--w-panneau)}
+  #wcx .col input[type=color]{width:40px;height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);padding:2px;background:var(--w-panneau)}
   #wcx .col span{min-width:56px}
-  #wcx .col .hex{width:92px;height:36px;border:1px solid var(--w-trait);border-radius:10px;background:var(--w-panneau);color:var(--w-texte);font:13px Menlo,ui-monospace,monospace;padding:0 8px;text-transform:uppercase}
+  #wcx .col .hex{width:92px;height:36px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:13px Menlo,ui-monospace,monospace;padding:0 8px;text-transform:uppercase}
   #wcx .qk{display:flex;gap:4px;flex-wrap:wrap;width:100%;padding-left:48px}
   #wcx .qk button{width:20px;height:20px;border-radius:50%;border:1px solid #3A3F46;padding:0}
   #wcx .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #wcx .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   #wcx .tri label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--w-pale)}
-  #wcx .dsel{width:100%;background:var(--w-panneau);color:var(--w-texte);border:1px solid var(--w-trait);border-radius:10px;padding:9px 8px;font:500 13px Inter,sans-serif}
-  #wcx textarea.css{width:100%;min-height:140px;background:#0D0F12;color:#DCE6F0;border:1px solid var(--w-trait);border-radius:10px;padding:10px;font:12px/1.45 Menlo,ui-monospace,monospace}
+  #wcx .dsel{width:100%;background:var(--w-panneau);color:var(--w-texte);border:1px solid var(--w-trait);border-radius:var(--w-r-btn);padding:9px 8px;font:500 13px Inter,sans-serif}
+  #wcx textarea.css{width:100%;min-height:140px;background:#0D0F12;color:#DCE6F0;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);padding:10px;font:12px/1.45 Menlo,ui-monospace,monospace}
   /* panneau affichage */
   #wcx .scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
-  #wcx .sheet{position:absolute;left:0;right:0;bottom:var(--kb,0px);max-height:82%;overflow-y:auto;background:#16191D;border-radius:18px 18px 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom))}
+  #wcx .sheet{position:absolute;left:0;right:0;bottom:var(--kb,0px);max-height:82%;overflow-y:auto;background:#16191D;border-radius:var(--w-r-bloc) var(--w-r-bloc) 0 0;padding:8px 14px calc(16px + env(safe-area-inset-bottom))}
   #wcx .sheet.vs{display:flex;flex-direction:column;overflow:hidden;padding:0;max-height:88%}
   #wcx .shead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px 8px;border-bottom:1px solid #262A30}
   #wcx .shead b{display:block;font-size:15px}
@@ -2214,7 +2239,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ib.pulse{box-shadow:0 0 0 0 rgba(245,181,68,.7);animation:wcxpulse 1.4s ease-out infinite;color:var(--w-or)}
   @keyframes wcxpulse{0%{box-shadow:0 0 0 0 rgba(245,181,68,.6)}100%{box-shadow:0 0 0 12px rgba(245,181,68,0)}}
   /* file de prix */
-  #wcx .qbar{flex:none;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border-radius:12px;background:#2A2416;color:var(--w-or);font-size:12px}
+  #wcx .qbar{flex:none;display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 10px;border-radius:var(--w-r-bloc);background:#2A2416;color:var(--w-or);font-size:12px}
   #wcx .qbar b{font-size:13px}
   #wcx .qbar span{flex:1;color:#D8C9A0}
   #wcx .qbar .chip{padding:5px 10px;font-size:12px}
@@ -2287,7 +2312,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sec .si{display:inline-flex;margin-right:10px;color:var(--w-doux);vertical-align:-3px}
   #wcx .sec>span{display:inline-flex;align-items:center}
   /* étiquettes / thèmes */
-  #wcx .tmg.fl{border:1px solid var(--w-trait);border-radius:14px;padding:10px;display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;gap:6px}
+  #wcx .tmg.fl{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);padding:10px;display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;gap:6px}
   #wcx .tmg.fl .tpl>span{font-size:12px}
   #wcx .tmg.fl .tpl>i{font-size:12px}
   #wcx .tmg.fl .tpl>small{font-size:10px}
@@ -2306,9 +2331,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .hd .pfb span{font:700 18px Inter,sans-serif;color:var(--w-or)}
   #wcx .prof .phead>div{padding-top:56px;flex:1;min-width:0}
   #wcx .prof .psy{flex:none;background:var(--w-bouton)}
-  #wcx .pb{position:relative;overflow:hidden;border-radius:18px;padding:16px 14px;min-height:104px;display:flex;flex-direction:column;gap:2px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
+  #wcx .pb{position:relative;overflow:hidden;border-radius:var(--w-r-bloc);padding:16px 14px;min-height:104px;display:flex;flex-direction:column;gap:2px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s}
   #wcx .pb.open{box-shadow:inset 0 0 0 1.5px #F5B54488}
-  #wcx .psd{display:flex;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border-radius:14px;background:var(--w-panneau);font:500 13px Inter,sans-serif;color:var(--w-texte2);flex-direction:column;align-items:stretch;gap:10px}
+  #wcx .psd{display:flex;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border-radius:var(--w-r-bloc);background:var(--w-panneau);font:500 13px Inter,sans-serif;color:var(--w-texte2);flex-direction:column;align-items:stretch;gap:10px}
   #wcx .psd b{font-weight:700}
   #wcx .psd b[class^="bt-"]{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--fg);font-size:11px}
   #wcx .psd svg{width:100%;height:40px}
@@ -2328,8 +2353,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sfoot .ic{background:var(--w-bouton);font-size:20px}
   #wcx .sfoot .svn{order:-1;margin:0;color:var(--w-or);flex:1 1 100%}
   #wcx .sfoot .svn svg{vertical-align:-3px}
-  #wcx .tfix .tmv{display:flex;gap:6px;margin:6px 0 2px}
-  #wcx .tfix .tmv .mv{display:grid;place-items:center;flex:1;height:34px;border-radius:10px;border:0;background:var(--w-bouton);color:var(--w-texte2);font:700 17px Inter,sans-serif}
+  #wcx .tfix .tmv{display:flex;gap:var(--w-ec);margin:0}
+  #wcx .tfix .tmv .mv{display:grid;place-items:center;flex:1;height:34px;border-radius:var(--w-r-btn);border:0;background:var(--w-bouton);color:var(--w-texte2);font:700 17px Inter,sans-serif}
   #wcx .tmg.fl .tpl{height:26px;padding:0 9px;gap:4px;transition:transform .18s ease,box-shadow .18s ease;flex:none;margin:0;max-width:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   #wcx .tmg.fl .tpl:active{transform:scale(.97)}
   #wcx .tmg.fl .tpl.ed{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent)}
@@ -2362,7 +2387,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .fcw{width:min(100cqw,calc(100cqh * 5 / 7));margin:0 auto;container-type:inline-size}
   #wcx .fcol{flex:none;display:flex;flex-direction:column;gap:8px;align-items:center;overflow:hidden;contain:size;width:64px}
   #wcx .facts{flex:none;display:flex;gap:8px}
-  #wcx .facts .ib{flex:1;width:auto;height:44px;border-radius:14px;font:700 20px Georgia,serif}
+  #wcx .facts .ib{flex:1;width:auto;height:44px;border-radius:var(--w-r-btn);font:700 20px Georgia,serif}
   #wcx .facts .ib svg{width:22px;height:22px}
   #wcx .ib.art{background:#2A2E35;color:var(--w-texte)}
   #wcx .ib.rcy{color:var(--w-rouge);background:#2A1A1B;box-shadow:inset 0 0 0 1px #5A2A2C;font:400 24px/1 system-ui,sans-serif}
@@ -2375,14 +2400,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ib.pnext{flex:2.2;background:var(--w-or);color:var(--w-fond);font:700 14px Inter,sans-serif}
   #wcx .qbar.pk{background:#1E2A22;color:var(--w-vert)}
   #wcx .fcol>.ib{flex:none;width:100%}
-  #wcx .finfo{position:relative;overflow:hidden;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;width:100%;margin-top:10px;padding:8px 12px;border:0;border-radius:14px;background:var(--w-panneau);text-align:left}
+  #wcx .finfo{position:relative;overflow:hidden;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;width:100%;margin-top:10px;padding:8px 12px;border:0;border-radius:var(--w-r-bloc);background:var(--w-panneau);text-align:left}
   #wcx .spark{position:absolute;inset:6px 0 0;width:100%;height:calc(100% - 6px);pointer-events:none}
   #wcx .spark .sl{fill:none;stroke:var(--w-or);stroke-width:1.6;stroke-opacity:.55;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
   #wcx .spark .sa{fill:var(--w-or);fill-opacity:.09}
   #wcx .tr{font-style:normal;font-size:.8em;margin-left:4px}
   #wcx .tr.up{color:var(--w-vert)}
   #wcx .tr.dn{color:var(--w-rouge)}
-  #wcx .ib{width:44px;height:44px;border-radius:14px;border:0;background:var(--w-panneau);display:grid;place-items:center;font:700 18px Georgia,serif;color:var(--w-texte);text-decoration:none}
+  #wcx .ib{width:44px;height:44px;border-radius:var(--w-r-btn);border:0;background:var(--w-panneau);display:grid;place-items:center;font:700 18px Georgia,serif;color:var(--w-texte);text-decoration:none}
   #wcx .ftags{padding-top:2px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;width:100%;padding-bottom:6px;-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
   #wcx .ft{flex:none;display:block;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);background:transparent;color:#D8D4CC;border-radius:99px;font:600 9.5px Inter,sans-serif;letter-spacing:-.02em;padding:4px 3px 4px 6px;white-space:nowrap;overflow:hidden;width:100%;text-align:left}
   #wcx .ft span{display:block;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 72%,transparent);mask-image:linear-gradient(90deg,#000 72%,transparent)}
@@ -2395,13 +2420,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .finfo .fc b{font:700 17px 'IBM Plex Mono',ui-monospace,monospace;color:var(--w-or)}
   #wcx .finfo .fr{align-items:flex-end;text-align:right}
   #wcx .fmore{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:6px}
-  #wcx .fmore>div{background:var(--w-panneau);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}
+  #wcx .fmore>div{background:var(--w-panneau);border-radius:var(--w-r-bloc);padding:6px 8px;display:flex;flex-direction:column;min-width:0}
   #wcx .fmore span{font-size:10px;color:var(--w-pale);white-space:nowrap}
   #wcx .fmore .uid{font-size:11px;color:var(--w-pale)}
   #wcx .fmore>div>b{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;white-space:nowrap;display:flex;align-items:center;gap:6px}
   #wcx .fmore .bdg{font-size:10px}
   #wcx .fbar{flex:none;display:flex;gap:8px;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}
-  #wcx .fbar button{height:48px;border:0;border-radius:14px;background:var(--w-panneau);font-size:22px;width:56px}
+  #wcx .fbar button{height:48px;border:0;border-radius:var(--w-r-btn);background:var(--w-panneau);font-size:22px;width:56px}
   #wcx .fbar .back{flex:1;font-size:15px;font-weight:700}
   #wcx .fbar small{color:var(--w-pale);font-weight:500;margin-left:6px}
   #wcx .fbar button:disabled{opacity:.3}
@@ -2427,7 +2452,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .fmore small.up{color:var(--w-vert);font-size:11px}
   #wcx .fmore small.dn{color:var(--w-rouge);font-size:11px}
   #wcx .fbl{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-  #wcx .fbr{display:flex;align-items:center;gap:6px;background:var(--w-panneau);border-radius:12px;padding:6px 8px}
+  #wcx .fbr{display:flex;align-items:center;gap:6px;background:var(--w-panneau);border-radius:var(--w-r-bloc);padding:6px 8px}
   #wcx .fbr>span{flex:1;min-width:0;font-weight:600}
   #wcx .fbr small{color:var(--w-pale);font-weight:500}
   #wcx .fbr.off>span{opacity:.45}
@@ -2445,8 +2470,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .views .chip.bst{background:rgba(17,19,22,.92);color:var(--w-or);border-color:transparent;box-shadow:inset 0 0 0 1px #F5B54488,0 2px 8px rgba(0,0,0,.35)}
   #wcx .views .chip.bst svg{stroke:var(--w-or)}
   /* fond de vue (0.26) */
-  #wcx .app.vbg .gh{background:rgba(17,19,22,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:10px;padding:8px 10px;margin:8px 0 6px;color:#D8D4CC}
-  #wcx .app.vbg .pager span,#wcx .app.vbg .empty,#wcx .app.vbg .sbar{background:rgba(17,19,22,.74);border-radius:10px;padding:4px 10px;color:#D8D4CC}
+  #wcx .app.vbg .gh{background:rgba(17,19,22,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:var(--w-r-bloc);padding:8px 10px;margin:8px 0 6px;color:#D8D4CC}
+  #wcx .app.vbg .pager span,#wcx .app.vbg .empty,#wcx .app.vbg .sbar{background:rgba(17,19,22,.74);border-radius:var(--w-r-btn);padding:4px 10px;color:#D8D4CC}
   #wcx .vbgcol{align-items:center}
   #wcx .vbgcol .cp{width:34px;height:34px}
   #wcx .app.vbg .hd{background:rgba(17,19,22,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -2477,25 +2502,39 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .app.vbg .hd:has(+ .body){padding-bottom:calc(8px + var(--ov,0px))}
   #wcx .app.vbg .bar:has(+ .body){padding-bottom:calc(10px + var(--ov,0px))}
   /* messages (toasts) : toujours en haut, un seul à la fois ; WikiUI fermée (pages du site) : sous la barre du haut du site, en pleine largeur */
-  #wcx .toast{position:absolute;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:16px;transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
+  #wcx .toast{position:absolute;width:max-content;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:var(--w-r-bloc);transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
   #wcx .toast.on{transform:translateX(-50%);opacity:1}
   #wcx:not(.open) .toast{font-size:12px;padding:7px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
   /* 0.30 : message de WikiMasters relayé tel quel (rond « W ») */
   #wcx .toast .twm{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.5px solid #2F9E5B;color:#2F9E5B;font:800 10px Inter,sans-serif;vertical-align:-3px}
   /* 0.30 : éditeur de thème = corps qui défile + barre fixe 🗑 · 💾 ✕ (miroir en gaucher) */
   #wcx .tedit.thed{max-height:min(72vh,640px);padding:0;gap:0;overflow:hidden}
-  #wcx .tedb{display:flex;flex-direction:column;gap:8px;padding:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-  #wcx .tedf{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #262A30}
+  #wcx .tedb{display:flex;flex-direction:column;gap:var(--w-ec);padding:12px;min-height:0;overflow-y:auto}
+  #wcx .tedf{flex:none;display:flex;align-items:center;gap:var(--w-ec);padding:10px 12px;border-top:1px solid #262A30}
   #wcx .tedf .sp{flex:1}
   #wcx .tedf .ic{background:var(--w-bouton);font-size:20px}
   #wcx .tedf .ic.sv{color:var(--w-or)}
   #wcx .tedf .ic.dz{color:var(--w-rouge)}
   #wcx.lefty .tedf,#wcx.lefty .sfoot{flex-direction:row-reverse}
   /* 0.30 : panneau Affichage, étiquettes et thèmes dans des zones qui défilent, contour gris, retrait pour l'anneau des pilules choisies */
-  #wcx .row.tags,#wcx .row.ths{max-height:160px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--w-trait);border-radius:14px;padding:8px}
+  #wcx .row.tags,#wcx .row.ths{max-height:160px;overflow-y:auto;border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);padding:8px}
   /* 0.30 : « ✓ Auto » dans la fiche (étiquettes auto proposées) */
   #wcx .fcol>.fok{flex:none;align-self:stretch;margin:0;padding:0 4px}
   #wcx .ftags.trow>.fok{grid-row:1/-1;align-self:center;margin:0}
+  /* 0.31 : éditeur d'étiquette, écarts (--w-ec) */
+  #wcx h4,#wcx h5{font-family:Inter,sans-serif;font-weight:600}
+  #wcx .tfix{display:flex;flex-direction:column;gap:var(--w-ec)}
+  #wcx .tord1 .tosel{flex:1 1 0;min-width:0;max-width:none}
+  #wcx .tord1 .ck,#wcx .tord1>span{flex:none}
+  #wcx .tedb>*,#wcx .tedb>input[type=text]{flex:none}
+  #wcx .tedb>select{width:100%}
+  #wcx .tedb>.row{gap:var(--w-ec)}
+  /* 0.31 : étiquettes (pilules) et thèmes (rectangles) dans les messages */
+  #wcx .mtg{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:22px;padding:0 8px;margin:1px 0;vertical-align:middle;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--c);background:color-mix(in srgb,var(--c) 14%,#16181C);color:var(--w-texte);font-size:12px;line-height:1;white-space:nowrap}
+  #wcx .mtg>i{font-style:normal;flex:none}
+  #wcx .mtg>span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+  #wcx .mtg.th{border-radius:7px;box-shadow:none;padding:0 8px 0 3px;background:color-mix(in srgb,var(--c) 28%,var(--w-panneau))}
+  #wcx .mtg.th>i{display:grid;place-items:center;min-width:17px;height:17px;border-radius:5px;background:rgba(0,0,0,.28);font-size:11px}
   /* --- END 0.26 --- */
   `;
 
@@ -2556,6 +2595,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
+      if (t.dataset && t.dataset.c === "tact") { TSRC = TSRCS[t.value] ? t.value : "merge"; const b = t.closest(".tedit"); b.querySelector(".tmerge").innerHTML = tsrcOpts(t.dataset.id); b.querySelector(".tgo").textContent = TSRCS[TSRC][1]; return; } // sur place : garde le nom et la couleur en cours de saisie
       if (t.dataset && t.dataset.c === "tagord") { const v = t.value; if (v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(x => x.id); UI.tagord = v; saveUI(); render(); return; }
       if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit" || t.dataset.c === "czoom") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
         if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else if (t.dataset.c === "czoom") { if (t.value) o.zoom = +t.value; else delete o.zoom; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }
