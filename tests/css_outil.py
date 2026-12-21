@@ -159,6 +159,34 @@ def fusion(items):
             merged += 1; changed = True; break
     return merged
 
+def nettoie(items):
+    """Pour deux règles au même sélecteur A (avant) et B (après) :
+    1) une propriété déclarée dans A puis redéclarée dans B est morte dans A (B l'emporte toujours) → retirée de A ;
+    2) les déclarations de B sans conflit avec les règles intermédiaires remontent dans A ; B disparaît s'il est vide."""
+    n = 0
+    R = rules(items); pos = {}
+    for idx, (k, it) in enumerate(R): pos.setdefault(norm(it[1]), []).append(idx)
+    for sel, L in pos.items():
+        for a, b in zip(L, L[1:]):
+            ka, ra = R[a]; kb, rb = R[b]
+            ra, rb = items[ka], items[kb]
+            if ra[0] != "rule" or rb[0] != "rule" or has_fallback(ra[2]) or has_fallback(rb[2]): continue
+            pb = {prop(d): ("!important" in d) for d in rb[2]}
+            A = [d for d in ra[2] if not (prop(d) in pb and (pb[prop(d)] or "!important" not in d))]
+            between = set()
+            for idx in range(a + 1, b):
+                if may_meet(R[idx][1][1], sel): between |= keyset(R[idx][1])
+            sp = specs(sel)
+            up = [d for d in rb[2] if not any((family(prop(d)), x, "!important" in d) in between for x in sp)]
+            B = [d for d in rb[2] if d not in up]
+            A = combine(A, up)
+            if A != ra[2] or B != rb[2]:
+                n += 1
+                items[ka] = ("rule", ra[1], A) if A else ("ws", "")
+                items[kb] = ("rule", rb[1], B) if B else ("ws", "")
+                return n + nettoie(items)  # une modification à la fois, puis on recalcule tout
+    return n
+
 def has_fallback(decls):
     c = collections.Counter(prop(d) for d in decls); return any(v > 1 for v in c.values())
 
@@ -192,4 +220,4 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     if cmd == "stats": stats(items)
     elif cmd == "fusion":
-        n = fusion(items); open(P, "w", encoding="utf8").write(dump(items)); print("fusions :", n); stats(items)
+        n = fusion(items); m = nettoie(items); open(P, "w", encoding="utf8").write(dump(items)); print("fusions :", n, "· nettoyages :", m); stats(items)
