@@ -45,35 +45,6 @@
   const salesOf = (cid, r) => (SALES[cid] && SALES[cid][r]) || null;
   const salesHTML = S => S && S.length ? S.map(x => `<i>${nf(x.p)} W<small>${x.at ? dshort(x.at) : ""}</small></i>`).join("") : "";
 
-  /* barre en lecture seule posée sur la fenêtre de vente du site : le site lit le prix, ses ventes et tes enchères en ouvrant sa fenêtre */
-  let SBX = null, sbxT = 0;
-  const SBX_ON = false; // barre de vente en pause (20/12/2026) : redite avec la fenêtre de vente de WikiMasters
-  function sbxOpen(cid, rar) { if (!SBX_ON || UI.off || UI.open || !all().some(e => e.card.id === cid)) return; /* seulement pour tes propres cartes */ SBX = { cid, rar: rar || (SBX && SBX.cid === cid ? SBX.rar : null), t: Date.now(), dlg: false }; sbxRender(); clearInterval(sbxT); sbxT = setInterval(sbxWatch, 800); }
-  function sbxClose() { SBX = null; clearInterval(sbxT); sbxRender(); }
-  function sbxWatch() {
-    if (!SBX) return clearInterval(sbxT);
-    const dlg = !!document.querySelector('[role="dialog"],[aria-modal="true"],dialog[open]');
-    if (dlg) SBX.dlg = true; else if (SBX.dlg || Date.now() - SBX.t > 120e3) sbxClose(); // fenêtre refermée (ou 2 min sans fenêtre repérée)
-  }
-  function sbxHTML() {
-    const cps = all().filter(e => e.card.id === SBX.cid), r = SBX.rar || (cps[0] && rarOf(cps[0])), c = cps[0] && cps[0].card;
-    const p = (PRICES[SBX.cid] || {})[r], H = p && p.hist && p.hist.some(x => x != null) ? p.hist : null, HV = H ? H.filter(x => x != null) : [];
-    const same = cps.filter(e => rarOf(e) === r), D2 = dupInfo(), S = salesOf(SBX.cid, r);
-    const ex = same.length ? same.map(e => `${D2.keep.has(e.id) ? "Gardé" : D2.extra.has(e.id) ? "En trop" : "Seul"}${e.starred ? " ★" : ""}${isLocked(e.id) ? " 🔒" : ""}`).join(" · ") : "—";
-    const fav = same.length && same.every(e => e.starred);
-    return `<div class="sbh"><b>${c ? esc(c.wikipedia_title) : "Carte"}</b>${r ? `<em class="rl r-${r}">${r}</em>` : ""}<button class="sbxx" data-a="sbxclose" aria-label="Masquer">✕</button></div>
-      <div class="sbg"><div class="sbp">${H ? sparkSVG(H) : ""}<span><small>Prix moyen</small><b>${p ? nf(p.avg) + " W" : "—"}</b></span>${H ? `<span><small>Min · Max</small><b>${nf(Math.min(...HV))} · ${nf(Math.max(...HV))}</b></span>` : ""}</div>
-      ${S && S.length ? `<div class="sbs"><small>Dernières ventes</small><div>${salesHTML(S)}</div></div>` : ""}
-      <div class="sbm"><span><small>Exemplaires</small><b>${ex}</b></span>${ACC && ACC.auc ? `<span><small>Enchères</small><b>${ACC.auc.n} / ${ACC.auc.max}</b></span>` : ""}</div></div>
-      ${fav ? `<div class="sbw">★ En favori = verrouillée : retire le favori avant de vendre.</div>` : ""}`;
-  }
-  function sbxRender() {
-    if (!root) return; let b = root.querySelector(".sbx");
-    if (!SBX || UI.off || UI.open) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement("div"); b.className = "sbx"; root.appendChild(b); }
-    b.innerHTML = sbxHTML();
-  }
-
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
     try { captureAuth(url, input, init); } catch (e) {}
@@ -82,12 +53,12 @@
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
-      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); if (SBX) sbxRender(); } }).catch(() => {});
+      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); } }).catch(() => {});
       if (/\/api\/notifications(\?|$)/.test(url)) p.then(r => r.clone().json()).then(absorbNotifs).catch(() => {});
-      { const ms = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/sales(?:\?.*rarity=([A-Z]+))?/); if (ms) p.then(r => r.clone().json()).then(j => { absorbSales(ms[1], ms[2], j); sbxOpen(ms[1], ms[2]); if (UI.open) render(); }).catch(() => {}); }
+      { const ms = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/sales(?:\?.*rarity=([A-Z]+))?/); if (ms) p.then(r => r.clone().json()).then(j => { absorbSales(ms[1], ms[2], j); if (UI.open) render(); }).catch(() => {}); }
       if (/\/api\/marketplace(\?|$)/.test(url) && String((init && init.method) || (input && input.method) || "GET").toUpperCase() === "POST") { // mise aux enchères faite sur le site : exemplaire verrouillé tout de suite
         let cid = null; try { cid = JSON.parse(init && init.body || "{}").card_id; } catch (e) {}
-        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (SBX) sbxClose(); if (UI.open) render(); } }).catch(() => {});
+        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (UI.open) render(); } }).catch(() => {});
       }
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
@@ -98,7 +69,7 @@
         p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); if (UI.open) render(); }).catch(() => {});
       }
       const m = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/price-history/);
-      if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); else sbxOpen(m[1]); }).catch(() => {});
+      if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); }).catch(() => {});
     } catch (e) {}
     return p;
   };

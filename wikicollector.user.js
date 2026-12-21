@@ -492,35 +492,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const salesOf = (cid, r) => (SALES[cid] && SALES[cid][r]) || null;
   const salesHTML = S => S && S.length ? S.map(x => `<i>${nf(x.p)} W<small>${x.at ? dshort(x.at) : ""}</small></i>`).join("") : "";
 
-  /* barre en lecture seule posée sur la fenêtre de vente du site : le site lit le prix, ses ventes et tes enchères en ouvrant sa fenêtre */
-  let SBX = null, sbxT = 0;
-  const SBX_ON = false; // barre de vente en pause (20/12/2026) : redite avec la fenêtre de vente de WikiMasters
-  function sbxOpen(cid, rar) { if (!SBX_ON || UI.off || UI.open || !all().some(e => e.card.id === cid)) return; /* seulement pour tes propres cartes */ SBX = { cid, rar: rar || (SBX && SBX.cid === cid ? SBX.rar : null), t: Date.now(), dlg: false }; sbxRender(); clearInterval(sbxT); sbxT = setInterval(sbxWatch, 800); }
-  function sbxClose() { SBX = null; clearInterval(sbxT); sbxRender(); }
-  function sbxWatch() {
-    if (!SBX) return clearInterval(sbxT);
-    const dlg = !!document.querySelector('[role="dialog"],[aria-modal="true"],dialog[open]');
-    if (dlg) SBX.dlg = true; else if (SBX.dlg || Date.now() - SBX.t > 120e3) sbxClose(); // fenêtre refermée (ou 2 min sans fenêtre repérée)
-  }
-  function sbxHTML() {
-    const cps = all().filter(e => e.card.id === SBX.cid), r = SBX.rar || (cps[0] && rarOf(cps[0])), c = cps[0] && cps[0].card;
-    const p = (PRICES[SBX.cid] || {})[r], H = p && p.hist && p.hist.some(x => x != null) ? p.hist : null, HV = H ? H.filter(x => x != null) : [];
-    const same = cps.filter(e => rarOf(e) === r), D2 = dupInfo(), S = salesOf(SBX.cid, r);
-    const ex = same.length ? same.map(e => `${D2.keep.has(e.id) ? "Gardé" : D2.extra.has(e.id) ? "En trop" : "Seul"}${e.starred ? " ★" : ""}${isLocked(e.id) ? " 🔒" : ""}`).join(" · ") : "—";
-    const fav = same.length && same.every(e => e.starred);
-    return `<div class="sbh"><b>${c ? esc(c.wikipedia_title) : "Carte"}</b>${r ? `<em class="rl r-${r}">${r}</em>` : ""}<button class="sbxx" data-a="sbxclose" aria-label="Masquer">✕</button></div>
-      <div class="sbg"><div class="sbp">${H ? sparkSVG(H) : ""}<span><small>Prix moyen</small><b>${p ? nf(p.avg) + " W" : "—"}</b></span>${H ? `<span><small>Min · Max</small><b>${nf(Math.min(...HV))} · ${nf(Math.max(...HV))}</b></span>` : ""}</div>
-      ${S && S.length ? `<div class="sbs"><small>Dernières ventes</small><div>${salesHTML(S)}</div></div>` : ""}
-      <div class="sbm"><span><small>Exemplaires</small><b>${ex}</b></span>${ACC && ACC.auc ? `<span><small>Enchères</small><b>${ACC.auc.n} / ${ACC.auc.max}</b></span>` : ""}</div></div>
-      ${fav ? `<div class="sbw">★ En favori = verrouillée : retire le favori avant de vendre.</div>` : ""}`;
-  }
-  function sbxRender() {
-    if (!root) return; let b = root.querySelector(".sbx");
-    if (!SBX || UI.off || UI.open) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement("div"); b.className = "sbx"; root.appendChild(b); }
-    b.innerHTML = sbxHTML();
-  }
-
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
     try { captureAuth(url, input, init); } catch (e) {}
@@ -529,12 +500,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
-      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); if (SBX) sbxRender(); } }).catch(() => {});
+      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); } }).catch(() => {});
       if (/\/api\/notifications(\?|$)/.test(url)) p.then(r => r.clone().json()).then(absorbNotifs).catch(() => {});
-      { const ms = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/sales(?:\?.*rarity=([A-Z]+))?/); if (ms) p.then(r => r.clone().json()).then(j => { absorbSales(ms[1], ms[2], j); sbxOpen(ms[1], ms[2]); if (UI.open) render(); }).catch(() => {}); }
+      { const ms = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/sales(?:\?.*rarity=([A-Z]+))?/); if (ms) p.then(r => r.clone().json()).then(j => { absorbSales(ms[1], ms[2], j); if (UI.open) render(); }).catch(() => {}); }
       if (/\/api\/marketplace(\?|$)/.test(url) && String((init && init.method) || (input && input.method) || "GET").toUpperCase() === "POST") { // mise aux enchères faite sur le site : exemplaire verrouillé tout de suite
         let cid = null; try { cid = JSON.parse(init && init.body || "{}").card_id; } catch (e) {}
-        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (SBX) sbxClose(); if (UI.open) render(); } }).catch(() => {});
+        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (UI.open) render(); } }).catch(() => {});
       }
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
@@ -545,7 +516,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); if (UI.open) render(); }).catch(() => {});
       }
       const m = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/price-history/);
-      if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); else sbxOpen(m[1]); }).catch(() => {});
+      if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); }).catch(() => {});
     } catch (e) {}
     return p;
   };
@@ -1098,7 +1069,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
     root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
-    pkRender(); sbxRender();
+    pkRender();
     lockPage(!!UI.open); if (!UI.open) themeColor(false);
     if (!UI.open) return;
     { const a = root.querySelector(".app"), st = designOpen ? "" : vbgStyle(cur().bg); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } themeColor(true); }
@@ -2135,20 +2106,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .fbar button{height:48px;border:0;border-radius:14px;background:#1C1F24;font-size:22px;width:56px}#wcx .fbar .back{flex:1;font-size:15px;font-weight:700}#wcx .fbar small{color:#8E8A82;font-weight:500;margin-left:6px}#wcx .fbar button:disabled{opacity:.3}
   #wcx .toast{top:calc(8px + env(safe-area-inset-top))!important;bottom:auto!important;font-size:13px;padding:7px 12px;transform:translateX(-50%) translateY(-12px)!important;box-shadow:0 6px 20px rgba(0,0,0,.35)}#wcx .toast.on{transform:translateX(-50%)!important}#wcx:not(.open) .toast{max-width:34vw;font-size:12px;padding:7px 10px}
   #wcx .toast{position:absolute;z-index:20;left:50%;max-width:calc(100% - 32px);white-space:normal!important;text-align:center;border-radius:16px!important;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;transition:.25s;background:#F2EFE8;color:#111316;font-weight:600;padding:9px 14px;border-radius:99px;pointer-events:none;white-space:nowrap}#wcx .toast.on{opacity:1;transform:translateX(-50%)}
-  /* --- 0.26 : barre de vente, ventes récentes --- */
-  #wcx .sbx{position:fixed;left:10px;right:10px;top:calc(52px + env(safe-area-inset-top));pointer-events:auto;background:rgba(17,19,22,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(245,181,68,.45);border-radius:16px;padding:8px 10px;color:#F2EFE8;font:600 12px Inter,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.45);animation:wcxfade .22s ease;max-width:520px;margin:0 auto}
-  #wcx .sbh{display:flex;align-items:center;gap:6px;margin-bottom:6px}#wcx .sbh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-  #wcx .sbh .rl{font-style:normal;font-size:10px;padding:1px 6px;border-radius:99px;background:#2A2E35}
-  #wcx .sbxx{border:0;background:#2A2E35;color:#D8D4CC;width:26px;height:26px;border-radius:50%;font-size:12px}
-  #wcx .sbg{display:flex;flex-direction:column;gap:6px}
-  #wcx .sbp{position:relative;display:flex;gap:14px;align-items:flex-end;min-height:34px;padding:2px 4px}#wcx .sbp svg{position:absolute;inset:0;width:100%;height:100%;opacity:.5}#wcx .sbp span{position:relative}
-  #wcx .sbg small{display:block;font:500 10px Inter,sans-serif;color:#8E8A82}
-  #wcx .sbp b{font:700 15px 'IBM Plex Mono',ui-monospace,monospace;color:#F5B544}
-  #wcx .sbs div,#wcx .fsales{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
-  #wcx .sbs i,#wcx .fsales i{font:700 11px 'IBM Plex Mono',ui-monospace,monospace;font-style:normal;background:#2A2E35;border-radius:8px;padding:3px 7px;white-space:nowrap;display:flex;flex-direction:column;align-items:center}
-  #wcx .sbs i small,#wcx .fsales i small{font:500 9px Inter,sans-serif;color:#8E8A82}
-  #wcx .sbm{display:flex;gap:14px}#wcx .sbm b{font-size:12px}
-  #wcx .sbw{margin-top:6px;color:#F5B544;font-size:11px}
+  /* --- 0.26 : ventes récentes (fiche) --- */
+  #wcx .fsales{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+  #wcx .fsales i{font:700 11px 'IBM Plex Mono',ui-monospace,monospace;font-style:normal;background:#2A2E35;border-radius:8px;padding:3px 7px;white-space:nowrap;display:flex;flex-direction:column;align-items:center}
+  #wcx .fsales i small{font:500 9px Inter,sans-serif;color:#8E8A82}
   @keyframes wcxfade{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   /* fiche 0.26 : barres réordonnables */
   #wcx .fmain>.fcard{align-self:stretch;min-height:0}
