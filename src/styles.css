@@ -2,7 +2,7 @@
   #wcx{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-texte2:#E6E2DA;--w-doux:#B9B4AA;--w-pale:#8E8A82;--w-rouge:#FF8A8E;--w-vert:#7BD88F;position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:var(--w-or);font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  #wcx .fabs{pointer-events:none;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;z-index:2147483646}
+  #wcx .fabs{pointer-events:none;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;z-index:2147483645}
   #wcx .fabs>*{pointer-events:auto}
   #wcx .fabs .fab{position:static}
   #wcx.open .fabs{display:none}
@@ -82,7 +82,7 @@
   #wcx .tedit .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:var(--w-doux);font-size:15px;overflow:hidden;cursor:pointer}
   #wcx .tedit .sw .cp.on{border:2px solid var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
   #wcx .tedit .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
-  #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483646}
+  #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483645}
   #wcx .pkp.first>*{animation:wcxin .25s ease}
   #wcx.open .pkp{display:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
@@ -100,7 +100,7 @@
   #wcx .pkb.pw small{font:700 13px 'IBM Plex Mono',ui-monospace,monospace;color:var(--w-texte)}
   #wcx .pktg{right:6px;bottom:calc(var(--pky,150px) - 2px);width:48px;height:48px;border:1.5px solid transparent;background:linear-gradient(var(--w-panneau),var(--w-panneau)) padding-box,linear-gradient(135deg,var(--w-rouge),var(--w-or),var(--w-vert),#6FB7FF,#C49BFF) border-box}
   #wcx .pktg svg{width:21px;height:21px}
-  #wcx .pks{inset:0;z-index:2147483647}
+  #wcx .pks{inset:0;z-index:2147483646}
   #wcx.lefty .pkbg,#wcx.lefty .pkcol{right:auto;left:5px}
   #wcx.lefty .pkcol{align-items:flex-start}
   #wcx.lefty .pkcol .ft{margin-right:0;margin-left:4px}
@@ -511,7 +511,6 @@
   #wcx .sheet h4{margin:12px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--w-pale)}
   #wcx .row{display:flex;flex-wrap:wrap;gap:6px}
   #wcx .row.end{justify-content:flex-end;margin-top:16px}
-  #wcx .row.tags{max-height:160px;overflow-y:auto}
   /* fiche */
   #wcx .fiche{position:absolute;inset:0;background:var(--w-fond);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px 0;overflow:hidden}
   #wcx .fmain{display:flex;flex:1;min-height:0;gap:8px}
@@ -634,7 +633,23 @@
   #wcx .app.vbg .hd:has(+ .body){padding-bottom:calc(8px + var(--ov,0px))}
   #wcx .app.vbg .bar:has(+ .body){padding-bottom:calc(10px + var(--ov,0px))}
   /* messages (toasts) : toujours en haut, un seul à la fois ; WikiUI fermée (pages du site) : sous la barre du haut du site, en pleine largeur */
-  #wcx .toast{position:absolute;z-index:20;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:normal;text-align:center;border-radius:16px;transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
+  #wcx .toast{position:absolute;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:16px;transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
   #wcx .toast.on{transform:translateX(-50%);opacity:1}
   #wcx:not(.open) .toast{font-size:12px;padding:7px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
+  /* 0.30 : message de WikiMasters relayé tel quel (rond « W ») */
+  #wcx .toast .twm{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.5px solid #2F9E5B;color:#2F9E5B;font:800 10px Inter,sans-serif;vertical-align:-3px}
+  /* 0.30 : éditeur de thème = corps qui défile + barre fixe 🗑 · 💾 ✕ (miroir en gaucher) */
+  #wcx .tedit.thed{max-height:min(72vh,640px);padding:0;gap:0;overflow:hidden}
+  #wcx .tedb{display:flex;flex-direction:column;gap:8px;padding:10px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #wcx .tedf{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #262A30}
+  #wcx .tedf .sp{flex:1}
+  #wcx .tedf .ic{background:var(--w-bouton);font-size:20px}
+  #wcx .tedf .ic.sv{color:var(--w-or)}
+  #wcx .tedf .ic.dz{color:var(--w-rouge)}
+  #wcx.lefty .tedf,#wcx.lefty .sfoot{flex-direction:row-reverse}
+  /* 0.30 : panneau Affichage, étiquettes et thèmes dans des zones qui défilent, contour gris, retrait pour l'anneau des pilules choisies */
+  #wcx .row.tags,#wcx .row.ths{max-height:160px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--w-trait);border-radius:14px;padding:8px}
+  /* 0.30 : « ✓ Auto » dans la fiche (étiquettes auto proposées) */
+  #wcx .fcol>.fok{flex:none;align-self:stretch;margin:0;padding:0 4px}
+  #wcx .ftags.trow>.fok{grid-row:1/-1;align-self:center;margin:0}
   /* --- END 0.26 --- */

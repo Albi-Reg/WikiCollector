@@ -76,7 +76,7 @@
     syncing = null; render();
   }
   let lastPriceAt = 0, pricePauseUntil = 0;
-  async function refreshPrice(cardId, rar) {
+  async function refreshPrice(cardId, rar, line2) { // line2 : 2e ligne du message (file de prix : thèmes de la carte)
     let ok = false;
     if (Date.now() < pricePauseUntil) { toast(`⏸ WikiMasters demande de ralentir : réessaie dans ${Math.ceil((pricePauseUntil - Date.now()) / 1000)} s.`); return false; }
     const wait = 1500 - (Date.now() - lastPriceAt); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // rythme humain : 1,5 s mini entre deux vérifications
@@ -90,7 +90,7 @@
       }
       absorbPrice(cardId, await r.json());
       const x = (PRICES[cardId] || {})[rar];
-      toast(x ? `✓ Prix actualisé : ${nf(x.avg)} W` : "✓ Prix actualisé : aucune vente récente");
+      toast((x ? `✓ Prix actualisé : ${nf(x.avg)} W` : "✓ Prix actualisé : aucune vente récente") + (line2 ? "\n" + line2 : ""), line2 ? 3200 : 0);
       ok = true;
     } catch (e) { toast("✕ Prix indisponible pour le moment."); }
     return ok;

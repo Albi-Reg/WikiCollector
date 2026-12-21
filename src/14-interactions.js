@@ -45,29 +45,36 @@
       case "fiche": ficheId = el.dataset.id; if (!TAGS.length) loadTags().then(() => { if (ficheId) render(); }); break;
       case "ftag": {
         if (busy || !ficheId) return; const e = DB[ficheId]; const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { ASEL[e.id] = tag.id; break; } // au cas par cas : toucher une autre proposition = la choisir
+        if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); toast(`« ${tag.name} » ne sera plus proposée pour cette carte`); break; } // toucher une proposition = la refuser
         const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true;
         const sc = root.querySelector(".ftags"), y = sc ? sc.scrollTop : 0;
-        setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).catch(err => toast(err.message)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
+        setTag([ficheId], { id: tag.id, name: tag.name, color: tag.color }, on).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); const s2 = root.querySelector(".ftags"); if (s2) s2.scrollTop = y; });
         return;
       }
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
       case "pkth": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: null }; pkRender(); return;
       case "pkall": if (!PKP) return; PKP.tag = true; ficheId = PKP.ids[PKP.i]; tagSheet = { q: "" }; loadTags().then(() => pkRender()); pkRender(); return;
-      case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); }); return; }
+      case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); }); return; }
       case "pkprice": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; el.classList.add("wait"); refreshPrice(e.card.id, rarOf(e)).then(ok => { busy = false; if (ok) { const p = priceOf(e); toast(p ? `₩ ${nf(p.avg)} (moyenne de la dernière semaine avec des ventes)` : "₩ Pas encore de vente connue pour cette carte"); } pkRender(); }); return; }
       case "pktag": {
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return;
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
-        if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { PKP.asel = PKP.asel || {}; PKP.asel[e.id] = tag.id; pkRender(); return; } // au cas par cas : toucher une autre proposition = la choisir
+        if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { ASEL[e.id] = tag.id; pkRender(); return; } // au cas par cas : toucher une autre proposition = la choisir
         if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); pkRender(); toast(`« ${tag.name} » ne sera plus proposée pour cette carte`); return; } // toucher une proposition = la refuser
         const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true; pkRender();
-        setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); });
+        setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
+        return;
+      }
+      case "fautook": {
+        const e = ficheId && DB[ficheId]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; render();
+        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(t => t.name).join(", ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
       case "pkautook": {
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; pkRender();
-        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(t => t.name).join(", ")}`)).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); });
+        (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`✓ Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(t => t.name).join(", ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
         return;
       }
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
@@ -85,13 +92,13 @@
         if (!confirm(`Recycler « ${e.card.wikipedia_title} » (${RN[rarOf(e)]}, ${e.count || 1} exemplaire${(e.count || 1) > 1 ? "s" : ""}) ? C'est irréversible.`)) return;
         const L = qMode ? QUEUE.map(id => DB[id]).filter(Boolean) : listFor(v), i = L.findIndex(x => x.id === ficheId), next = L[i + 1] || L[i - 1];
         busy = true; el.classList.add("wait");
-        recycle([e.id]).then(j => { toast(`✓ Carte recyclée${j.balance != null ? " · solde " + nf(j.balance) : ""}`); QUEUE = QUEUE.filter(x => x !== e.id); saveQ(); ficheId = next && DB[next.id] ? next.id : null; if (!ficheId) qMode = false; }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); });
+        recycle([e.id]).then(j => { toast(`✓ Carte recyclée${j.balance != null ? " · solde " + nf(j.balance) : ""}`); QUEUE = QUEUE.filter(x => x !== e.id); saveQ(); ficheId = next && DB[next.id] ? next.id : null; if (!ficheId) qMode = false; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
       case "price": {
         if (busy) return; busy = true; el.classList.add("wait");
         const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
-        refreshPrice(el.dataset.id, e ? rarOf(e) : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(t => (t.emo ? t.emo + " " : "") + t.name).join(" · ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }
@@ -105,11 +112,11 @@
       case "actback": actSheet = { mode: "" }; break;
       case "actmode": actSheet = { mode: el.dataset.m }; break;
       case "bstar": { if (busy) return; const on = el.dataset.on === "1", ids = [...SEL].filter(id => DB[id] && DB[id].starred !== on); busy = true; render();
-        bulkStar(ids, on).then(() => toast(`${ids.length} carte${ids.length > 1 ? "s" : ""} ${on ? "ajoutée(s) aux" : "retirée(s) des"} favoris`)).catch(err => toast(err.message)).finally(() => { busy = false; actSheet = null; render(); }); return; }
+        bulkStar(ids, on).then(() => toast(`${ids.length} carte${ids.length > 1 ? "s" : ""} ${on ? "ajoutée(s) aux" : "retirée(s) des"} favoris`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; actSheet = null; render(); }); return; }
       case "untag": { if (busy) return; const tid = el.dataset.id, ids = [...SEL].filter(id => (DB[id].tags || []).some(t => t.id === tid)); busy = true; render();
-        bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
-      case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id) && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
-        recycle(ids).then(j => { toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}`); SEL = new Set(); actSheet = null; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+        bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+      case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id) && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))).slice(0, RMAX); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
+        recycle(ids).then(j => { ids.forEach(id => { if (!DB[id]) SEL.delete(id); }); const left = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id)).length; toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}${left ? `\n${left} encore sélectionnée${left > 1 ? "s" : ""}` : ""}`); if (!left) { SEL = new Set(); actSheet = null; } }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
       case "design": designOpen = "profile"; break;
@@ -144,12 +151,12 @@
       case "tedit": TEDIT = el.dataset.id && TEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "tcol": { const b = el.closest(".tedit"); b.querySelectorAll(".sw button").forEach(x => x.classList.toggle("on", x === el)); b.style.setProperty("--c", el.dataset.v); b.dataset.col = el.dataset.v; return; }
       case "tsave": { const b = el.closest(".tedit"), t = tagById(el.dataset.id); if (!t || busy) return; busy = true;
-        tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+        tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (!B) { toast("Choisis l'étiquette de destination."); return; }
         if (!confirm(`Fusionner « ${A.name} » dans « ${B.name} » ?\n\nLes ${A.n} carte(s) de « ${A.name} » reçoivent « ${B.name} », puis « ${A.name} » est supprimée. Irréversible.`)) return; busy = true; toast("Fusion en cours…");
         tagMerge(A.id, B.id).then(n => { toast(`✓ ${n} carte(s) passées dans « ${B.name} »`); TEDIT = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
       case "tdel": { const A = tagById(el.dataset.id); if (!A || !confirm(`Supprimer l'étiquette « ${A.name} » ?\n\nElle sera retirée de ses ${A.n} carte(s). Irréversible.`)) return; busy = true;
-        tagDelete(A.id).then(n => { toast(`✓ « ${A.name} » supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
+        tagDelete(A.id).then(n => { toast(`✓ « ${A.name} » supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thnew": { const i = root.querySelector(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; break; }
       case "thedit": THDR = null; if (thSheet) thSheet.ed = null;  THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "thcol": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.color = el.dataset.v; saveUI(); break; }
@@ -161,7 +168,7 @@
         const ex = allTagsUse().find(x => x.name.toLowerCase() === t.name.toLowerCase());
         if (!confirm(`${ex ? "Poser l'étiquette existante" : "Créer l'étiquette"} « ${t.name} » sur ${ids.length} carte(s) ?`)) return; busy = true; toast("Étiquetage en cours…");
         (ex ? Promise.resolve(ex) : createTag((t.emo ? t.emo : "") + t.name)).then(async tag => { for (const part of chunks(ids, 200)) await setTag(part, { id: tag.id, name: tag.name, color: tag.color }, true); return tag; })
-          .then(tag => { patchCardsAdd(ids, tag); toast(`✓ « ${tag.name} » posée sur ${ids.length} carte(s)`); }).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
+          .then(tag => { patchCardsAdd(ids, tag); toast(`✓ « ${tag.name} » posée sur ${ids.length} carte(s)`); }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thauto": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const v = el.closest(".tedit").querySelector(".thauto").value; if (v) t.auto = v; else delete t.auto; saveUI(); toast(v ? `Auto : « ${(tagById(v) || {}).name} » sera proposée à la révélation` : "Étiquette automatique retirée"); break; }
       case "automode": UI.automode = el.dataset.v; saveUI(); break;
       case "thprio": { const L = UI.themes || [], i = L.findIndex(x => x.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; saveUI(); THK = null; break; }
@@ -169,11 +176,11 @@
       case "thclean": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), tag = t && tagById(t.auto); if (!tag || busy) return; const L = thOut(t); if (!L.length) return;
         if (!confirm(`Retirer « ${tag.name} » de ${L.length} carte(s) qui ne sont plus dans le thème « ${t.name} » ?\n\n${L.slice(0, 6).map(e => "· " + e.card.wikipedia_title).join("\n")}${L.length > 6 ? "\n…" : ""}\n\nAttention : l'étiquette est retirée même si tu l'avais posée à la main.`)) return;
         busy = true; toast("Retrait en cours…");
-        bulkUntag(L.map(e => e.id), tag.id).then(() => toast(`✓ « ${tag.name} » retirée de ${L.length} carte(s)`)).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
+        bulkUntag(L.map(e => e.id), tag.id).then(() => toast(`✓ « ${tag.name} » retirée de ${L.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thapply": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), sel = t && t.auto && tagById(t.auto) ? [tagById(t.auto)] : []; if (!t) return; if (!sel.length) { toast("Choisis d'abord l'étiquette du thème."); return; }
         const ids = themeCards(t).filter(e => autoOk(e, t.auto)).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter."); return; }
         if (!confirm(`Poser ${sel.map(x => "« " + x.name + " »").join(", ")} sur les ${ids.length} carte(s) du thème « ${t.name} » ?`)) return; busy = true; toast("Étiquetage en cours…");
-        (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.length} étiquette(s) posée(s) sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message)).finally(() => { busy = false; render(); }); return; }
+        (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.length} étiquette(s) posée(s) sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "rsec": { UI.rsec = UI.rsec || {}; UI.rsec[el.dataset.v] = UI.rsec[el.dataset.v] === false; saveUI(); break; }
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
       case "fbmv": { const o = fbars().order, i = o.indexOf(el.dataset.k), j = i + +el.dataset.d; if (i < 0 || !o[j]) return; [o[i], o[j]] = [o[j], o[i]]; UI.fbo = o; saveUI(); break; }
@@ -185,7 +192,7 @@
       case "bluradd": { const i = root.querySelector(".nblur"), w = (i && i.value || "").trim(); if (!w) return; UI.blurw = [...new Set([...(UI.blurw || []), w])]; UI.blur = true; saveUI(); BLURW = null; break; }
       case "blurdel": { UI.blurw = (UI.blurw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; break; }
       case "reveal": REVEAL.add(el.dataset.id); break;
-      case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); } }).catch(err => toast(err.message)).finally(render); return; }
+      case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); } }).catch(err => toast(err.message, 0, err)).finally(render); return; }
       case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); } break;
       case "fontdel": if (!confirm(`Supprimer la police « ${FONT} » ?`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Actuel" }, TPRE["Actuel"]); saveDesign(); applyDesign(); } break;
       case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
@@ -216,19 +223,19 @@
       case "thsword": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = el.dataset.w; if (!t || !w) return; const has = (t.kw || []).some(k => normT(k) === w); t.kw = has ? (t.kw || []).filter(k => normT(k) !== w) : [...(t.kw || []), w]; saveUI(); THK = null; thToast(t, w, !has); break; }
       case "thsadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = (thSheet.q || "").trim(); if (!t || !w) return; t.kw = [...new Set([...(t.kw || []), w])]; thSheet.q = ""; saveUI(); THK = null; thToast(t, w, true); break; }
       case "thsnew": { const name = (thSheet.q || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [] }; UI.themes = [...(UI.themes || []), t]; thSheet = { q: "", t: t.id }; saveUI(); THK = null; break; }
-      case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
+      case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tagtoggle": {
         if (busy) return; const ids = ficheId ? [ficheId] : [...SEL];
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(e => e.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
         const on = ficheId ? !(DB[ficheId].tags || []).some(t => t.id === tag.id) : true;
         busy = true; render();
-        setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => { if (ids.length > 1) toast(`« ${tag.name} » posée sur ${ids.length} cartes`); }).catch(err => toast(err.message)).finally(() => { busy = false; render(); });
+        setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => { if (ids.length > 1) toast(`« ${tag.name} » posée sur ${ids.length} cartes`); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
       case "tagnew": {
         if (busy) return; const name = (tagSheet.q || "").trim(); if (!name) return; const ids = ficheId ? [ficheId] : [...SEL];
         busy = true; render();
-        createTag(name).then(t => t && setTag(ids, t, true)).then(() => { tagSheet.q = ""; }).catch(err => toast(err.message)).finally(() => { busy = false; render(); });
+        createTag(name).then(t => t && setTag(ids, t, true)).then(() => { tagSheet.q = ""; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
     }

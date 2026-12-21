@@ -15,7 +15,7 @@ export const TAGS = [
 const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const ME = "00000000-0000-4000-8000-00000000beef";
 
-export const COLLECTION = Array.from({ length: 40 }, (_, i) => {
+export const COLLECTION = Array.from({ length: +(process.env.CARTES || 40) }, (_, i) => {
   const rar = RARS[i % 6], noimg = i % 7 === 3;
   return {
     id: uid(1000 + i), user_id: ME, count: i % 9 === 0 ? 2 : 1, starred: i % 5 === 0, is_shiny: false,
@@ -65,6 +65,7 @@ export async function installMaquette(ctx) {
     const u = new URL(r.request().url());
     if (u.pathname === "/api/my-collection") return json(r, { collection: +u.searchParams.get("page") ? [] : COLLECTION });
     if (u.pathname === "/api/packs/open") return json(r, PACK);
+    if (u.pathname === "/api/user-cards/bulk-discard") { const ids = JSON.parse(r.request().postData() || "{}").card_ids || []; return ids.length > 100 || process.env.RECYCLE_ERR ? json(r, { error: "Maximum 100 cartes par requête" }, 400) : json(r, { discarded_count: ids.length, balance: 1234 }); }
     if (u.pathname.startsWith("/api/")) return json(r, {});
     return r.fulfill({ contentType: "text/html", body: PAGE(u.pathname) });
   });

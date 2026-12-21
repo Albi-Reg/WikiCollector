@@ -106,7 +106,7 @@
   async function recycle(ids) {
     const r = await nativeFetch("/api/user-cards/bulk-discard", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card_ids: ids }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "WikiMasters a refusé le recyclage (" + r.status + ").");
+    if (!r.ok) { const er = new Error(j.error || "WikiMasters a refusé le recyclage (" + r.status + ")."); er.wm = !!j.error; throw er; }
     const failed = new Set((j.failed || []).map(x => typeof x === "string" ? x : x && (x.id || x.card_id)));
     ids.forEach(id => { if (!failed.has(id)) delete DB[id]; }); saveCards();
     return j;
