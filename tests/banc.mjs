@@ -39,12 +39,14 @@ const SCENES = {
   "interface": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 600); await voir(p, '[data-a="rsec"][data-v="ui"]'); await pause(p, 600); } },
   "fond-raye": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-a="vbg"][data-v="rayures"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p, 600); } },
   "paquet": { start: "/pulls", go: async p => { await pause(p, 1800); } },
+  "paquet-auto": { start: "/pulls", ui: { themes: [{ id: "thp", name: "Paquets", emo: "📦", color: "#38bdf8", kw: ["paquet"], auto: "00000000-0000-4000-8000-0000000000a2" }, { id: "thq", name: "Autre", emo: "🧪", color: "#a3e635", kw: ["paquet"], auto: "00000000-0000-4000-8000-0000000000a3" }] }, go: async p => { await pause(p, 2500); } },
+  "fiche-etiquettes-dessous": { ui: { fbv: [] }, go: async p => { await ouvrirFiche(p, 0); } },
   "paquet-gaucher": { start: "/pulls", ui: { hand: "left" }, go: async p => { await pause(p, 1800); } },
   "collection-groupee": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-k="group"][data-v="rarity"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p); await clic(p, '[data-a="fold"]'); await pause(p, 600); } },
   "fiche-fullart": { go: async p => { await ouvrirFiche(p, 1); await choisir(p, 'select[data-c="cimg"]', "full"); await pause(p, 500); } },
   "fiche-demi-adapte": { go: async p => { await ouvrirFiche(p, 2); await choisir(p, 'select[data-c="cimg"]', "half"); await pause(p); await choisir(p, 'select[data-c="cfit"]', "contain|top"); await pause(p); await choisir(p, 'select[data-c="czoom"]', "0.8"); await pause(p, 500); } },
   "fiche-sans-image": { go: async p => { await ouvrirFiche(p, 3); } },
-  "fiche-colonnes": { ui: { fbv: ["tags", "acts", "style"], ftn: 2, hand: "left" }, go: async p => { await ouvrirFiche(p, 4); } },
+  "fiche-colonnes": { ui: { fbv: ["tags", "acts"], ftn: 2, hand: "left" }, go: async p => { await ouvrirFiche(p, 4); } },
   "profil-details": { go: async p => { await ouvrirProfil(p); await appuiLong(p, '[data-long="pstat"]'); await pause(p, 500); } },
   "reglages-etiquette": { go: async p => { await ouvrirProfil(p); await clic(p, '[data-a="tedit"][data-id]'); await pause(p, 500); } },
   "reglages-theme": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure", "papier"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirProfil(p); await voir(p, '[data-a="rsec"][data-v="themes"]'); await clic(p, '[data-a="thedit"][data-id="tha"]'); await pause(p, 500); } },
@@ -96,6 +98,23 @@ for (const [nom, sc] of Object.entries(SCENES)) {
           let m = []; try { m = [...document.querySelectorAll(ps.replace(/::?(before|after|placeholder|-webkit-[\w-]+)/g, ""))].filter(e => id.has(e)).map(e => id.get(e) + pe); } catch (e) { m = null; }
           out[ps.replace(/["']/g, "").replace(/\s+/g, " ").replace(/\s*([>+~])\s*/g, "$1").trim()] = m;
         }
+      }
+    }
+    return out;
+  })));
+  // SONDE=1 : pour chaque !important de styles.css, est-ce qu'un élément de cet écran change si on le retire ?
+  if (process.env.SONDE) fs.writeFileSync(path.join(OUT, nom + ".sonde.json"), JSON.stringify(await p.evaluate(() => {
+    const sh = document.getElementById("wcx-css").sheet, r = document.getElementById("wcx"), els = r ? [r, ...r.querySelectorAll("*")] : [], out = [];
+    for (const rule of sh.cssRules) {
+      if (!rule.style) continue;
+      const imp = [...rule.style].filter(k => rule.style.getPropertyPriority(k) === "important"); if (!imp.length) continue;
+      const pe = /::before/.test(rule.selectorText) ? "::before" : /::after/.test(rule.selectorText) ? "::after" : null;
+      for (const k of imp) {
+        const v = rule.style.getPropertyValue(k), snap = () => els.map(e => getComputedStyle(e, pe).getPropertyValue(k));
+        const a = snap(); rule.style.setProperty(k, v, ""); const b = snap(); rule.style.setProperty(k, v, "important");
+        const ch = els.filter((e, i) => a[i] !== b[i]).map((e, i) => (e.className && typeof e.className === "string" ? e.tagName.toLowerCase() + "." + e.className.trim().split(/\s+/).join(".") : e.tagName.toLowerCase()));
+        const vus = (() => { try { return document.querySelectorAll(rule.selectorText.replace(/::?(before|after|placeholder|-webkit-[\w-]+)/g, "")).length; } catch (e) { return -1; } })();
+        out.push({ sel: rule.selectorText, k, vus, change: ch.length, ex: ch.slice(0, 2), av: a.find((x, i) => x !== b[i]), ap: b.find((x, i) => x !== a[i]) });
       }
     }
     return out;
