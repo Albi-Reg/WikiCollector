@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.26.2
+// @version      0.27.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -421,8 +421,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return `<div class="pkbg"></div><div class="pkcol">${prop.length ? `<button class="pkok" data-a="pkautook" aria-label="Valider les étiquettes automatiques">✓ Auto</button>` : ""}${ficheTags(e, prop).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
       <a class="pkb pkw" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
       <button class="pkb pw" data-a="pkprice" aria-label="Prix moyen">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
-      <button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>
-      ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}`;
+      ${fbars().btn === "themes" ? `<button class="pkb pktg" data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>` : `<button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`}
+      ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}${PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : ""}`;
   }
   /* repères lus sur la page du site (lecture seule) : flèche › de la révélation, bord du texte de la carte */
   function pkGeom() {
@@ -936,6 +936,28 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
       <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
   }
+  /* fenêtre « Thèmes » de la carte : ajouter un mot-clé de la carte à un thème, sans passer par les Réglages */
+  let thSheet = null;
+  function thWords(c) {
+    const STOP = new Set("les des une aux dans pour par sur avec sans entre sous chez est son ses leur leurs qui que dont plus tres the and of".split(" "));
+    const w = [], seen = new Set(), add = x => { const k = normT(x).trim(); if (k.length >= 3 && !STOP.has(k) && !seen.has(k)) { seen.add(k); w.push(k); } };
+    const cat = (c.category || "").trim(); if (cat) add(cat);
+    for (const x of ((c.wikipedia_title || "") + " " + cat).split(/[\s,;:()«»"'’\-–—./]+/)) add(x);
+    return w.slice(0, 14);
+  }
+  function thSheetHTML() {
+    const e = ficheId && DB[ficheId]; if (!e) return "";
+    const c = e.card, TH = UI.themes || [], x = normT(c.wikipedia_title) + " " + normT(c.category || "");
+    const mine = new Set(themesOf(c).map(t => t.id)), sel = TH.find(t => t.id === thSheet.t), W = thWords(c);
+    const hit = t => (t.kw || []).filter(w => { const k = normT(w); return k && x.includes(k); });
+    return `<div class="scrim" data-a="thx"></div><div class="sheet tsh ths"><div class="grab"></div>
+      <h4>Thèmes de « ${esc(c.wikipedia_title)} »</h4>
+      <div class="row tsl">${TH.map(t => `<button class="chip tagc${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="--c:${esc(t.color || "#888")}" data-a="thsw" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
+      ${sel ? `<div class="thw"><h5>Ajouter à ${esc(sel.emo || "")} ${esc(sel.name)} · <b>${themeCount(sel)}</b> carte(s)</h5>
+        <div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${has ? "✓ " : ""}${esc(w)}</button>`; }).join("")}</div>
+        <p class="sm">Toucher un mot l'ajoute aux mots-clés du thème (ou le retire). Les cartes qui le contiennent rejoignent le thème tout de suite.</p></div>` : `<p class="sm">Touche un thème pour lui ajouter un mot de cette carte.</p>`}
+      <div class="tsb"><input class="q thq" placeholder="${sel ? `Autre mot-clé pour « ${esc(sel.name)} »…` : "Nom d'un nouveau thème…"}" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="${sel ? "thsadd" : "thsnew"}" data-id="${sel ? sel.id : ""}">${sel ? "Ajouter" : "Créer"}</button><button class="btn" data-a="thx">Terminé</button></div></div>`;
+  }
   function pagerHTML(PI, total) {
     if (PI.pages < 2) return "";
     return `<nav class="pager"><button class="ic" data-a="pg" data-d="-1" ${PI.page ? "" : "disabled"} aria-label="Page précédente">‹</button><span>Page ${PI.page + 1} / ${PI.pages}</span><button class="ic" data-a="pg" data-d="1" ${PI.page < PI.pages - 1 ? "" : "disabled"} aria-label="Page suivante">›</button></nav>`;
@@ -988,7 +1010,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.26.2";
+  const APPV = "0.27.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
@@ -1041,7 +1063,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return "";
   }
   let lastFiche = null;
-  const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}`;
+  const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${thSheet ? thSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}`;
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
   let locked = null;
   function lockPage(on) {
@@ -1158,14 +1180,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const autoOk = (e, tagId) => !THX[e.id + "|" + tagId] && !(e.tags || []).some(x => x.id === tagId);
   function autoTags(e) { const out = []; for (const t of themesOf(e.card)) if (t.auto && tagById(t.auto) && autoOk(e, t.auto) && !out.some(x => x.id === t.auto)) out.push(tagById(t.auto)); return out; }
   function autoRefuse(e, tagId) { if (themesOf(e.card).some(t => t.auto === tagId)) { THX[e.id + "|" + tagId] = 1; store("thx", THX); } }
-  function ficheTags(e, prop) {
+  function ficheTags(e, prop, round) {
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
     const list = tagOrder([...use.values()], on);
     const pr = new Set((prop || []).map(t => t.id));
     if (pr.size) list.sort((a, b) => pr.has(b.id) - pr.has(a.id)); // propositions automatiques en tête
-    return list.map(t => { const em = t.name.match(EMO); return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : ""}${em ? " emo" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
+    return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="--c:${esc(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
   }
   /* historique des prix : courbe en fond du bandeau d'infos (semaines sans vente = trou) */
   function sparkSVG(H) {
@@ -1198,13 +1220,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       ${qMode ? `<div class="qbar"><b>₩ File de prix</b><span>${i + 1} / ${QUEUE.length}${p._checked ? " · déjà vérifiée " + ago(p._checked) : ""}</span><button class="chip" data-a="qskip">Passer</button><button class="chip" data-a="qquit">Quitter</button></div>` : ""}
       ${isLocked(e.id) ? `<div class="lkb">🔒 Verrouillée par WikiMasters, sans doute en vente aux enchères : étiquettes, favori et recyclage refusés pour l'instant.</div>` : ""}
       ${(() => {
-        const FB = fbars(), tc = FB.tpos === "col" && !FB.hide.has("tags");
+        const FB = fbars(), thb = FB.btn === "themes";
         const B = {
           acts: `<div class="facts fb"><a class="ib art" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire l'article sur Wikipédia" aria-label="Article Wikipédia">${IC.globe}</a>
             <button class="ib rcy" data-a="recycle1" ${e.starred ? "disabled" : ""} title="${e.starred ? "Carte en favori (verrouillée) : retire le favori pour la recycler" : "Recycler cette carte"}" aria-label="Recycler">♲</button>
             ${pm ? (last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-long="sellsite" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`}
-            <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button><button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button></div>`,
-          tags: FB.tpos === "row" ? `<div class="ftags trow fb" style="--tn:${FB.tn}">${ficheTags(e)}</div>` : "",
+            <button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button>${thb ? `<button class="ib tgb thb" data-a="thsheet" title="Ranger la carte dans un thème" aria-label="Thèmes">${IC.book}</button>` : `<button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button>`}</div>`,
+          tags: `<div class="ftags trow fb" style="--tn:${FB.tn}">${ficheTags(e)}</div>`,
           style: `<section class="fstyle">
         ${hasImg(e) ? ficheImgCtl(e, cs) : ""}
         <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + FINS[finOf(r)]}</button>`).join("")}</div>
@@ -1226,7 +1248,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         ${SL && SL.length ? `<div class="fsl"><span>Dernières ventes</span><div class="fsales">${salesHTML(SL)}</div></div>` : ""}
       </div>` : ""}`
         };
-        return `<div class="fmain"><div class="fcard"><div class="fcw">${card(e, false)}</div></div>${tc ? `<div class="fcol${FB.tn > 1 ? " c2" : ""}"><div class="ftags">${ficheTags(e)}</div></div>` : ""}</div>` + FB.order.filter(k => !FB.hide.has(k)).map(k => B[k]).join("");
+        const V = { // versions en colonne, à côté de la carte
+          tags: () => `<div class="fcol${FB.tn > 1 ? " c2" : ""}"><div class="ftags">${ficheTags(e, null, FB.tn > 1)}</div></div>`,
+          acts: () => B.acts.replace('class="facts fb"', 'class="facts fv"'),
+          style: () => B.style.replace('class="fstyle"', 'class="fstyle fv"')
+        };
+        const show = FB.order.filter(k => !FB.hide.has(k)), vs = show.filter(k => FB.vert.has(k) && V[k]);
+        return `<div class="fmain"><div class="fcard"><div class="fcw">${card(e, false)}</div></div>${vs.map(k => V[k]()).join("")}</div>` + show.filter(k => !vs.includes(k)).map(k => B[k]).join("");
       })()}
       <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
         <button class="back" data-a="${pm ? "packquit" : "fichex"}">${pm ? "Collection" : qMode ? "Quitter la file" : "Retour"} <small>${i + 1}/${L.length}</small></button>
@@ -1379,15 +1407,22 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* fiche : 4 barres réordonnables (la barre d'action reste toujours affichée) */
   const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };
-  function fbars() { const o = (UI.fbo || []).filter(k => FBK[k]); for (const k of Object.keys(FBK)) if (!o.includes(k)) o.push(k); return { order: o, hide: new Set((UI.fbh || []).filter(k => k !== "acts")), tpos: UI.ftpos === "row" ? "row" : "col", tn: UI.ftn === 2 ? 2 : 1 }; }
+  function fbars() {
+    const o = (UI.fbo || []).filter(k => FBK[k]); for (const k of Object.keys(FBK)) if (!o.includes(k)) o.push(k);
+    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k])); // le Marché reste horizontal
+    return { order: o, hide: new Set((UI.fbh || []).filter(k => k !== "acts")), vert, tpos: vert.has("tags") ? "col" : "row", tn: UI.ftn === 2 ? 2 : 1, btn: UI.fbtn === "themes" ? "themes" : "tags" };
+  }
   function fbarsHTML() {
     const FB = fbars(), OFF = `<span class="eo">${EYEOFF}</span>`;
-    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres sous la carte. La barre d'action reste toujours affichée.</p>
-      <div class="fbl">${FB.order.map((k, i) => { const h = FB.hide.has(k), col = k === "tags" && FB.tpos === "col"; return `<div class="fbr${h ? " off" : ""}"><span>${FBK[k][1]} ${FBK[k][0]}${col ? ` <small>· colonne à côté de la carte</small>` : ""}</span>
+    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre. La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
+      <div class="fbl">${FB.order.map((k, i) => { const h = FB.hide.has(k), v = FB.vert.has(k); return `<div class="fbr${h ? " off" : ""}"><span>${FBK[k][1]} ${FBK[k][0]}</span>
+        ${k === "mkt" ? "" : `<button class="chip${v ? " on" : ""}" data-a="fbvert" data-k="${k}" aria-pressed="${v}" title="En colonne à côté de la carte">${v ? "Colonne" : "Dessous"}</button>`}
         <button class="chip" data-a="fbmv" data-k="${k}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="chip" data-a="fbmv" data-k="${k}" data-d="1" ${i < FB.order.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button>
         ${k === "acts" ? `<span class="chip ghost">Toujours</span>` : `<button class="chip${h ? "" : " on"}" data-a="fbhide" data-k="${k}" aria-pressed="${!h}">${h ? OFF : "Affichée"}</button>`}</div>`; }).join("")}</div>
-      <h4>Étiquettes de la fiche</h4><div class="row">${[["col", "Colonne à côté"], ["row", "Barre sous la carte"]].map(([k, l]) => `<button class="chip${FB.tpos === k ? " on" : ""}" data-a="ftpos" data-v="${k}">${l}</button>`).join("")}<span class="bl">Rangées</span>${[1, 2].map(n => `<button class="chip${FB.tn === n ? " on" : ""}" data-a="ftn" data-v="${n}">${n}</button>`).join("")}</div>
-      <p class="sm">${FB.tpos === "col" ? `En colonne, ${FB.tn > 1 ? "2 colonnes" : "1 colonne"} qui défile${FB.tn > 1 ? "nt" : ""}.` : `En barre, ${FB.tn > 1 ? "2 lignes" : "1 ligne"} qui défile${FB.tn > 1 ? "nt" : ""} sur le côté, à la place choisie dans l'ordre ci-dessus.`}</p>`;
+      <h4>Étiquettes de la fiche</h4><div class="row"><span class="bl">Rangées</span>${[1, 2].map(n => `<button class="chip${FB.tn === n ? " on" : ""}" data-a="ftn" data-v="${n}">${n === 2 ? (FB.tpos === "col" ? "2 · icônes" : "2") : "1"}</button>`).join("")}</div>
+      <p class="sm">${FB.tpos === "col" ? (FB.tn > 1 ? "2 colonnes serrées en icônes : l'emoji de l'étiquette, sinon sa première lettre." : "1 colonne qui défile.") : `Sous la carte, ${FB.tn > 1 ? "2 lignes" : "1 ligne"} qui défile${FB.tn > 1 ? "nt" : ""} sur le côté.`}</p>
+      <h4>Bouton de la barre d'action</h4><div class="row">${[["tags", "🏷 Étiquettes"], ["themes", "📚 Thèmes"]].map(([k, l]) => `<button class="chip${FB.btn === k ? " on" : ""}" data-a="fbtn" data-v="${k}">${l}</button>`).join("")}</div>
+      <p class="sm">Thèmes : ajoute un mot-clé de la carte à un thème en deux touchers, depuis la fiche ou le panneau de paquet.</p>`;
   }
   /* fond de la vue (habillage + couleurs), comme les vitrines du prototype WikiCollector */
   const VBG = { "": ["Aucun", []], uni: ["Uni", ["#1D2B4A"]], rayures: ["Rayures", ["#F5B544", "#E8743B"]], nuit: ["Nuit étoilée", ["#14121C", "#FFFFFF"]], degrade: ["Dégradé", ["#1D2B4A", "#5B2A4A"]], pois: ["Pois", ["#14121C", "#F5B544"]] };
@@ -1603,6 +1638,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       }
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
+      case "pkth": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: null }; pkRender(); return;
       case "pkall": if (!PKP) return; PKP.tag = true; ficheId = PKP.ids[PKP.i]; tagSheet = { q: "" }; loadTags().then(() => pkRender()); pkRender(); return;
       case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message)).finally(() => { busy = false; pkRender(); }); return; }
       case "pkprice": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; el.classList.add("wait"); refreshPrice(e.card.id, rarOf(e)).then(ok => { busy = false; if (ok) { const p = priceOf(e); toast(p ? `₩ ${nf(p.avg)} (moyenne de la dernière semaine avec des ventes)` : "₩ Pas encore de vente connue pour cette carte"); } pkRender(); }); return; }
@@ -1720,7 +1756,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
       case "fbmv": { const o = fbars().order, i = o.indexOf(el.dataset.k), j = i + +el.dataset.d; if (i < 0 || !o[j]) return; [o[i], o[j]] = [o[j], o[i]]; UI.fbo = o; saveUI(); break; }
       case "fbhide": { const k = el.dataset.k; if (k === "acts") return; const h = new Set(UI.fbh || []); h.has(k) ? h.delete(k) : h.add(k); UI.fbh = [...h]; saveUI(); break; }
-      case "ftpos": UI.ftpos = el.dataset.v; saveUI(); break;
+      case "fbvert": { const k = el.dataset.k, v = fbars().vert; if (k === "mkt") return; v.has(k) ? v.delete(k) : v.add(k); UI.fbv = [...v]; saveUI(); break; }
+      case "fbtn": UI.fbtn = el.dataset.v; saveUI(); break;
       case "ftn": UI.ftn = +el.dataset.v; saveUI(); break;
       case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
       case "bluradd": { const i = root.querySelector(".nblur"), w = (i && i.value || "").trim(); if (!w) return; UI.blurw = [...new Set([...(UI.blurw || []), w])]; UI.blur = true; saveUI(); BLURW = null; break; }
@@ -1750,6 +1787,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); selPatch(id); return; }
       case "tagsheet": tagSheet = { q: "" }; loadTags().then(() => { if (tagSheet) render(); }); break;
       case "tagx": tagSheet = null; actSheet = null; break;
+      case "thsheet": thSheet = { q: "", t: null }; break;
+      case "thx": thSheet = null; if (PKP) PKP.th = false; break;
+      case "thsw": thSheet.t = thSheet.t === el.dataset.id ? null : el.dataset.id; thSheet.q = ""; break;
+      case "thsword": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = el.dataset.w; if (!t || !w) return; const has = (t.kw || []).some(k => normT(k) === w); t.kw = has ? (t.kw || []).filter(k => normT(k) !== w) : [...(t.kw || []), w]; saveUI(); THK = null; break; }
+      case "thsadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = (thSheet.q || "").trim(); if (!t || !w) return; t.kw = [...new Set([...(t.kw || []), w])]; thSheet.q = ""; saveUI(); THK = null; break; }
+      case "thsnew": { const name = (thSheet.q || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [] }; UI.themes = [...(UI.themes || []), t]; thSheet = { q: "", t: t.id }; saveUI(); THK = null; break; }
       case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message)).finally(() => { busy = false; render(); }); return; }
       case "tagtoggle": {
         if (busy) return; const ids = ficheId ? [ficheId] : [...SEL];
@@ -2089,12 +2132,25 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* pilule booster aux couleurs de « ◈ WikiUI » */
   #wcx .views .chip.bst{background:rgba(17,19,22,.92);color:#F5B544;border-color:transparent;box-shadow:inset 0 0 0 1px #F5B54488,0 2px 8px rgba(0,0,0,.35)}#wcx .views .chip.bst svg{stroke:#F5B544}
   /* fond de vue (0.26) */
-  #wcx .app.vbg .views{background:linear-gradient(var(--vb) 22%,color-mix(in srgb,var(--vb) 80%,transparent) 52%,color-mix(in srgb,var(--vb) 35%,transparent) 80%,transparent)}
-  #wcx .app.vbg .dock{background:linear-gradient(0deg,var(--vb) calc(env(safe-area-inset-bottom) + 18px),color-mix(in srgb,var(--vb) 80%,transparent) calc(env(safe-area-inset-bottom) + 40px),color-mix(in srgb,var(--vb) 35%,transparent) calc(env(safe-area-inset-bottom) + 64px),transparent)}
   #wcx .app.vbg .gh{background:rgba(17,19,22,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:10px;padding:8px 10px;margin:8px 0 6px;color:#D8D4CC}
   #wcx .app.vbg .pager span,#wcx .app.vbg .empty,#wcx .app.vbg .sbar{background:rgba(17,19,22,.74);border-radius:10px;padding:4px 10px;color:#D8D4CC}
   #wcx .vbgcol{align-items:center}#wcx .vbgcol .cp{width:34px;height:34px}
   #wcx .app.vbg .hd{background:rgba(17,19,22,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  /* 0.27 : barres verticales, étiquettes en 2 colonnes serrées, fenêtre Thèmes */
+  #wcx .fmain{gap:8px}
+  #wcx .fmain>.fcol.c2{width:84px!important}
+  #wcx .fcol.c2 .ftags{grid-template-columns:repeat(2,38px);justify-content:center;gap:6px 6px}
+  #wcx .fcol.c2 .ft.emo{width:38px;height:38px;margin:0;font-size:17px}
+  #wcx .ft.ini{font:700 14px Inter,sans-serif;color:#F2EFE8;background:color-mix(in srgb,var(--c) 22%,transparent)}#wcx .ft.ini.on{color:#111316}
+  #wcx .facts.fv{flex-direction:column;width:64px;flex:none;gap:8px}#wcx .facts.fv .ib{flex:1 1 0;height:auto;min-height:44px;max-height:96px;width:100%}
+  #wcx .fstyle.fv{flex-direction:column;width:52px;flex:none;padding-top:0;align-items:center;min-height:0;overflow:hidden}
+  #wcx .fstyle.fv .strip{flex-direction:column;overflow-x:hidden;overflow-y:auto;width:100%;align-items:center;padding:2px 0 8px;-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
+  #wcx .fstyle.fv .chip.fp{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:0;flex:none}
+  #wcx .ths .chip small{opacity:.7;font-weight:500}#wcx .ths .chip.cur{box-shadow:0 0 0 2px #111316,0 0 0 4px #F5B544}
+  #wcx .ths .thw{margin-top:8px}#wcx .ths .thw h5{margin:0 0 6px}
+  #wcx .ths .tsb .btn.ghost{flex:none}
+  /* fond de vue : bandeau de synchro sous l'en-tête */
+  #wcx .bar{margin-top:6px}#wcx .app.vbg .bar{background:rgba(17,19,22,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   /* --- END 0.26 --- */
   `;
 
@@ -2178,7 +2234,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     let qT;
     root.addEventListener("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
     root.addEventListener("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
-    root.addEventListener("input", ev => { if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
+    root.addEventListener("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
     root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
