@@ -11,6 +11,7 @@
 // @updateURL    https://raw.githubusercontent.com/Albi-Reg/WikiCollector/main/wikicollector.user.js
 // @downloadURL  https://raw.githubusercontent.com/Albi-Reg/WikiCollector/main/wikicollector.user.js
 // ==/UserScript==
+// Fichier reconstruit par build.mjs à partir du dossier src/ : ne pas le modifier à la main (modifier src/, puis node build.mjs).
 (function () {
   "use strict";
   if (window.__wcx) return;
@@ -1855,7 +1856,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     render();
   }
 
-  /* ---------- styles ---------- */
+  /* ---------- styles (src/styles.css) ---------- */
   const CSS = `
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:#F2EFE8;-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}

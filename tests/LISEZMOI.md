@@ -1,0 +1,12 @@
+# Banc de test de WikiUI
+
+Maquette locale de WikiMasters (aucun appel au vrai site) + Playwright (Chromium, écran d'iPhone 390 × 844).
+Pour chaque écran : une capture PNG et les styles calculés de tous les éléments de la surcouche.
+
+    node tests/banc.mjs tests/out/avant      # sur la version de référence
+    node tests/banc.mjs tests/out/apres      # après modification
+    python3 tests/compare.py tests/out/avant tests/out/apres
+
+`compare.py` liste les pixels et propriétés différents par écran (images de différences dans `apres/diff/`) et finit par IDENTIQUE ou DIFFÉRENCES. `SCENE=fiche node tests/banc.mjs …` rejoue un seul écran. Les écrans sont décrits dans `banc.mjs` (SCENES), les données dans `maquette.mjs`.
+
+Limites : Chromium seulement (pas Safari) ; le rebond, le clavier et la barre de Safari restent à vérifier sur iPhone. `tests/out/` n'est pas versionné.

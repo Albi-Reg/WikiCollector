@@ -1,0 +1,75 @@
+// Banc de test WikiUI : ouvre la maquette, joue une série d'écrans et enregistre pour chacun
+// une capture (PNG) et les styles calculés de tous les éléments de la surcouche (JSON).
+// Usage : node tests/banc.mjs <dossier de sortie> [chemin du script, par défaut wikicollector.user.js]
+// Comparer deux passages : python3 tests/compare.py <dossier A> <dossier B>
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright"); // NODE_PATH ou installation locale
+import fs from "node:fs";
+import path from "node:path";
+import { installMaquette, NOW } from "./maquette.mjs";
+
+const OUT = process.argv[2] || "tests/out/courant";
+const SCRIPT = fs.readFileSync(process.argv[3] || "wikicollector.user.js", "utf8");
+const BASE = "https://www.wiki-masters.com";
+const SANS_ANIM = "#wcx *,#wcx *::before,#wcx *::after{animation:none!important;transition:none!important;caret-color:transparent!important}#wcx .toast{display:none!important}";
+
+// toucher un élément de la surcouche (même hors écran : on teste le rendu, pas le geste)
+const clic = (p, sel) => p.locator(sel).first().evaluate(el => el.click());
+const voir = (p, sel) => p.locator(sel).first().evaluate(el => el.scrollIntoView({ block: "start" }));
+const pause = (p, ms = 350) => p.waitForTimeout(ms);
+async function ouvrirCollection(p) { await clic(p, 'nav a[href="/collection"]'); await p.waitForSelector("#wcx .tile", { timeout: 8000 }); await pause(p, 900); }
+
+// chaque écran : réglages enregistrés au départ (localStorage wcx:…), page de départ, puis gestes dans la surcouche
+const SCENES = {
+  "collection": { go: ouvrirCollection },
+  "collection-gaucher": { ui: { hand: "left" }, go: ouvrirCollection },
+  "panneau": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); } },
+  "selection": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="selmode"]'); await p.locator("#wcx .tile").nth(1).click(); await p.locator("#wcx .tile").nth(2).click(); await pause(p); } },
+  "fiche": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p, 600); } },
+  "fiche-infos": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p); await clic(p, '[data-a="info"]'); await pause(p); } },
+  "fiche-etiquettes": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p); await clic(p, '[data-a="tagsheet"]'); await pause(p, 600); } },
+  "fiche-themes": { ui: { fbtn: "themes" }, go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p); await clic(p, '[data-a="thsheet"]'); await pause(p); } },
+  "profil": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 900); } },
+  "profil-bas": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 900); await voir(p, '[data-a="rsec"][data-v="themes"]'); await pause(p); } },
+  "affichage-cartes": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 600); await voir(p, '[data-a="rsec"][data-v="cards"]'); await pause(p, 600); } },
+  "interface": { go: async p => { await clic(p, '[data-a="openprof"]'); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 600); await voir(p, '[data-a="rsec"][data-v="ui"]'); await pause(p, 600); } },
+  "fond-raye": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-a="vbg"][data-v="rayures"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p, 600); } },
+  "paquet": { start: "/pulls", go: async p => { await pause(p, 1800); } },
+};
+
+const browser = await chromium.launch();
+fs.mkdirSync(OUT, { recursive: true });
+const only = process.env.SCENE;
+for (const [nom, sc] of Object.entries(SCENES)) {
+  if (only && only !== nom) continue;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  await installMaquette(ctx);
+  const ui = Object.assign({ view: "tous", open: false }, sc.ui || {});
+  await ctx.addInitScript(u => { if (!sessionStorage.getItem("__init")) { localStorage.setItem("wcx:ui", JSON.stringify(u)); sessionStorage.setItem("__init", "1"); } }, ui);
+  await ctx.addInitScript(SCRIPT);
+  const p = await ctx.newPage();
+  await p.clock.setFixedTime(NOW);
+  const err = []; p.on("pageerror", e => err.push(String(e)));
+  await p.goto(BASE + (sc.start || "/"));
+  await p.addStyleTag({ content: SANS_ANIM });
+  try { await sc.go(p); } catch (e) { err.push("scène : " + e.message.split("\n")[0]); }
+  await p.addStyleTag({ content: SANS_ANIM }).catch(() => {});
+  await pause(p, 250);
+  await p.screenshot({ path: path.join(OUT, nom + ".png") });
+  const styles = await p.evaluate(() => {
+    const out = {}, r = document.getElementById("wcx"); if (!r) return out;
+    const walk = (el, key) => {
+      for (const ps of ["", "::before", "::after"]) {
+        const cs = getComputedStyle(el, ps || null); if (ps && cs.content === "none") continue;
+        const o = {}; for (let i = 0; i < cs.length; i++) { const k = cs[i]; o[k] = cs.getPropertyValue(k); }
+        out[key + ps] = o;
+      }
+      const n = {}; for (const c of el.children) { const t = c.tagName.toLowerCase() + (c.className && typeof c.className === "string" ? "." + c.className.trim().split(/\s+/).sort().join(".") : ""); n[t] = (n[t] || 0) + 1; walk(c, key + ">" + t + "[" + n[t] + "]"); }
+    };
+    walk(r, "#wcx"); out.__dom = { n: r.querySelectorAll("*").length }; return out;
+  });
+  fs.writeFileSync(path.join(OUT, nom + ".json"), JSON.stringify(styles));
+  console.log(nom.padEnd(20), styles.__dom && styles.__dom.n, "éléments", err.length ? "· erreurs : " + err.join(" | ") : "");
+  await ctx.close();
+}
+await browser.close();

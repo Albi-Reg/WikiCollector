@@ -1,0 +1,69 @@
+// Maquette de WikiMasters pour tester WikiUI sans toucher au vrai site.
+// Toutes les adresses de wiki-masters.com, de Supabase et des images sont servies ici, en local.
+// Données fixes (aucune date « maintenant », aucun hasard) pour que deux passages donnent les mêmes images.
+
+export const NOW = Date.parse("2026-12-21T12:00:00Z");
+const RARS = ["C", "PC", "R", "SR", "UR", "L"];
+const CATS = ["footballeur portugais", "commune de France", "espèce d'oiseau", "peintre italien", "page d'homonymie de Wikimédia", "film américain", "langue", "monument historique", "acteur français", "concept philosophique"];
+const TITRES = ["Cristiano Ronaldo", "Chaville", "Mésange bleue", "Le Caravage", "Mercure", "Casablanca", "Basque", "Tour Eiffel", "Jean Gabin", "Ataraxie", "Liste des monuments historiques de Saint-Rémy-de-Provence", "Ré", "Imprimerie", "Gravure sur bois", "Typographie", "Johannes Gutenberg", "Letterpress", "Papier", "Encre", "Presse à bras"];
+export const TAGS = [
+  { id: "00000000-0000-4000-8000-0000000000a1", name: "Imprimerie 🖨", color: "#38bdf8" },
+  { id: "00000000-0000-4000-8000-0000000000a2", name: "Lieux", color: "#a3e635" },
+  { id: "00000000-0000-4000-8000-0000000000a3", name: "Personnes", color: "#f472b6" },
+  { id: "00000000-0000-4000-8000-0000000000a4", name: "Fun Fact ?", color: "#fb923c" },
+];
+const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const ME = "00000000-0000-4000-8000-00000000beef";
+
+export const COLLECTION = Array.from({ length: 40 }, (_, i) => {
+  const rar = RARS[i % 6], noimg = i % 7 === 3;
+  return {
+    id: uid(1000 + i), user_id: ME, count: i % 9 === 0 ? 2 : 1, starred: i % 5 === 0, is_shiny: false,
+    obtained_at: new Date(NOW - i * 86400e3 / 3).toISOString(), snapshot_rarity: rar,
+    tags: TAGS.filter((t, k) => (i + k) % 4 === 0),
+    card: {
+      id: uid(5000 + (i % 37)), atk: 100 + i * 97 % 9900, def: 50 + i * 131 % 9900, rarity: rar, q_score: (i * 13) % 100,
+      category: CATS[i % CATS.length], image_url: noimg ? null : `https://img.test/c${i % 8}.svg`, hide_image: false,
+      pageviews: (i * 7919) % 250000, wikipedia_url: "https://fr.wikipedia.org/wiki/Test", wikipedia_title: TITRES[i % TITRES.length] + (i >= 20 ? " " + i : ""),
+    },
+  };
+});
+
+const PALS = [["#F5B544", "#C2410C"], ["#38bdf8", "#1e3a8a"], ["#a3e635", "#166534"], ["#f472b6", "#831843"], ["#fafafa", "#d4d4d4"], ["#111", "#444"], ["#c084fc", "#3b0764"], ["#fb923c", "#7c2d12"]];
+const svg = n => { const [a, b] = PALS[n % 8]; return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${n % 2 ? 300 : 520}"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="200" cy="150" r="70" fill="#fff" opacity=".5"/></svg>`; };
+
+const PAGE = (path) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d10"><title>WikiMasters (maquette)</title>
+<style>body{margin:0;background:#0b0d10;color:#ddd;font:15px system-ui}nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:12px;background:#15181c}nav a{color:#ccc;text-decoration:none}
+.pk{padding:80px 20px;text-align:center}.pk .cd{width:240px;height:340px;margin:20px auto;border-radius:14px;background:#222;position:relative}.pk .cd h3{position:absolute;bottom:40px;left:0;right:0}
+.pk button{padding:10px 18px;border-radius:10px;border:0}.pk .nx{position:absolute;right:20px;bottom:150px;width:44px;height:44px}</style></head>
+<body><main>${path.startsWith("/pulls") ? `<div class="pk"><p>Carte 1 / 5</p><div class="cd"><h3>Imprimerie</h3></div><button class="nx">›</button><p><button>Encore 4 cartes</button></p></div>` : `<h1 style="padding:20px">Accueil</h1>`}</main>
+<nav><a href="/">Accueil</a><a href="/pulls">Paquets</a><a href="/collection">Collection</a><a href="/profile">Profil</a></nav>
+<script>
+fetch("https://cyrxjeppjqsxxjayfrur.supabase.co/rest/v1/rpc/get_my_profile",{method:"POST",headers:{apikey:"anon-test",authorization:"Bearer test"}});
+${path.startsWith("/pulls") ? `fetch("/api/packs/open",{method:"POST"});` : ""}
+</script></body></html>`;
+
+const PROFILE = [{ username: "Gab", cheat_strikes: 0, wikibidous_balance: 1234, packs_opened: 321, avatar_url: "https://img.test/c3.svg", banner_url: "https://img.test/c1.svg", banner_pos_x: 50, banner_pos_y: 40, banner_zoom: 1, user_id: ME, id: ME }];
+const PACK = {
+  cards: COLLECTION.slice(0, 5).map((e, k) => Object.assign({}, e.card, { id: uid(7000 + k), user_card_id: uid(9000 + k), wikipedia_title: "Paquet " + (k + 1) })),
+  owned_copies: [],
+};
+const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+export async function installMaquette(ctx) {
+  await ctx.route(/^https:\/\/img\.test\//, r => r.fulfill({ contentType: "image/svg+xml", body: svg(+(/c(\d+)/.exec(r.request().url()) || [0, 0])[1]) }));
+  await ctx.route(/supabase\.co\//, r => {
+    const u = r.request().url();
+    if (/get_my_profile|sync_profile_packs/.test(u)) return json(r, PROFILE);
+    if (/\/tags\?/.test(u)) return json(r, TAGS);
+    if (/user_cards\?select=id&/.test(u)) return json(r, /offset=0/.test(u) ? COLLECTION.map(e => ({ id: e.id })) : []);
+    return json(r, []);
+  });
+  await ctx.route(/^https:\/\/www\.wiki-masters\.com\//, r => {
+    const u = new URL(r.request().url());
+    if (u.pathname === "/api/my-collection") return json(r, { collection: +u.searchParams.get("page") ? [] : COLLECTION });
+    if (u.pathname === "/api/packs/open") return json(r, PACK);
+    if (u.pathname.startsWith("/api/")) return json(r, {});
+    return r.fulfill({ contentType: "text/html", body: PAGE(u.pathname) });
+  });
+}

@@ -1,0 +1,27 @@
+# Sources de WikiUI
+
+`wikicollector.user.js` (à la racine) est **reconstruit** à partir de ce dossier par `node build.mjs`. On modifie ici, jamais le fichier reconstruit. Il reste dans le dépôt, car c'est lui que l'app Userscripts télécharge (adresse raw inchangée).
+
+Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une seule fonction englobante, ouverte dans `00-entete.js` et fermée dans `15-montage.js`. Ce ne sont pas des modules : toutes les variables restent partagées comme avant. `styles.css` est placé dans la constante `CSS`, juste avant le montage ; il ne doit contenir ni accent grave ni `${`.
+
+| Fichier | Contenu |
+|---|---|
+| 00-entete.js | en-tête userscript (@version), ouverture de la fonction |
+| 01-stockage.js | load / store, objets DB, UI… |
+| 02-design.js | design des cartes, designCSS, sizeCSS |
+| 03-reseau.js | capture passive (window.fetch), REST, étiquettes, verrous |
+| 04-journal.js | journal réseau du mode développeur |
+| 05-paquets.js | panneau de paquet, étiquettes auto |
+| 06-marche.js | notifications, ventes, origine des cartes |
+| 07-synchro.js | synchronisation, prix ₩ |
+| 08-donnees.js | vues, filtres, tris, thèmes, doublons |
+| 09-rendu.js | card(), render(), collection, fiche, fenêtres |
+| 10-editeur-cartes.js | éditeur « Affichage des cartes » |
+| 11-reglages.js | rubriques des réglages |
+| 12-themes.js | Réglages > Thèmes |
+| 13-profil.js | page Profil |
+| 14-interactions.js | act / act0 (toutes les actions) |
+| 15-montage.js | mount(), écouteurs, chargement, fermeture de la fonction |
+| styles.css | tous les styles (#wcx …) |
+
+Avant un push : `node build.mjs`, `node --check wikicollector.user.js`, puis le banc de test (`tests/LISEZMOI.md`).
