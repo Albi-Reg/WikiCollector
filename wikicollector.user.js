@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.27.1
+// @version      0.27.2
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -1014,7 +1014,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.27.1";
+  const APPV = "0.27.2";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   function toast(m) { if (!root) return; const t = root.querySelector(".toast"); if (!t) return; t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), arguments[1] || 2200); }
@@ -1088,9 +1088,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     TAGN = null;
     root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
     pkRender(); sbxRender();
-    lockPage(!!UI.open);
+    lockPage(!!UI.open); if (!UI.open) themeColor(false);
     if (!UI.open) return;
-    { const a = root.querySelector(".app"), st = designOpen ? "" : vbgStyle(cur().bg); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } }
+    { const a = root.querySelector(".app"), st = designOpen ? "" : vbgStyle(cur().bg); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } themeColor(true); }
     if (designOpen) {
       const old = root.querySelector(".app > .design"), key = String(designOpen), t = document.createElement("div"); t.innerHTML = designHTML();
       const nw = t.firstElementChild; nw.dataset.m = key;
@@ -1436,9 +1436,16 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const img = bg.k === "rayures" ? `repeating-linear-gradient(135deg,${a} 0 22px,${b} 22px 44px)`
       : bg.k === "nuit" ? `radial-gradient(1.2px 1.2px at 18px 24px,${b},transparent),radial-gradient(1px 1px at 70px 90px,${b},transparent),radial-gradient(1.6px 1.6px at 130px 40px,${b},transparent),radial-gradient(1px 1px at 160px 150px,${b},transparent),radial-gradient(1.3px 1.3px at 40px 140px,${b},transparent),radial-gradient(1px 1px at 110px 170px,${b}aa,transparent),radial-gradient(120% 80% at 50% 0%,${b}14,transparent)`
       : bg.k === "degrade" ? `linear-gradient(165deg,${a},${b})`
-      : bg.k === "pois" ? `radial-gradient(${b} 2px,transparent 2.6px)` : "none";
-    const size = bg.k === "nuit" ? "190px 190px,190px 190px,190px 190px,190px 190px,190px 190px,190px 190px,100% 100%" : bg.k === "pois" ? "22px 22px" : "auto";
-    return `--vb:${a};background-color:${a};background-image:${img};background-size:${size}`;
+      : bg.k === "pois" ? `radial-gradient(${b} 2px,transparent 2.6px)` : `linear-gradient(${a},${a})`;
+    const base = bg.k === "nuit" || bg.k === "pois" ? `,linear-gradient(${a},${a})` : ""; // la 1re couleur passe en calque d'image
+    const size = bg.k === "nuit" ? "190px 190px,190px 190px,190px 190px,190px 190px,190px 190px,190px 190px,100% 100%,100% 100%" : bg.k === "pois" ? "22px 22px,100% 100%" : "auto";
+    return `--vb:${a};background-color:#111316;background-image:${img}${base};background-size:${size}`; // couleur de fond sombre : c'est elle que Safari reprend autour de sa barre d'adresse
+  }
+  /* couleur de la barre de Safari : sombre tant que WikiUI est ouverte, rendue au site à la fermeture */
+  let TCM = null, TCO;
+  function themeColor(on) {
+    if (on) { if (!TCM) { TCM = document.querySelector('meta[name="theme-color"]'); TCO = TCM ? TCM.getAttribute("content") : null; if (!TCM) { TCM = document.createElement("meta"); TCM.name = "theme-color"; TCM.dataset.wcx = "1"; document.head.appendChild(TCM); } } TCM.setAttribute("content", "#111316"); return; }
+    if (!TCM) return; if (TCM.dataset.wcx) TCM.remove(); else if (TCO != null) TCM.setAttribute("content", TCO); TCM = null;
   }
   function vbgHTML(v) {
     const bg = v.bg || { k: "" }, cur0 = VBG[bg.k] ? bg.k : "", cols = VBG[cur0][1];
@@ -2155,7 +2162,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ths .thw{margin-top:8px}#wcx .ths .thw h5{margin:0 0 6px}
   #wcx .ths .tsb .btn.ghost{flex:none}
   /* fond de vue : bandeau de synchro sous l'en-tête */
-  #wcx .bar{margin-top:6px}#wcx .app.vbg .bar{background:rgba(17,19,22,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  #wcx .bar{margin-top:6px}
+  #wcx .app.vbg .bar{margin:0;border-radius:0;padding:8px 22px 10px;background:rgba(17,19,22,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  #wcx .app.vbg .views{background:linear-gradient(rgba(17,19,22,.84) 22%,rgba(17,19,22,.6) 52%,rgba(17,19,22,.25) 80%,rgba(17,19,22,0))}
+  #wcx .app.vbg .dock{background:linear-gradient(0deg,rgba(17,19,22,.84) calc(env(safe-area-inset-bottom) + 18px),rgba(17,19,22,.6) calc(env(safe-area-inset-bottom) + 40px),rgba(17,19,22,.25) calc(env(safe-area-inset-bottom) + 64px),rgba(17,19,22,0))}
   #wcx .ftags.trow{width:100%!important;max-width:100%;min-width:0;box-sizing:border-box}
   #wcx .ths .tedit{margin-top:8px}
   /* --- END 0.26 --- */
