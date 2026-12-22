@@ -85,7 +85,7 @@
   const DESIGN_DEFAULT = {
     v: 5, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3", histMin: 20,
     badges: { big: true, mini: false, q: [40, 60, 75, 90, 100], v: [2000, 5000, 15000, 50000, 200000] },
-    fav: { big: "star", mini: "dia frame", c: "" }, // repère des favoris, le même pour toutes les raretés : star, dia, frame, à combiner (vide = aucun) ; c = couleur du losange et du cadre (vide = bleu WikiUI)
+    fav: { big: "star", mini: "dia frame", c: "" }, // repère des favoris, le même pour toutes les raretés : star, dia, frame, à combiner (vide = aucun) ; c = couleur du cadre (vide = bleu WikiUI) ; le losange reste toujours bleu WikiUI
     look: Object.fromEntries(Object.keys(CADRE_PRE).map(r => [r, defLook(r)])),
     pre: {}, // préréglages de fond retouchés avant la 0.34, gardés pour les cartes qui les portent
     css: ""
@@ -209,7 +209,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
     // :where() : la rareté choisit la règle sans la rendre plus forte que les styles communs
     for (const r of RAR) { const L = LK(r), w = `:where(.r-${r})`, m = L.mini.frame; c += typoCSS(w, L.typo) + sizeCSS(`#wcx .cd${w}:not(.mini)`, L.big) + sizeCSS(`#wcx .cd.mini${w}`, L.mini) + `#wcx .cd.mini${w} .pp,#wcx .cd.mini${w} .sh{inset:${m}em;border-radius:${Math.max(0.05, D.rad - m)}em}\n`; }
     for (const r of RAR) { const k = LK(r).cadre; c += rarCSS("r-" + r, k) + `#wcx .bt-${r}{--bg:${frameGrad(k)};--fg:${rarInk(r)}}\n`; }
-    { const k = favFrame(); c += rarCSS("fvf", k) + `#wcx .fvd{--fv0:${k.mid};--fv1:${k.light};--fv2:${k.dark}}\n`; }
+    { const k = favTones(FAVBLUE); c += rarCSS("fvf", favFrame()) + `#wcx .fvd{--fv0:${k.mid};--fv1:${k.light};--fv2:${k.dark}}\n`; }
     for (const r of RAR) c += fondCSS("r-" + r, LK(r).fond);
     for (const f of Object.keys(FINS)) c += fondCSS(f, fondPre(f));
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
@@ -1638,7 +1638,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       + `<p class="sm">Prix au centre ; quand il est affiché, la popularité passe à droite, à côté de l'étoile.</p>`
       + `<h4>Favoris · ${dSize === "mini" ? "vignettes" : "grande carte"}, toutes les raretés</h4>`
       + row("Repère", `<button class="chip${!fs ? " on" : ""}" data-a="favk" data-v="">${OFF}</button>` + [["star", "Étoile"], ["dia", "Losange"], ["frame", "Cadre"]].map(([v, l]) => `<button class="chip${favHas(dSize === "mini", v) ? " on" : ""}" data-a="favk" data-v="${v}" aria-pressed="${favHas(dSize === "mini", v)}">${l}</button>`).join(""))
-      + (/dia|frame/.test(fs) ? `<div class="row brow"><span class="bl">Couleur</span>${[["", "Bleu WikiUI"], [FAVGOLD, "Doré"]].map(([v, l]) => `<button class="chip${fc === v ? " on" : ""}" data-a="dset" data-p="fav.c" data-v="${v}">${l}</button>`).join("")}</div><div class="sw">${TCOLS.map(c => `<button class="${c === fc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="fav.c" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(fc === FAVGOLD ? "" : fc || "", "favc", "")}</div>` : "")
+      + (/frame/.test(fs) ? `<div class="row brow"><span class="bl">Cadre</span>${[["", "Bleu WikiUI"], [FAVGOLD, "Doré"]].map(([v, l]) => `<button class="chip${fc === v ? " on" : ""}" data-a="dset" data-p="fav.c" data-v="${v}">${l}</button>`).join("")}</div><div class="sw">${TCOLS.map(c => `<button class="${c === fc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="fav.c" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(fc === FAVGOLD ? "" : fc || "", "favc", "")}</div>` : "")
       + `<p class="sm">Les repères se combinent.${favHas(dSize === "mini", "frame") ? " Le cadre des favoris passe avant celui de la rareté, qui ne se lit plus que par sa lettre." : ""}</p>`
       + `<p class="sm">Réglage commun à toutes les cartes, enregistré tout de suite.</p>`;
   }
