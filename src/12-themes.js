@@ -98,15 +98,21 @@
   function badgeSetHTML() {
     const z = D[dSize], on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
     const row = (l, h) => `<div class="row brow"><span class="bl">${l}</span>${h}</div>`, OFF = `<span class="eo" aria-label="Masqué">${EYEOFF}</span>`;
+    const DZ = { sts: "all", favs: "star" }, zi = (k, v, l) => `<button class="chip${(z[k] || DZ[k]) === v ? " on" : ""}" data-a="dimg" data-k="${k}" data-v="${v}">${l}</button>`;
     const ck = (k, o) => `<button class="ck${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="t" aria-pressed="${!!o}"><i></i>Noir</button>`;
     const qv = (k, bk) => { const m = bmode(z, k, on); return b(k, "off", OFF, m === "off") + b(k, "icon", "Icône", m === "icon") + b(k, "full", "Icône + lettre", m === "full") + ck(bk, z[bk]); };
     return row("Rareté", b("rarb", "f", OFF, z.rarb === false) + b("rarb", "t", "Lettre", z.rarb !== false) + ck("rbk", z.rbk))
       + row("Qualité", qv("bq", "qbk")) + row("Popularité", qv("bv", "vbk")) + row("Prix", b("price", "f", OFF, z.price === false) + b("price", "t", "Affiché", z.price !== false))
+      + row("Étiquettes", `<button class="chip${!z.tags ? " on" : ""}" data-a="dset" data-p="Z.tags" data-v="false" data-t="b">${OFF}</button>` + [["dots", '<span class="eo dt3" aria-label="Pastilles"><i></i><i></i><i></i></span>'], ["icons", `<span class="eo" aria-label="Icônes">${IC.smile}</span>`], ["line", "1 ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${z.tags && (z.tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join(""))
+      + row("Stats", zi("sts", "off", OFF) + zi("sts", "num", "Chiffres") + zi("sts", "all", "Tout"))
+      + row("Favori", zi("favs", "off", OFF) + zi("favs", "star", "Étoile") + zi("favs", "dia", "Losange") + zi("favs", "frame", "Cadre"))
+      + (z.favs === "frame" ? `<div class="row brow"><span class="bl">Cadre</span><button class="chip${!D.favc ? " on" : ""}" data-a="dset" data-p="favc" data-v="">Doré WikiUI animé</button></div><div class="sw">${TCOLS.map(c => `<button class="${c === D.favc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="favc" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(D.favc || "", "favc", "")}</div>
+      <p class="sm">Le cadre des favoris passe avant celui de la rareté : elle ne se lit plus que par sa lettre. Avec ta propre couleur, l'animation et les étincelles de la rareté sont gardées.</p>` : "")
       + `<p class="sm">Prix au centre ; quand il est affiché, la popularité passe à droite, à côté de l'étoile.</p>`;
   }
   const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"]];
   function cardsHTML() {
-    const e = sampleFor(dRar), SZ = dSize === "mini" ? "vignettes" : "grande carte", z = D[dSize];
+    const e0 = sampleFor(dRar), e = dTab === "elem" ? { ...e0, starred: true } : e0, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = D[dSize];
     if (![...PTABS, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
     let body = "";
     if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
@@ -114,14 +120,13 @@
       <h4>Voile du full art · ${SZ}</h4><div class="row">${[["0", "Aucun"], ["1", "Léger"], ["2", "Fort"]].map(([k, l]) => `<button class="chip${String(z.scrim || "1") === k ? " on" : ""}" data-a="dimg" data-k="scrim" data-v="${k}">${l}</button>`).join("")}</div>
       <p class="sm">Dégradé sombre sous le titre, le résumé et les étiquettes des cartes en full art, pour les lire sur une image claire.</p>
       <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante. Le full art ne s'applique que si tu le choisis, ici ou dans la fiche d'une carte.</p>`;
-    if (dTab === "elem") body = `<h4>Badges · ${SZ}</h4>${badgeSetHTML()}
-      <h4>Étiquettes · ${SZ}</h4><div class="row">${dchip("Z.tags", false, "Aucune", "b")}${[["dots", "Pastilles"], ["icons", "Icônes"], ["line", "Une ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${z.tags && (z.tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join("")}</div>
-      <h4>Lignes · ${SZ}</h4>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes du résumé", 0, 3, 1)}`;
+    if (dTab === "elem") body = `<h4>Sur la carte · ${SZ}</h4>${badgeSetHTML()}`;
     if (dTab === "txt") body = `<h4>Style typographique</h4><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${esc(k)}</button>`).join("")}</div>
       <h4>Polices</h4><div class="tri"><label>Titre${dsel("T.title", Object.keys(FONTS).map(f => [f, f]), "Police du titre")}</label><label>Texte${dsel("T.body", Object.keys(FONTS).map(f => [f, f]), "Police du texte")}</label><label>Chiffres${dsel("T.num", Object.keys(FONTS).map(f => [f, f]), "Police des chiffres")}</label></div>
       <div class="row"><label class="btn ghost">${FONT ? "Changer de police perso…" : "Ajouter une police perso…"}<input type="file" data-c="font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></label>${FONT ? `<button class="chip${UI.fontAll ? " on" : ""}" data-a="fontall">Aussi pour le texte</button><button class="chip" data-a="fontdel">Supprimer « ${esc(FONT)} »</button>` : ""}</div>
       <p class="sm">Police perso : fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil ; elle remplace la police du titre.</p>
       <h4>Titre</h4><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}<span class="sp"></span>${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}</div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}
+      <h4>Lignes · ${SZ}</h4>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes du résumé", 0, 3, 1)}
       <h4>Tailles · ${SZ}</h4>${drng("Z.nsz", "Titre", 0.8, 2.2, 0.05)}${drng("Z.stat", "Stats", 0.7, 1.8, 0.05)}${drng("Z.tag", "Étiquettes", 0.4, 1.2, 0.05)}${drng("Z.dlh", "Interlignage du résumé", 1, 1.7, 0.05)}`;
     if (!body && DEV) body = devTabBody();
     return `<div class="ced"><div class="dprev"><div class="dszc">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>

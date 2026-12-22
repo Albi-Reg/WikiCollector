@@ -64,9 +64,9 @@
   #wcx .tedit{display:flex;flex-direction:column;gap:8px;margin:0;padding:12px;border-radius:var(--w-r-bloc);background:#17191D;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
   #wcx .tedit input[type=text]{height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 10px;flex:1;min-width:0}
   #wcx .tedit .themo{flex:none;width:56px;text-align:center}
-  #wcx .tedit .sw{display:flex;flex-wrap:wrap;gap:6px}
-  #wcx .tedit .sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;padding:0}
-  #wcx .tedit .sw button.on{border-color:var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
+  #wcx .sw{display:flex;flex-wrap:wrap;gap:6px}
+  #wcx .sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;padding:0}
+  #wcx .sw button.on{border-color:var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
   #wcx .tedit select{flex:1;min-width:0;min-height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:14px Inter,sans-serif;padding:0 8px}
   #wcx h5{margin:6px 0 0;font:600 11px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--w-pale)}
   #wcx .btn.dz{background:#2A1A1B;color:var(--w-rouge)}
@@ -79,9 +79,9 @@
   #wcx .tpl>i{font-style:normal;font-size:15px}
   #wcx .tpl>span{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600;line-height:normal;min-height:0}
   #wcx .tpl>small{flex:none;min-width:0;margin-left:2px;color:color-mix(in srgb,var(--c) 55%,var(--w-texte2))}
-  #wcx .tedit .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:var(--w-doux);font-size:15px;overflow:hidden;cursor:pointer}
-  #wcx .tedit .sw .cp.on{border:2px solid var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
-  #wcx .tedit .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
+  #wcx .sw .cp{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px dashed #5A5F68;color:var(--w-doux);font-size:15px;overflow:hidden;cursor:pointer}
+  #wcx .sw .cp.on{border:2px solid var(--w-texte);box-shadow:0 0 0 2px rgba(245,181,68,.5)}
+  #wcx .sw .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
   #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483645}
   #wcx .pkp.first>*{animation:wcxin .25s ease}
   #wcx.open .pkp{display:none}
@@ -672,4 +672,19 @@
   #wcx .fcs::after{content:"";flex:none;width:5px;height:5px;margin:-3px 1px 0 0;border:solid var(--w-pale);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
   #wcx .fcs.on{border-color:var(--w-or);color:var(--w-or)}
   #wcx .fcs select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0}
+  /* 0.33 : stats en chiffres seuls, favori en losange, lignes de réglages, compteur de sélection */
+  #wcx .body.defil .tile .cd,#wcx .body.defil .tile .cd::after,#wcx .body.defil .tile .cd .sh{animation-play-state:paused}
+  #wcx .cd .sb.num b{justify-content:center}
+  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,#FFE08A,var(--w-or) 50%,#C98B12);box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
+  #wcx .cd .sb.dia:not(.num) b:nth-child(1){padding-right:.62em}
+  #wcx .cd .sb.dia:not(.num) b:nth-child(2){padding-left:.62em}
+  #wcx .cd.mini .sb.dia:not(.num) b:nth-child(1){padding-right:.45em}
+  #wcx .cd.mini .sb.dia:not(.num) b:nth-child(2){padding-left:.45em}
+  #wcx .cd.mini .sb .fvd{width:.52em;height:.52em}
+  #wcx .fvd.lo{top:auto;bottom:calc(var(--fr) - .42em);z-index:6;width:.84em;height:.84em;transform:translateX(-50%) rotate(45deg)}
+  #wcx .brow .dt3{display:inline-flex;align-items:center;gap:2px;height:15px}
+  #wcx .dt3 i{width:6px;height:6px;border-radius:50%;background:currentColor}
+  #wcx .selc{flex:1;padding-left:6px;display:grid;gap:1px;line-height:1.1;white-space:nowrap}
+  #wcx .selc small{font-size:11px;color:var(--w-doux)}
+  #wcx .dock.sel .btn{height:40px;padding:0 13px}
   /* --- END 0.26 --- */

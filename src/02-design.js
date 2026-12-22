@@ -14,7 +14,7 @@
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
   /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
   const DESIGN_DEFAULT = {
-    v: 3, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
+    v: 4, favc: "", rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
     big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
     mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
     typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
@@ -33,7 +33,7 @@
       standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
       relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
       negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
-      poly: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "holo", shO: 0.5, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+      poly: { paper: "#FBFAF7", alpha: 0.55, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 0.5, blend: "soft-light", anim: true, img: false, imgI: 0.5 },
       verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3 },
       letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
       nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
@@ -43,7 +43,7 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   function mergeDesign(d) {
     const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
-    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "finDefault", "css"]) if (d[k] != null) out[k] = d[k];
+    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "finDefault", "css", "favc"]) if (d[k] != null) out[k] = d[k];
     if (d.big) Object.assign(out.big, d.big); if (d.mini) Object.assign(out.mini, d.mini);
     if (d.nsz != null && !d.big) out.big.nsz = d.nsz;
     if (d.typo) Object.assign(out.typo, d.typo);
@@ -56,7 +56,10 @@
       if (d.rar && d.rar.L && d.rar.L.fin === "nuit") out.rar.L.fin = "";
       out.fin.verre = clone(DESIGN_DEFAULT.fin.verre);
     }
-    out.v = 3;
+    if (!(d.v >= 4)) { // 0.33 : nouveau Polychrome, seulement s'il était resté au réglage d'origine
+      const p = out.fin.poly; if (p.paper === "#FBFAF7" && p.alpha === 1 && p.ink === "#1B1A17" && p.tex === "none" && p.shine === "holo" && p.shO === 0.5 && p.blend === "overlay" && p.anim === true && !p.img) out.fin.poly = clone(DESIGN_DEFAULT.fin.poly);
+    }
+    out.v = 4;
     return out;
   }
   let D = mergeDesign(load("design", null));
@@ -118,6 +121,9 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
 #wcx .cd.r-${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
 `;
   }
+  /* cadre des favoris (réglage « Favori : Cadre ») : doré WikiUI animé par défaut ; couleur du joueur = garde l'animation, le halo et les étincelles de la rareté */
+  const FAVOR = "#F5B544";
+  function favFrame(r) { const c = /^#[0-9a-f]{6}$/i.test(D.favc || "") ? D.favc : "", k = c || FAVOR, o = { ...r, style: "metal", angle: 115, mid: k, dark: `color-mix(in srgb,${k} 42%,#1a0f00)`, light: `color-mix(in srgb,${k} 35%,#fff)` }; return c ? o : Object.assign(o, { anim: true, speed: 5, spark: true }); }
   const lum = h => { const [r, g, b] = rgb(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const rarLine = r => { const x = D.rar[r]; return lum(x.mid) < 0.3 ? x.light : x.mid; };
   const rarInk = r => { const x = D.rar[r]; return (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
@@ -132,6 +138,7 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
 ${sizeCSS("#wcx .cd:not(.mini)", D.big)}${sizeCSS("#wcx .cd.mini", D.mini)}#wcx .cd.mini .pp,#wcx .cd.mini .sh{inset:${D.mini.frame}em;border-radius:${Math.max(0.05, D.rad - D.mini.frame)}em}
 `;
     for (const r of RAR) c += rarCSS(r, D.rar[r]) + `#wcx .bt-${r}{--bg:${frameGrad(D.rar[r])};--fg:${rarInk(r)}}\n`;
+    for (const r of RAR) c += rarCSS(r + ".fvf", favFrame(D.rar[r]));
     for (const f of Object.keys(FINS)) c += finCSS(f, D.fin[f]);
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
   }
