@@ -72,7 +72,7 @@
     return `<div class="pkbg"></div><div class="pkcol">${prop.length ? `<button class="pkok" data-a="pkautook" aria-label="Valider les étiquettes automatiques">✓ Auto</button>` : ""}${ficheTags(e, prop, false, alt).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
       <a class="pkb pkw" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
       <button class="pkb pw" data-a="pkprice" aria-label="Prix moyen">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
-      ${fbars().btn === "themes" ? `<button class="pkb pktg" data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>` : `<button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`}
+      ${flBtn() === "themes" ? `<button class="pkb pktg" data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>` : `<button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`}
       ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}${PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : ""}`;
   }
   /* repères lus sur la page du site (lecture seule) : flèche › de la révélation, bord du texte de la carte */

@@ -194,11 +194,20 @@
         (async () => { for (const tag of sel) { for (const part of chunks(ids, 200)) await setTag(part, tag, true); patchCardsAdd(ids, tag); } })().then(() => toast(`✓ ${sel.map(mTag).join(" ")} posée sur ${ids.length} carte(s)`)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "rsec": { UI.rsec = UI.rsec || {}; UI.rsec[el.dataset.v] = UI.rsec[el.dataset.v] === false; saveUI(); break; }
       case "hand": UI.hand = el.dataset.v; saveUI(); break;
-      case "fbmv": { const o = fbars().order, i = o.indexOf(el.dataset.k), j = i + +el.dataset.d; if (i < 0 || !o[j]) return; [o[i], o[j]] = [o[j], o[i]]; UI.fbo = o; saveUI(); break; }
-      case "fbhide": { const k = el.dataset.k; if (k === "acts") return; const h = new Set(UI.fbh || []); h.has(k) ? h.delete(k) : h.add(k); UI.fbh = [...h]; saveUI(); break; }
-      case "fbvert": { const k = el.dataset.k, v = fbars().vert; if (k === "mkt") return; v.has(k) ? v.delete(k) : v.add(k); UI.fbv = [...v].slice(-2); /* 2 colonnes au plus : la plus ancienne repasse sous la carte */ saveUI(); break; }
-      case "fbtn": UI.fbtn = el.dataset.v; saveUI(); break;
-      case "ftn": UI.ftn = +el.dataset.v; saveUI(); break;
+      /* fiche : personnalisation sur place (10-fiche.js) */
+      case "fedit": FED = {}; break;
+      case "fedok": FED = null; break;
+      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; UI.fl = JSON.parse(JSON.stringify(FL0)); saveUI(); break;
+      case "febar": { const k = el.dataset.k, f = fl(), g = feGroup(f, k), j = g[g.indexOf(k) + +el.dataset.d]; if (!j) return; const a = f.order.indexOf(k), b = f.order.indexOf(j); [f.order[a], f.order[b]] = [j, k]; flSave(f); break; }
+      case "fehide": { const k = el.dataset.k, f = fl(); if (k === "acts") return; if (f.hide.includes(k)) f.hide = f.hide.filter(x => x !== k); else { f.hide.push(k); if (k === "tags" && !f.acts.includes("tags")) { f.acts.push("tags"); toast("Bouton Étiquettes remis dans la barre d'action :\nc'est le seul accès quand leur barre est masquée"); } } FED = {}; flSave(f); break; }
+      case "fecol": { const k = el.dataset.k, f = fl(); f.col = f.col.includes(k) ? f.col.filter(x => x !== k) : flCols(f.col.concat(k)); FED = {}; flSave(f); break; }
+      case "ferows": { const f = fl(); f.n = f.n === 2 ? 1 : 2; flSave(f); break; }
+      case "fesel": { const v = el.dataset.k + "|" + el.dataset.b; FED = { sel: FED && FED.sel === v ? null : v }; break; }
+      case "femv": { const [k, b] = (FED && FED.sel || "").split("|"), f = fl(), L = f[k]; if (!L) return; const i = L.indexOf(b), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; flSave(f); break; }
+      case "fedel": { const [k, b] = (FED && FED.sel || "").split("|"), f = fl(); if (!f[k] || !feCanDel(f, k, b)) return; f[k] = f[k].filter(x => x !== b); FED = {}; flSave(f); break; }
+      case "feadd": FED = { add: el.dataset.k }; break;
+      case "feaddx": FED = {}; break;
+      case "feput": { const k = FED && FED.add, b = el.dataset.b, f = fl(); if (!k || !FLB[k][b] || f[k].includes(b)) return; f[k].push(b); FED = { sel: k + "|" + b }; flSave(f); break; }
       case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
       case "bluradd": { const i = root.querySelector(".nblur"), w = (i && i.value || "").trim(); if (!w) return; UI.blurw = [...new Set([...(UI.blurw || []), w])]; UI.blur = true; saveUI(); BLURW = null; break; }
       case "blurdel": { UI.blurw = (UI.blurw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; break; }

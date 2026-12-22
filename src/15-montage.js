@@ -88,7 +88,7 @@
     root.addEventListener("scroll", ev => { const b = ev.target; if (!b.classList || !b.classList.contains("body")) return; if (!b.classList.contains("defil")) b.classList.add("defil"); clearTimeout(dfT); dfT = setTimeout(() => b.classList.remove("defil"), 160); }, { capture: true, passive: true });
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
-    root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
+    root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,.fscr,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
     root.addEventListener("touchend", ev => { if (sx == null) return; const dx = ev.changedTouches[0].clientX - sx, dy = ev.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) act("nav", { dataset: { d: dx < 0 ? 1 : -1 } }); }, { passive: true });
     // inclinaison de la carte au doigt
     root.addEventListener("pointermove", ev => { const c = ev.target.closest(".fcard .cd"); if (!c || ev.pointerType === "mouse" && !ev.buttons) return; const b = c.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width - .5, y = (ev.clientY - b.top) / b.height - .5; c.style.transform = `rotateY(${x * 16}deg) rotateX(${-y * 20}deg)`; });

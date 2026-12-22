@@ -41,25 +41,6 @@
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>
       ${(UI.themes || []).length ? `<div class="tnew"><select class="nthsel" aria-label="Créer une étiquette à partir d'un thème"><option value="">À partir d'un thème…</option>${themeOpts()}</select><button class="btn ghost" data-a="th2tag">Créer</button></div>` : ""}`;
   }
-  /* fiche : 4 barres réordonnables (la barre d'action reste toujours affichée) */
-  const FBK = { tags: ["Étiquettes", "🏷"], acts: ["Boutons d'action", "★"], style: ["Personnalisation", "🎨"], mkt: ["Marché", "₩"] };
-  function fbars() {
-    const o = (UI.fbo || []).filter(k => FBK[k]); for (const k of Object.keys(FBK)) if (!o.includes(k)) o.push(k);
-    const vert = new Set((UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt" && FBK[k]).slice(-2)); // le Marché reste horizontal ; 2 colonnes au plus (sinon la carte devient minuscule)
-    return { order: o, hide: new Set((UI.fbh || []).filter(k => k !== "acts")), vert, tpos: vert.has("tags") ? "col" : "row", tn: UI.ftn === 2 ? 2 : 1, btn: UI.fbtn === "themes" ? "themes" : "tags" };
-  }
-  function fbarsHTML() {
-    const FB = fbars(), OFF = `<span class="eo">${EYEOFF}</span>`;
-    return `<h4>Fiche carte</h4><p class="sm">Ordre des barres et place de chacune : sous la carte, ou en colonne à côté. Les colonnes se suivent dans le même ordre ; 2 au plus (en passer une 3e en colonne renvoie la plus ancienne sous la carte). La barre d'action reste toujours affichée, le Marché toujours sous la carte.</p>
-      <div class="fbl">${FB.order.map((k, i) => { const h = FB.hide.has(k), v = FB.vert.has(k); return `<div class="fbr${h ? " off" : ""}"><span>${FBK[k][1]} ${FBK[k][0]}</span>
-        ${k === "mkt" ? "" : `<button class="chip${v ? " on" : ""}" data-a="fbvert" data-k="${k}" aria-pressed="${v}" title="En colonne à côté de la carte">${v ? "Colonne" : "Dessous"}</button>`}
-        <button class="chip" data-a="fbmv" data-k="${k}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="chip" data-a="fbmv" data-k="${k}" data-d="1" ${i < FB.order.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button>
-        ${k === "acts" ? `<span class="chip ghost">Toujours</span>` : `<button class="chip${h ? "" : " on"}" data-a="fbhide" data-k="${k}" aria-pressed="${!h}">${h ? OFF : "Affichée"}</button>`}</div>`; }).join("")}</div>
-      <h4>Étiquettes de la fiche</h4><div class="row"><span class="bl">Rangées</span>${[1, 2].map(n => `<button class="chip${FB.tn === n ? " on" : ""}" data-a="ftn" data-v="${n}">${n === 2 ? (FB.tpos === "col" ? "2 · icônes" : "2") : "1"}</button>`).join("")}</div>
-      <p class="sm">${FB.tpos === "col" ? (FB.tn > 1 ? "2 colonnes serrées en icônes : l'emoji de l'étiquette, sinon sa première lettre." : "1 colonne qui défile.") : `Sous la carte, ${FB.tn > 1 ? "2 lignes" : "1 ligne"} qui défile${FB.tn > 1 ? "nt" : ""} sur le côté.`}</p>
-      <h4>Bouton de la barre d'action</h4><div class="row">${[["tags", "🏷 Étiquettes"], ["themes", "📚 Thèmes"]].map(([k, l]) => `<button class="chip${FB.btn === k ? " on" : ""}" data-a="fbtn" data-v="${k}">${l}</button>`).join("")}</div>
-      <p class="sm">Thèmes : ajoute un mot-clé de la carte à un thème en deux touchers, depuis la fiche ou le panneau de paquet.</p>`;
-  }
   /* fond de la vue (habillage + couleurs), comme les vitrines du prototype WikiCollector */
   const VBG = { "": ["Aucun", []], uni: ["Uni", ["#1D2B4A"]], rayures: ["Rayures", ["#F5B544", "#E8743B"]], nuit: ["Nuit étoilée", ["#14121C", "#FFFFFF"]], degrade: ["Dégradé", ["#1D2B4A", "#5B2A4A"]], pois: ["Pois", ["#14121C", "#F5B544"]] };
   function vbgStyle(bg) {
@@ -92,7 +73,7 @@
       <p class="sm">Floute l'image des cartes dont le titre ou la catégorie contient un de ces mots. Touche l'image dans la fiche pour la voir.</p>
       <div class="row">${W.map((w, k) => `<button class="chip bw" data-a="blurdel" data-k="${k}">${esc(w)} ✕</button>`).join("")}</div>
       <div class="tnew"><input type="text" class="nblur" data-c="nblur" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="bluradd">Ajouter</button></div>
-      ${fbarsHTML()}`;
+      <h4>Fiche carte</h4><p class="sm fnote">Elle se personnalise sur place : ouvre une carte, puis touche <i>${IC.edit}</i> en haut de la fiche.</p>`;
   }
   const EYEOFF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.1 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.1-1.5"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
   function badgeSetHTML() {

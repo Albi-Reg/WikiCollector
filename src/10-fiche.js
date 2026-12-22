@@ -1,0 +1,130 @@
+  /* ---------- fiche d'une carte : barres et blocs personnalisables sur place ----------
+     Un agencement (UI.fl) = { order : ordre des 4 barres, hide : masquées, col : en colonne à côté de la carte, n : rangées d'étiquettes,
+     acts : boutons de la barre d'action, mkt : blocs du commerce }. Listes dans l'ordre de lecture : la main gauche les retourne à l'affichage.
+     Ajouter un bouton ou un bloc = l'ajouter dans FLB, puis dans ficheActs ou ficheMkt. */
+  const FLK = { tags: "Étiquettes", acts: "Barre d'action", style: "Personnalisation", mkt: "Commerce" };
+  const FLB = {
+    acts: { art: "Article Wikipédia", rcy: "Recycler", price: "Prix ₩", star: "Favori", tags: "Étiquettes", themes: "Thèmes" },
+    mkt: { pdate: "Date du prix", avg: "Valeur moyenne", got: "Date d'obtention", copies: "Exemplaires", min: "Prix min", q: "Qualité", id: "Identifiant", max: "Prix max", views: "Vues/mois", others: "Prix des autres raretés", buy: "Achat", sales: "Dernières ventes" }
+  };
+  const FL0 = { order: ["tags", "acts", "style", "mkt"], hide: [], col: ["tags"], n: 1, acts: ["art", "rcy", "price", "star", "tags"], mkt: Object.keys(FLB.mkt) };
+  let FED = null; // édition en cours : null (non), sinon { sel : "barre|bloc" choisi, add : barre dont on choisit un bloc à ajouter }
+  /* colonnes : 2 au plus (sinon la carte devient minuscule), les dernières choisies ; le commerce, plus large, reste seul */
+  const flCols = c => c[c.length - 1] === "mkt" ? ["mkt"] : c.filter(k => k !== "mkt").slice(-2);
+  function flOld() { // réglages d'avant la 0.35 (Réglages > Interface > Fiche carte), convertis sans changement à l'écran
+    const f = JSON.parse(JSON.stringify(FL0));
+    if (UI.fbo) f.order = UI.fbo; if (UI.fbh) f.hide = UI.fbh; if (UI.ftn === 2) f.n = 2;
+    f.col = (UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt");
+    if (UI.fbtn === "themes") f.acts[4] = "themes";
+    return f;
+  }
+  function fl() { // agencement vérifié (copie) : clés inconnues ignorées, garde-fous appliqués
+    const s = UI.fl || flOld(), uniq = (a, ok) => [...new Set(Array.isArray(a) ? a : [])].filter(k => ok[k]);
+    const f = { order: uniq(s.order, FLK), hide: uniq(s.hide, FLK).filter(k => k !== "acts"), col: flCols(uniq(s.col, FLK)), n: s.n === 2 ? 2 : 1, acts: uniq(s.acts, FLB.acts), mkt: uniq(s.mkt, FLB.mkt) };
+    for (const k of FL0.order) if (!f.order.includes(k)) f.order.push(k);
+    for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
+    return f;
+  }
+  const flSave = f => { UI.fl = f; saveUI(); };
+  const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // bouton du panneau de paquet : le premier des deux
+  const feGroup = (f, k) => f.order.filter(x => !f.hide.includes(x) && f.col.includes(x) === f.col.includes(k)); // barres voisines : même orientation
+  const feCanDel = (f, k, b) => f[k].length > 1 && !(k === "acts" && b === "tags" && f.hide.includes("tags"));
+
+  /* boutons de la barre d'action */
+  function ficheActs(e, o) {
+    const c = e.card;
+    return {
+      art: `<a class="ib art" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" title="Lire l'article sur Wikipédia" aria-label="Article Wikipédia">${IC.globe}</a>`,
+      rcy: `<button class="ib rcy" data-a="recycle1" ${e.starred ? "disabled" : ""} title="${e.starred ? "Carte en favori (verrouillée) : retire le favori pour la recycler" : "Recycler cette carte"}" aria-label="Recycler">♲</button>`,
+      price: o.pm ? (o.last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-long="sellsite" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`,
+      star: `<button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button>`,
+      tags: `<button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button>`,
+      themes: `<button class="ib tgb thb" data-a="thsheet" title="Ranger la carte dans un thème" aria-label="Thèmes">${IC.book}</button>`
+    };
+  }
+  /* blocs du commerce : s = dans le gros bouton [petit titre, valeur] ; t = en tuile(s) [titre, valeur, classe, à la suite, classe de la valeur, titre court pour la colonne] ; no = rien à montrer pour cette carte */
+  function ficheMkt(e, o) {
+    const c = e.card, p = PRICES[c.id] || {}, r = rarOf(e), P = p[r], pAt = P ? P.at : p._checked, qt = tierOf("q", c.q_score), vt = tierOf("v", c.pageviews);
+    const H = P && P.hist && P.avg >= (D.histMin ?? 20) && P.hist.some(x => x != null) ? P.hist : null, HV = H ? H.filter(x => x != null) : [];
+    const og = originOf(e), SL = salesOf(c.id, r), k = dkey(e), cp = all().filter(x => dkey(x) === k), tot = cp.reduce((n, x) => n + (x.count || 1), 0), twin = cp.find(x => x.id !== e.id);
+    const oth = Object.entries(p).filter(([x]) => RAR.includes(x) && x !== r).sort((a, b) => RAR.indexOf(b[0]) - RAR.indexOf(a[0]));
+    const bdg = (t, ic) => t ? ` <i class="bdg bt-${t}">${ic}<b>${t}</b></i>` : "", W = x => nf(x) + " W";
+    const date = pAt ? dshort(pAt) : "jamais", got = og ? esc(og.l) : "Obtenue", gdt = dshort(e.obtained_at), lo = H ? W(Math.min(...HV)) : "—", hi = H ? W(Math.max(...HV)) : "—";
+    const q = (c.q_score == null ? "—" : Math.round(c.q_score)) + bdg(qt, IC.q), vw = nf(c.pageviews) + bdg(vt, IC.v), uid = esc(String(e.id).slice(0, 8)), tr = H ? trendOf(H) : "";
+    const buy = og && og.p != null ? W(og.p) + (P ? ` <small class="${P.avg >= og.p ? "up" : "dn"}">${P.avg >= og.p ? "+" : "−"}${nf(Math.abs(P.avg - og.p))}</small>` : "") : null;
+    return { H, b: {
+      pdate: { s: ["Prix", date], t: [["Date du prix", date]] },
+      avg: { s: ["prix moyen " + RN[r].toLowerCase(), `<b>${P ? W(P.avg) : p._checked ? "Aucune vente" : o.pm ? "—" : "— touche ₩"}${tr}</b>`], t: [["Prix moyen", (P ? W(P.avg) : p._checked ? "Aucune vente" : "—") + tr, "avt"]] },
+      got: { s: [got, gdt], t: [[got, gdt]] },
+      copies: { s: ["Exemplaires", String(tot)], t: [["Exemplaires", tot + (twin ? `<button class="lnk" data-a="fiche" data-id="${twin.id}" aria-label="Voir l'autre exemplaire">voir ›</button>` : "")]] },
+      min: { s: ["Min", lo], t: [["Min" + (H ? " · " + HV.length + " sem." : ""), lo, "pmx", "<em>−</em>"]] },
+      q: { s: ["Qualité", q], t: [["Qualité", q]] },
+      id: { s: ["Identifiant", uid], t: [["Identifiant", uid, "", "", "uid"]] },
+      max: { s: ["Max", hi], t: [["Max", hi, "pmx", "<em>+</em>"]] },
+      views: { s: ["Vues/mois", vw], t: [["Vues/mois", vw]] },
+      others: { s: oth.length ? ["Prix " + oth[0][0], W(oth[0][1].avg)] : ["Autres raretés", "—"], t: oth.map(([x, y]) => ["Prix " + RN[x].toLowerCase(), W(y.avg), "", "", "", "Prix " + x]), no: !oth.length },
+      buy: { s: ["Achat", buy || "—"], t: [["Achat", buy || "—"]], no: !buy },
+      sales: { s: ["Dernière vente", SL && SL.length ? W(SL[0].p) : "—"], t: [["Dernières ventes", SL && SL.length ? null : "—", "fsl", SL && SL.length ? `<div class="fsales">${salesHTML(SL)}</div>` : "", "", "Ventes"]], no: !(SL && SL.length) }
+    } };
+  }
+  const FEI = {
+    row: ico('<rect x="4" y="3.5" width="16" height="10.5" rx="2"/><path d="M4 19.5h16"/>', 16), col: ico('<rect x="3.5" y="4" width="10.5" height="16" rx="2"/><path d="M19.5 4v16"/>', 16),
+    ok: ico('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18), res: ico('<path d="M4 4v5.5h5.5"/><path d="M4.6 9.5A8 8 0 1 1 4 13"/>', 18)
+  };
+  /* pastilles d'une barre en édition : ＋, déplacer, orientation, rangées, masquer */
+  function fePst(f, k) {
+    const c = f.col.includes(k), g = feGroup(f, k), i = g.indexOf(k), lf = UI.hand === "left", nm = FLK[k].toLowerCase();
+    const b = (a, ic, l, x) => `<button class="pst" data-a="${a}" data-k="${k}" ${x || ""} aria-label="${l} (${nm})" title="${l}">${ic}</button>`, mv = (d, ic, l) => b("febar", ic, l, `data-d="${d}" ${g[i + d] ? "" : "disabled"}`);
+    return `<div class="psts">${FLB[k] ? b("feadd", "＋", "Ajouter un élément", Object.keys(FLB[k]).some(x => !f[k].includes(x)) ? "" : "disabled") : ""}${c ? (g.length > 1 ? mv(lf ? 1 : -1, "←", "Vers la gauche") + mv(lf ? -1 : 1, "→", "Vers la droite") : "") : mv(-1, "↑", "Monter") + mv(1, "↓", "Descendre")}${b("fecol", c ? FEI.col : FEI.row, c ? "En colonne : passer sous la carte" : "Sous la carte : passer en colonne")}${k === "tags" ? b("ferows", f.n + "×", f.n > 1 ? "2 rangées : passer à 1" : "1 rangée : passer à 2") : ""}${k === "acts" ? "" : b("fehide", EYEOFF, "Masquer")}</div>`;
+  }
+  /* pastilles du bloc choisi : avant, après, retirer (stack : blocs empilés) */
+  function feBlk(f, k, b, stack) {
+    const L = f[k], i = L.indexOf(b), lf = UI.hand === "left" && !stack, m = (d, cl, ic, l) => L[i + d] ? `<button class="pst ${cl}" data-a="femv" data-d="${d}" aria-label="${l}">${ic}</button>` : "";
+    return m(lf ? 1 : -1, stack ? "pu" : "pl", stack ? "↑" : "‹", stack ? "Monter" : "Vers la gauche") + m(lf ? -1 : 1, stack ? "pd" : "pr", stack ? "↓" : "›", stack ? "Descendre" : "Vers la droite") + (feCanDel(f, k, b) ? `<button class="pst px${stack ? " pc" : ""}" data-a="fedel" aria-label="Retirer">✕</button>` : "");
+  }
+  function feAddHTML() {
+    const k = FED.add, f = fl(), L = Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b));
+    return `<div class="scrim" data-a="feaddx"></div><div class="sheet float"><h4>Ajouter · ${FLK[k]}</h4><div class="row">${L.map(([b, l]) => `<button class="chip" data-a="feput" data-b="${b}">＋ ${l}</button>`).join("")}</div></div>`;
+  }
+  function ficheHTML() {
+    const e = DB[ficheId]; if (!e) return "";
+    const c = e.card, r = rarOf(e), L = ficheList(), i = L.findIndex(x => x.id === ficheId), last = i >= L.length - 1;
+    const cs = CS[c.id] || {}, pm = !!(PACK && PACK.ids.includes(ficheId) && !qMode), p = PRICES[c.id] || {};
+    const f = fl(), ed = !!FED, lf = UI.hand === "left";
+    // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
+    const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
+    const pst = (k, b, stack) => ed && FED.sel === k + "|" + b ? feBlk(f, k, b, stack) : "";
+    const prop = autoTags(e), alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !prop.includes(t)) : []; // étiquettes auto proposées, comme au panneau de paquet
+    const okb = prop.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">✓ Auto</button>` : "";
+    const acts = v => { const A = ficheActs(e, { pm, last }), l = qMode && !f.acts.includes("price") ? f.acts.concat("price") : f.acts; // ₩ toujours là en file de prix
+      return `<div class="facts ${v ? "fv" : "fb"}">${l.map(b => ed && f.acts.includes(b) ? `<div ${at("acts", b)}><div class="ebi" inert>${A[b]}</div>${pst("acts", b, v)}</div>` : A[b]).join("")}</div>`; };
+    const tags = v => v ? `<div class="fcol${f.n > 1 ? " c2" : ""}">${okb}<div class="ftags">${ficheTags(e, prop, f.n > 1, alt)}</div></div>` : `<div class="ftags trow fb" style="--tn:${f.n}">${okb}${ficheTags(e, prop, false, alt)}</div>`;
+    const style = v => `<section class="fstyle${v ? " fv" : ""}">
+        ${hasImg(e) ? ficheImgCtl(e, cs) : ""}
+        <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + (fondNom(r) || r)}</button>`).join("")}</div>
+      </section>`;
+    const mkt = v => {
+      const M = ficheMkt(e, { pm }), top = v ? [] : f.mkt.slice(0, 3), rest = f.mkt.slice(top.length), open = ed || !!UI.info && rest.length > 0;
+      const tiles = rest.map(b => { const B = M.b[b]; if (!ed && B.no) return ""; const T = ed && B.t.length !== 1 ? [[B.s[0], B.s[1]]] : B.t; // en édition : une seule tuile par bloc, même vide
+        return T.map(([l0, x, cl, more, bc, sh]) => { const l = v && sh || l0; return `<div ${ed ? at("mkt", b, cl) : cl ? `class="${cl}"` : ""}>${v && b === "avg" && M.H ? sparkSVG(M.H) : ""}<span>${l}</span>${x == null ? "" : `<b${bc ? ` class="${bc}"` : ""}>${x}</b>`}${more || ""}${pst("mkt", b, v)}</div>`; }).join(""); }).join("");
+      if (v) return `<div class="fcol c2 fmk"><div class="fmore">${tiles}</div></div>`;
+      const chev = rest.length && !ed ? (top.includes("avg") ? "avg" : top[1] || top[0]) : "", pos = top.length > 2 ? ["fl", "fc", "fr"] : top.length > 1 ? ["fl", "fr"] : ["fc"], hh = top.includes("avg") && M.H; // la courbe accompagne la valeur moyenne
+      const inn = (hh ? sparkSVG(M.H) : "") + (lf ? [...top].reverse() : top).map((b, n) => { const [l, x] = M.b[b].s, cl = pos[n] + (b === "avg" ? " av" : ""), sm = `<small>${l}${chev === b ? (open ? " ▴" : " ▾") : ""}</small>`; return `<span ${ed ? at("mkt", b, cl) : `class="${cl}"`}>${b === "avg" ? x + sm : sm + x}${pst("mkt", b)}</span>`; }).join("");
+      const cl = `finfo n${top.length}${open ? " open" : ""}${hh ? " hh" : ""}`;
+      return (ed ? `<div class="${cl}">${inn}</div>` : `<button class="${cl}" data-a="info" ${rest.length ? `aria-expanded="${open}"` : "disabled"}>${inn}</button>`) + (open && tiles ? `<div class="fmore">${tiles}</div>` : "");
+    };
+    const B = { acts, tags, style, mkt }, inert = { tags: 1, style: 1 };
+    const show = f.order.filter(k => !f.hide.includes(k)), vs = show.filter(k => f.col.includes(k));
+    const bar = (k, v) => !ed ? B[k](v) : `<section class="fe ${v ? "c" : "h"}${FED.sel && FED.sel.split("|")[0] === k ? " act" : ""}" aria-label="${FLK[k]}">${fePst(f, k)}${inert[k] ? `<div class="ebi" inert>${B[k](v)}</div>` : B[k](v)}</section>`;
+    const off = k => `<section class="fe h off"><button class="pst" data-a="fehide" data-k="${k}" aria-label="Afficher (${FLK[k].toLowerCase()})">${IC.v}</button><span>${FLK[k]} : masquée</span></section>`;
+    const pen = ed ? `<div class="fpen"><button class="ic on" data-a="fedok" aria-label="Terminer la personnalisation" title="Terminer">${FEI.ok}</button><button class="ic" data-a="fereset" aria-label="Agencement d'origine" title="Agencement d'origine">${FEI.res}</button></div>` : `<div class="fpen"><button class="ic" data-a="fedit" aria-label="Personnaliser la fiche" title="Personnaliser la fiche">${IC.edit}</button></div>`;
+    const main = `<div class="fmain"><div class="fcard"><div class="fcw">${card(e, false)}</div>${pen}</div>${vs.map(k => bar(k, true)).join("")}</div>` + (ed ? f.order.filter(k => !vs.includes(k)).map(k => f.hide.includes(k) ? off(k) : bar(k)) : show.filter(k => !vs.includes(k)).map(k => bar(k))).join("");
+    return `<div class="fiche${qMode ? " qm" : ""}${ed ? " ed" : ""}">
+      ${pm ? `<div class="qbar pk"><b>Pack${PACK.n > 1 ? " " + PACK.n : ""}</b><span>carte ${i + 1} / ${L.length}${PACK.left != null ? ` · ${PACK.left} pack${PACK.left > 1 ? "s" : ""} restant${PACK.left > 1 ? "s" : ""}` : ""}</span><button class="chip" data-a="packquit">Terminer</button></div>` : ""}
+      ${qMode ? `<div class="qbar"><b>₩ File de prix</b><span>${i + 1} / ${QUEUE.length}${p._checked ? " · déjà vérifiée " + ago(p._checked) : ""}</span><button class="chip" data-a="qskip">Passer</button><button class="chip" data-a="qquit">Quitter</button></div>` : ""}
+      ${isLocked(e.id) ? `<div class="lkb">🔒 Verrouillée par WikiMasters, sans doute en vente aux enchères : étiquettes, favori et recyclage refusés pour l'instant.</div>` : ""}
+      ${ed ? `<div class="fscr">${main}<p class="sm fhelp">Touche un bouton ou une info pour le déplacer ou le retirer.</p></div>` : main}
+      <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
+        <button class="back" data-a="${pm ? "packquit" : "fichex"}">${pm ? "Collection" : qMode ? "Quitter la file" : "Retour"} <small>${i + 1}/${L.length}</small></button>
+        <button data-a="nav" data-d="1" ${i >= L.length - 1 ? "disabled" : ""} aria-label="Carte suivante">›</button></nav></div>`;
+  }
