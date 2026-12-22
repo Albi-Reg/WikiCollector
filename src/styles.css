@@ -34,8 +34,8 @@
   #wcx .q{flex:1;min-width:0;height:40px;border-radius:var(--w-r-btn);border:1px solid var(--w-trait);background:var(--w-panneau);color:var(--w-texte);padding:0 12px;font:15px Inter,system-ui,sans-serif}
   #wcx .views{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 12px 10px}
   #wcx .views::-webkit-scrollbar{display:none}
-  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:9;padding:16px 0 calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--w-fond) calc(env(safe-area-inset-bottom) + 18px),rgba(17,19,22,.8) calc(env(safe-area-inset-bottom) + 40px),rgba(17,19,22,.35) calc(env(safe-area-inset-bottom) + 64px),rgba(17,19,22,0));pointer-events:none}
-  #wcx .dock .tools{pointer-events:auto;align-items:center;margin:0 12px;padding:8px;gap:8px;border-radius:var(--w-r-bloc);background:rgba(28,31,36,.55);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #wcx .dock{position:absolute;left:0;right:0;bottom:0;z-index:9;padding:16px 0 calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+  #wcx .dock .tools{pointer-events:auto;align-items:center;margin:0 12px;padding:8px;gap:8px;border-radius:var(--w-r-bloc);background:rgba(28,31,36,.78);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:var(--w-ombre)}
   #wcx .dock .tools .ic{background:#2A2E35}
   #wcx .dock .q{border-color:var(--w-trait)}
   #wcx .lay{display:contents}
@@ -621,7 +621,6 @@
   #wcx .ths .thw h5{margin:0 0 6px}
   #wcx .ths .tsb .btn.ghost{flex:none}
   /* fond de vue : bandeau de synchro sous l'en-tête */
-  #wcx .app.vbg .dock{background:linear-gradient(0deg,rgba(17,19,22,.84) calc(env(safe-area-inset-bottom) + 18px),rgba(17,19,22,.6) calc(env(safe-area-inset-bottom) + 40px),rgba(17,19,22,.25) calc(env(safe-area-inset-bottom) + 64px),rgba(17,19,22,0))}
   #wcx .ths .tedit{margin-top:8px}
   /* rebond en haut : la barre du haut s'étend */
   #wcx .ft.prop.alt{animation:none;opacity:.55;background:transparent!important}
