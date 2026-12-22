@@ -28,6 +28,7 @@ const SCENES = {
   "collection": { go: ouvrirCollection },
   "collection-gaucher": { ui: { hand: "left" }, go: ouvrirCollection },
   "panneau": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); } },
+  "panneau-filtres": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await p.locator('[data-c="fcol"][data-k="price"]').selectOption("noprice"); await pause(p); await voir(p, ".hrow"); await pause(p); } },
   "selection": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="selmode"]'); await p.locator("#wcx .tile").nth(1).click(); await p.locator("#wcx .tile").nth(2).click(); await pause(p); } },
   "fiche": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p, 600); } },
   "fiche-infos": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p); await clic(p, '[data-a="info"]'); await pause(p); } },

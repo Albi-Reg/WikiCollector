@@ -36,8 +36,9 @@
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
         v = draftV();
-        if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
-        else if (k === "fav" || k === "priced" || k === "noprice" || k === "nofav" || k === "notag" || k === "dup") { v[k] = !v[k]; if (k === "priced" && v.priced) v.noprice = false; if (k === "noprice" && v.noprice) v.priced = false; if (k === "fav" && v.fav) v.nofav = false; if (k === "nofav" && v.nofav) v.fav = false; if (k === "notag" && v.notag) v.tags = []; }
+        if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; if (v[k].length && k === "tags" && v.notag) v.notag = false; if (v[k].length && k === "th" && v.noth) v.noth = false; }
+        else if (el.dataset.col && k !== "img") { for (const [o] of FCOLS.find(x => x[0] === k)[2]) if (o) { if (o === val) v[o] = true; else if (o in saved()) v[o] = false; else delete v[o]; } }
+        else if (k === "notag" || k === "noth") { v[k] = !v[k]; if (!v[k] && !(k in saved())) delete v[k]; if (v.notag && k === "notag") v.tags = []; if (v.noth && k === "noth") v.th = []; }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
         if (sheet) { renderSheet(); return; }
         break;
