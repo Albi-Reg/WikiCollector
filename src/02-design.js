@@ -12,60 +12,85 @@
   const TEX = { none: "Aucune", grain: "Grain", lignes: "Lignes", hachures: "Hachures", points: "Points", toile: "Toile" };
   const SHI = { none: "Aucune", holo: "Holographique", reflet: "Reflet", paillettes: "Paillettes", brosse: "Métal brossé" };
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
-  /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
+  /* PRÉRÉGLAGES : des palettes à copier dans l'apparence d'une rareté (sans lien ensuite). FOND_PRE sert aussi au style d'UNE carte (CS[id].fin = nom du préréglage) */
+  const FOND_PRE = {
+    standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+    relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
+    negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+    poly: { paper: "#FBFAF7", alpha: 0.55, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 0.5, blend: "soft-light", anim: true, img: false, imgI: 0.5 },
+    verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3, glass: true },
+    letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
+    nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
+  };
+  const CADRE_PRE = { // cadre d'origine de chaque rareté
+    C: { style: "degrade", dark: "#B9B4AA", mid: "#DCD8D0", light: "#EFECE6", angle: 160, anim: false, speed: 6, halo: 0, spark: false },
+    PC: { style: "metal", dark: "#6E3415", mid: "#D98C5C", light: "#FFD2B0", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    R: { style: "metal", dark: "#6E757F", mid: "#B8BEC6", light: "#FFFFFF", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    SR: { style: "metal", dark: "#7A5210", mid: "#E9C46A", light: "#FFF4C8", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false },
+    L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true }
+  };
+  const CADRE_NOM = { C: "Blanc", PC: "Bronze", R: "Argent", SR: "Or", UR: "Arc-en-ciel", L: "Nuit" };
+  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const same = (a, b) => a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same(a[k], b[k])));
+  /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
+     Ordre unique : réglage de LA carte (CS) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
+  const defLook = r => clone({ big: BIG0, mini: MINI0, typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]), fond: FOND_PRE.standard, cadre: CADRE_PRE[r], fx: {} });
+  /* réglages communs à toutes les raretés (forme de la carte, seuils) + une apparence par rareté */
   const DESIGN_DEFAULT = {
-    v: 4, favc: "", rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
-    big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
-    mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
-    typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
-    finDefault: "standard",
-    histMin: 20,
+    v: 5, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3", histMin: 20,
     badges: { big: true, mini: false, q: [40, 60, 75, 90, 100], v: [2000, 5000, 15000, 50000, 200000] },
-    rar: {
-      C: { style: "degrade", dark: "#B9B4AA", mid: "#DCD8D0", light: "#EFECE6", angle: 160, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      PC: { style: "metal", dark: "#6E3415", mid: "#D98C5C", light: "#FFD2B0", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      R: { style: "metal", dark: "#6E757F", mid: "#B8BEC6", light: "#FFFFFF", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      SR: { style: "metal", dark: "#7A5210", mid: "#E9C46A", light: "#FFF4C8", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false, fin: "" },
-      L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true, fin: "" }
-    },
-    fin: {
-      standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
-      relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
-      negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
-      poly: { paper: "#FBFAF7", alpha: 0.55, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 0.5, blend: "soft-light", anim: true, img: false, imgI: 0.5 },
-      verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3 },
-      letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
-      nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
-    },
+    fav: { big: "star", mini: "dia frame", c: "" }, // repère des favoris, le même pour toutes les raretés : star, dia, frame, à combiner (vide = aucun) ; c = couleur du losange et du cadre (vide = bleu WikiUI)
+    look: Object.fromEntries(Object.keys(CADRE_PRE).map(r => [r, defLook(r)])),
+    pre: {}, // préréglages de fond retouchés avant la 0.34, gardés pour les cartes qui les portent
     css: ""
   };
-  const clone = o => JSON.parse(JSON.stringify(o));
-  function mergeDesign(d) {
-    const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
-    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "finDefault", "css", "favc"]) if (d[k] != null) out[k] = d[k];
-    if (d.big) Object.assign(out.big, d.big); if (d.mini) Object.assign(out.mini, d.mini);
-    if (d.nsz != null && !d.big) out.big.nsz = d.nsz;
-    if (d.typo) Object.assign(out.typo, d.typo);
-    if (d.badges) Object.assign(out.badges, d.badges);
-    if (typeof d.histMin === "number") out.histMin = d.histMin;
-    for (const r of Object.keys(out.rar)) if (d.rar && d.rar[r]) Object.assign(out.rar[r], d.rar[r]);
-    for (const f of Object.keys(out.fin)) if (d.fin && d.fin[f]) Object.assign(out.fin[f], d.fin[f]);
-    if (!(d.v >= 2)) { // ancien format : finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
-      if (d.rar && d.rar.UR && d.rar.UR.fin === "poly") out.rar.UR.fin = "";
-      if (d.rar && d.rar.L && d.rar.L.fin === "nuit") out.rar.L.fin = "";
-      out.fin.verre = clone(DESIGN_DEFAULT.fin.verre);
+  /* avant la 0.34 (v ≤ 4) : tailles et typo communes, finitions partagées entre raretés → une apparence complète par rareté, sans changement à l'écran */
+  function looksFromV4(d) {
+    const big = clone(BIG0), mini = clone(MINI0), typo = defLook("C").typo, fin = clone(FOND_PRE), rar = {}, finDef = d.finDefault || "standard";
+    if (d.big) Object.assign(big, d.big); else if (d.nsz != null) big.nsz = d.nsz;
+    if (d.mini) Object.assign(mini, d.mini);
+    const fk = (v, def) => v === "off" ? "" : v || def, fav = { big: fk(big.favs, "star"), mini: !mini.favs || mini.favs === "frame" ? "dia frame" : fk(mini.favs), c: d.favc || "" }; delete big.favs; delete mini.favs;
+    if (d.typo) Object.assign(typo, d.typo);
+    for (const r of Object.keys(CADRE_PRE)) rar[r] = Object.assign(clone(CADRE_PRE[r]), { fin: "" }, d.rar && d.rar[r]);
+    for (const f of Object.keys(fin)) if (d.fin && d.fin[f]) Object.assign(fin[f], d.fin[f]);
+    if (!(d.v >= 2)) { // finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
+      if (rar.UR.fin === "poly") rar.UR.fin = "";
+      if (rar.L.fin === "nuit") rar.L.fin = "";
+      fin.verre = clone(FOND_PRE.verre);
     }
     if (!(d.v >= 4)) { // 0.33 : nouveau Polychrome, seulement s'il était resté au réglage d'origine
-      const p = out.fin.poly; if (p.paper === "#FBFAF7" && p.alpha === 1 && p.ink === "#1B1A17" && p.tex === "none" && p.shine === "holo" && p.shO === 0.5 && p.blend === "overlay" && p.anim === true && !p.img) out.fin.poly = clone(DESIGN_DEFAULT.fin.poly);
+      const p = fin.poly; if (p.paper === "#FBFAF7" && p.alpha === 1 && p.ink === "#1B1A17" && p.tex === "none" && p.shine === "holo" && p.shO === 0.5 && p.blend === "overlay" && p.anim === true && !p.img) fin.poly = clone(FOND_PRE.poly);
     }
-    out.v = 4;
+    const look = {}, pre = {};
+    for (const r of Object.keys(rar)) { const { fin: f, ...cadre } = rar[r]; look[r] = clone({ big, mini, typo, fond: fin[f] || fin[finDef] || fin.standard, cadre, fx: {} }); }
+    for (const f of Object.keys(fin)) if (!same(fin[f], FOND_PRE[f]) && Object.values(CS).some(o => o && o.fin === f)) pre[f] = fin[f];
+    return { look, pre, fav };
+  }
+  function mergeDesign(d) {
+    const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
+    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "css"]) if (d[k] != null) out[k] = d[k];
+    if (d.badges) Object.assign(out.badges, d.badges);
+    if (typeof d.histMin === "number") out.histMin = d.histMin;
+    const src = d.look ? d : looksFromV4(d);
+    for (const r of Object.keys(out.look)) { const a = out.look[r], b = src.look[r]; if (!b) continue; for (const k of ["big", "mini", "typo", "fond", "cadre", "fx"]) if (b[k]) Object.assign(a[k], b[k]); }
+    if (src.fav) Object.assign(out.fav, src.fav);
+    for (const f of Object.keys(FOND_PRE)) if (src.pre && src.pre[f]) out.pre[f] = Object.assign(clone(FOND_PRE[f]), src.pre[f]);
     return out;
   }
-  let D = mergeDesign(load("design", null));
+  const D0 = load("design", null);
+  let D = mergeDesign(D0);
   const saveDesign = () => store("design", D);
   if (!load("dreset09", false)) { D = mergeDesign(null); saveDesign(); store("dreset09", true); } // 0.9 : retour au design de base (demande de Gabriel)
-  const finOf = r => (D.rar[r] && D.rar[r].fin) || D.finDefault || "standard";
+  else if (D0 && !D0.look) { store("design_v4", D0); saveDesign(); } // 0.34 : l'ancien design reste en secours sur l'appareil
+  /* brouillons de l'éditeur : visibles seulement dans l'aperçu (Profil ouvert), jusqu'au 💾 */
+  let DR = load("lookdraft", {}), edOn = false; const saveDR = () => store("lookdraft", DR);
+  for (const r of Object.keys(DR)) { const l = mergeDesign({ look: { [r]: DR[r] } }).look[r]; if (l && !same(l, D.look[r])) DR[r] = l; else delete DR[r]; }
+  const LK = r => (edOn && DR[r]) || D.look[r];
+  const fondPre = f => D.pre[f] || FOND_PRE[f];
+  const fondNom = r => { const k = Object.keys(FINS).find(f => same(LK(r).fond, fondPre(f))); return k ? FINS[k] : ""; };
   const mix = (c, p) => `color-mix(in srgb,${c} ${Math.round(p)}%,transparent)`;
   const rgb = h => [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) / 255 || 0);
   function texLayer(f) {
@@ -88,11 +113,13 @@
       default: return ["none", "auto", "none"];
     }
   }
-  function finCSS(name, f) {
+  /* fond : name = « r-SR » (apparence de la rareté) ou nom d'un préréglage (style propre à une carte) ; une carte ne porte jamais les deux */
+  function fondCSS(name, f) {
     const sel = `#wcx .cd.f-${name}`, base = f.alpha < 1 ? mix(f.paper, f.alpha * 100) : f.paper, t = texLayer(f), [sh, sz, an] = shineOf(f);
     return `${sel}{--paper:${t ? t + "," : ""}${base};--ink:${f.ink};--soft:${mix(f.ink, 62)};--stat:${mix(f.ink, 9)};--line:${mix(f.ink, 22)};--shine:${sh};--blend:${f.blend};--so:${f.shine === "paillettes" ? 1 : f.shO}}
 ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
-${name === "verre" ? `${sel}{background:none!important;box-shadow:0 .5em 1.2em rgba(0,0,0,.35)}
+${f.glass ? `${sel}.mini .pp{-webkit-backdrop-filter:none;backdrop-filter:none}
+${sel}{background:none!important;box-shadow:0 .5em 1.2em rgba(0,0,0,.35)}
 ${sel}::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:${D.frame}em;background:var(--frame);background-size:inherit;animation:inherit;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 ${sel} .pp{-webkit-backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 .08em .2em rgba(255,255,255,.12)}
 ${sel} .pp *{text-shadow:0 .05em .2em rgba(0,0,0,.35)}
@@ -117,38 +144,46 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
     const g = frameGrad(r);
     const an = r.anim && r.style !== "uni";
     const glow = r.halo > 0 ? `0 0 ${(1.8 * r.halo).toFixed(2)}em ${mix(r.style === "arc" ? r.mid : r.light, 80)},` : "";
-    return `#wcx .cd.r-${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
-#wcx .cd.r-${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
+    return `#wcx .cd.${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
+#wcx .cd.${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
 `;
   }
-  /* cadre des favoris (réglage « Favori : Cadre ») : doré WikiUI animé par défaut ; couleur du joueur = garde l'animation, le halo et les étincelles de la rareté */
-  const FAVOR = "#F5B544";
-  function favFrame(r) { const c = /^#[0-9a-f]{6}$/i.test(D.favc || "") ? D.favc : "", k = c || FAVOR, o = { ...r, style: "metal", angle: 115, mid: k, dark: `color-mix(in srgb,${k} 42%,#1a0f00)`, light: `color-mix(in srgb,${k} 35%,#fff)` }; return c ? o : Object.assign(o, { anim: true, speed: 5, spark: true }); }
+  /* favoris : même couleur, même métal brillant et animé (comme les légendaires) pour toutes les raretés ; bleu vif par défaut, couleur du joueur sinon */
+  const FAVBLUE = "#1F7BFF", FAVGOLD = "#F5B544";
+  const favCol = () => /^#[0-9a-f]{6}$/i.test(D.fav.c || "") ? D.fav.c : FAVBLUE;
+  const favTones = k => ({ mid: k, dark: `color-mix(in srgb,${k} 42%,#06070F)`, light: `color-mix(in srgb,${k} 28%,#fff)` });
+  const favFrame = () => ({ style: "metal", angle: 115, anim: true, speed: 5, halo: 0.45, spark: true, ...favTones(favCol()) });
+  const favHas = (mini, k) => (D.fav[mini ? "mini" : "big"] || "").split(" ").includes(k);
   const lum = h => { const [r, g, b] = rgb(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const rarLine = r => { const x = D.rar[r]; return lum(x.mid) < 0.3 ? x.light : x.mid; };
-  const rarInk = r => { const x = D.rar[r]; return (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
+  const rarLine = r => { const x = LK(r).cadre; return lum(x.mid) < 0.3 ? x.light : x.mid; };
+  const rarInk = r => { const x = LK(r).cadre; return (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
   function designCSS() {
-    const T = D.typo, F = n => FONTS[n] || FONTS.Inter;
     let c = `/* WikiUI · design des cartes */
-#wcx .cd{--fr:${D.frame}em;border-radius:${D.rad}em;font-family:${F(T.body)}}
+#wcx .cd{--fr:${D.frame}em;border-radius:${D.rad}em}
 #wcx .pp{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}#wcx .sh{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}
 #wcx .im{border-radius:${D.imgRad}em;aspect-ratio:${D.ratio}}
-#wcx .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
-#wcx .sb b{font-family:${F(T.num)}}
-${sizeCSS("#wcx .cd:not(.mini)", D.big)}${sizeCSS("#wcx .cd.mini", D.mini)}#wcx .cd.mini .pp,#wcx .cd.mini .sh{inset:${D.mini.frame}em;border-radius:${Math.max(0.05, D.rad - D.mini.frame)}em}
 `;
-    for (const r of RAR) c += rarCSS(r, D.rar[r]) + `#wcx .bt-${r}{--bg:${frameGrad(D.rar[r])};--fg:${rarInk(r)}}\n`;
-    for (const r of RAR) c += rarCSS(r + ".fvf", favFrame(D.rar[r]));
-    for (const f of Object.keys(FINS)) c += finCSS(f, D.fin[f]);
+    // :where() : la rareté choisit la règle sans la rendre plus forte que les styles communs
+    for (const r of RAR) { const L = LK(r), w = `:where(.r-${r})`, m = L.mini.frame; c += typoCSS(w, L.typo) + sizeCSS(`#wcx .cd${w}:not(.mini)`, L.big) + sizeCSS(`#wcx .cd.mini${w}`, L.mini) + `#wcx .cd.mini${w} .pp,#wcx .cd.mini${w} .sh{inset:${m}em;border-radius:${Math.max(0.05, D.rad - m)}em}\n`; }
+    for (const r of RAR) { const k = LK(r).cadre; c += rarCSS("r-" + r, k) + `#wcx .bt-${r}{--bg:${frameGrad(k)};--fg:${rarInk(r)}}\n`; }
+    { const k = favFrame(); c += rarCSS("fvf", k) + `#wcx .fvd{--fv0:${k.mid};--fv1:${k.light};--fv2:${k.dark}}\n`; }
+    for (const r of RAR) c += fondCSS("r-" + r, LK(r).fond);
+    for (const f of Object.keys(FINS)) c += fondCSS(f, fondPre(f));
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
+  }
+  function typoCSS(w, T) {
+    const F = n => FONTS[n] || FONTS.Inter;
+    return `#wcx .cd${w}{font-family:${F(T.body)}}
+#wcx :where(.cd${w}) .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
+#wcx :where(.cd${w}) .sb b{font-family:${F(T.num)}}
+`;
   }
   function sizeCSS(sel, z) {
     return `${sel} .nm{font-size:${z.nsz}em;-webkit-line-clamp:${z.title}}
-${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1}}
+${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1};line-height:${z.dlh || 1.25}}
 ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}
 ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
-${sel} .ca{line-height:${z.dlh || 1.25}}
 ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
 `;
   }

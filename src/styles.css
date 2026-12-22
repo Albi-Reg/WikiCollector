@@ -209,7 +209,6 @@
   #wcx .bdist input:disabled{opacity:.4}
   /* vignettes : pas d'animation ni de flou (défilement fluide sur iPhone) */
   #wcx .cd.mini,#wcx .cd.mini .sh,#wcx .cd.mini::after,#wcx .cd.mini::before{animation:none}
-  #wcx .cd.mini.f-verre .pp{-webkit-backdrop-filter:none;backdrop-filter:none}
   #wcx .chip{flex:none;border:1px solid var(--w-trait);background:var(--w-panneau);border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
   #wcx .chip.on{background:var(--w-texte);color:var(--w-fond);border-color:var(--w-texte)}
   #wcx .chip.add{border-style:dashed}
@@ -239,7 +238,6 @@
   #wcx .pp{position:absolute;inset:.42em;border-radius:.55em;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;gap:.35em;padding:.6em;overflow:hidden}
   #wcx .top{display:flex;align-items:center;gap:.4em;font-size:.62em;font-weight:700}
   #wcx .rb{padding:.15em .55em;border-radius:99px;background:var(--ink);color:var(--paper);letter-spacing:.05em}
-  #wcx .f-verre .rb,#wcx .f-nuit .rb,#wcx .f-negatif .rb{color:var(--w-fond)}
   #wcx .st{color:#C9921E;font-size:1.3em;line-height:1}
   #wcx .nb{margin-left:auto;color:var(--soft)}
   #wcx .im{flex:none;aspect-ratio:4/3;border-radius:.4em;background:var(--stat);display:grid;place-items:center;font:700 3em Georgia,serif;color:var(--line,#CFC9BD);overflow:hidden;position:relative}
@@ -309,17 +307,10 @@
   #wcx .dprev{flex:none;display:flex;gap:10px;justify-content:center;padding:4px 12px 10px;height:36vh;min-height:220px}
   #wcx .dcard{height:100%;aspect-ratio:5/7;container-type:inline-size}
   #wcx .dcard.small{height:52%;align-self:center}
-  #wcx .dside{display:flex;flex-direction:column;gap:6px;justify-content:center}
-  #wcx .dside .chip{width:46px;padding:7px 0;text-align:center}
   #wcx .tabs{flex:none;display:flex;gap:2px;border-bottom:1px solid #262A30;overflow-x:auto;scrollbar-width:none;padding:0 8px}
   #wcx .tabs::-webkit-scrollbar{display:none}
   #wcx .tabs button{flex:1;border:0;background:none;color:var(--w-pale);font-weight:600;font-size:13px;padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}
   #wcx .tabs button[aria-pressed=true]{color:var(--w-texte);border-bottom-color:var(--w-or)}
-  #wcx .ced .dprev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;height:auto;min-height:0;padding:6px 0 12px}
-  #wcx .ced .dszc{display:flex;flex-direction:column;gap:6px}
-  #wcx .ced .dszc .chip{padding:8px 10px;font-size:12px}
-  #wcx .ced .dcard{height:auto;width:100%;max-width:230px;justify-self:center}
-  #wcx .ced .dcard.small{width:58%;height:auto}
   #wcx .ced .ctabs{padding:0;margin-bottom:8px}
   #wcx .ced .ctabs button{padding:10px 4px}
   #wcx .ced .ctabs button.dv{color:#5E626A;background:rgba(255,255,255,.03)}
@@ -675,7 +666,7 @@
   /* 0.33 : stats en chiffres seuls, favori en losange, lignes de réglages, compteur de sélection */
   #wcx .body.defil .tile .cd,#wcx .body.defil .tile .cd::after,#wcx .body.defil .tile .cd .sh{animation-play-state:paused}
   #wcx .cd .sb.num b{justify-content:center}
-  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,#FFE08A,var(--w-or) 50%,#C98B12);box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
+  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,var(--fv1),var(--fv0) 50%,var(--fv2));box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
   #wcx .cd .sb.dia:not(.num) b:nth-child(1){padding-right:.62em}
   #wcx .cd .sb.dia:not(.num) b:nth-child(2){padding-left:.62em}
   #wcx .cd.mini .sb.dia:not(.num) b:nth-child(1){padding-right:.45em}
@@ -687,4 +678,19 @@
   #wcx .selc{flex:1;padding-left:6px;display:grid;gap:1px;line-height:1.1;white-space:nowrap}
   #wcx .selc small{font-size:11px;color:var(--w-doux)}
   #wcx .dock.sel .btn{height:40px;padding:0 13px}
+  /* éditeur « Affichage des cartes » (0.34) : aperçu + une colonne de réglages calée sur le haut et le bas de la carte */
+  #wcx .ced .dprev{display:flex;align-items:stretch;justify-content:center;gap:14px;height:auto;min-height:0;padding:6px 0 0}
+  #wcx.lefty .ced .dprev{flex-direction:row-reverse}
+  #wcx .ced .dbox{flex:0 1 250px;aspect-ratio:5/7;display:grid;place-items:center}
+  #wcx .ced .dcard{width:100%;height:auto}
+  #wcx .ced .dcard.small{width:58%}
+  #wcx .dside{flex:none;width:44px;display:flex;flex-direction:column;justify-content:space-between}
+  #wcx .dside .ic{width:44px;height:38px;background:var(--w-bouton);color:var(--w-texte)}
+  #wcx .dside .ic.sv{color:var(--w-pale)}
+  #wcx .dside .ic.sv.on{background:var(--w-or);color:var(--w-fond)}
+  #wcx .dside .chip{width:44px;height:28px;padding:0;text-align:center;position:relative}
+  #wcx .dside .chip.mod::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--w-or);box-shadow:0 0 0 2px var(--w-fond)}
+  #wcx .ced .ednote{margin:8px 0 4px;text-align:center}
+  #wcx .chip.cpr{display:flex;align-items:center;gap:7px;padding-left:7px}
+  #wcx .chip.cpr i{width:18px;height:18px;border-radius:50%;flex:none}
   /* --- END 0.26 --- */

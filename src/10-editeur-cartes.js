@@ -1,11 +1,55 @@
   /* ---------- panneau Design des cartes / mode développeur ---------- */
-  function getD(p) { const [a, b] = p.split("."); if (a === "R") return D.rar[dRar][b]; if (a === "F") return D.fin[dFin][b]; if (a === "T") return D.typo[b]; if (a === "Z") return D[dSize][b]; if (b && D[a] && typeof D[a] === "object") return D[a][b]; return D[a]; }
+  /* chemins des réglages : Z.x taille affichée, T.x typo, F.x fond, R.x cadre (dans l'apparence de dRar, en brouillon) ; sinon réglage commun, enregistré tout de suite */
+  const lkPart = (L, a) => a === "R" ? L.cadre : a === "F" ? L.fond : a === "T" ? L.typo : a === "Z" ? L[dSize] : null;
+  function getD(p) { const [a, b] = p.split("."), o = b && lkPart(LK(dRar), a); if (o) return o[b]; if (b && D[a] && typeof D[a] === "object") return D[a][b]; return D[a]; }
+  /* modifier l'apparence de la rareté affichée : toujours dans un brouillon ; revenu à l'identique, il disparaît */
+  function edit(fn) {
+    const L = DR[dRar] || clone(D.look[dRar]); fn(L);
+    if (same(L, D.look[dRar])) delete DR[dRar]; else { DR[dRar] = L; DRN = true; }
+    saveDR(); applyDesignSoon(); edPatch();
+  }
   function dset(p, v, t) {
     if (t === "n") v = +v; else if (t === "b") v = v === true || v === "true";
     const [a, b] = p.split(".");
-    if (a === "R") D.rar[dRar][b] = v; else if (a === "F") D.fin[dFin][b] = v; else if (a === "T") { D.typo[b] = v; D.typo.preset = ""; } else if (a === "Z") D[dSize][b] = v; else if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
+    if (b && "RFTZ".includes(a)) { edit(L => { lkPart(L, a)[b] = v; if (a === "T") L.typo.preset = ""; }); return; }
+    if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
     saveDesign(); applyDesignSoon();
   }
+  let DRN = false; // un brouillon a changé depuis l'ouverture de l'éditeur
+  /* l'aperçu montre les brouillons tant que le Profil est ouvert ; ailleurs, les cartes gardent l'apparence enregistrée */
+  function edSync() {
+    const on = !!(UI.open && designOpen); if (on === edOn) return;
+    edOn = on; const n = Object.keys(DR); if (n.length) applyDesign();
+    if (!on && DRN && n.length) toast(`Affichage des cartes : modifs pas enregistrées (${RAR.filter(r => DR[r]).reverse().join(", ")})`);
+    DRN = false;
+  }
+  /* 💾 : appui long = l'onglet affiché, copié dans toutes les raretés (jamais toute l'apparence : les cadres resteraient les mêmes partout) */
+  const TABN = { img: "Images", elem: "Éléments", txt: "Texte", cadre: "Cadre", fond: "Fond" };
+  const ZTAB = { img: ["img", "fit", "anc", "scrim"], txt: ["title", "desc", "nsz", "stat", "tag", "dlh"], elem: ["tags", "tstyle", "price", "rarb", "rbk", "bq", "qbk", "bv", "vbk", "sts"] };
+  function copyTab(tab, from, to) {
+    for (const z of ["big", "mini"]) for (const k of ZTAB[tab] || []) if (from[z][k] === undefined) delete to[z][k]; else to[z][k] = from[z][k];
+    if (tab === "txt") to.typo = clone(from.typo);
+    if (tab === "fond") to.fond = clone(from.fond); if (tab === "cadre") to.cadre = clone(from.cadre);
+  }
+  const drPrune = () => { for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; saveDR(); };
+  function lkSave() { if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); }
+  function lkSaveAll() {
+    if (!TABN[dTab]) return;
+    if (!confirm(`Appliquer l'onglet « ${TABN[dTab]} » de ${dRar} (grande carte et vignette) aux 6 raretés ?${dTab === "cadre" ? "\nToutes les raretés auront le même cadre." : ""}`)) return;
+    const src = clone(LK(dRar)); for (const r of RAR) { copyTab(dTab, src, D.look[r]); if (DR[r]) copyTab(dTab, src, DR[r]); }
+    drPrune(); saveDesign(); applyDesign(); toast(`✓ ${TABN[dTab]} : même réglage pour les 6 raretés`);
+  }
+  function lkReset() {
+    if (DR[dRar]) { if (!confirm(`Annuler les modifs pas enregistrées de ${dRar} ?`)) return; delete DR[dRar]; saveDR(); applyDesign(); return; }
+    if (same(D.look[dRar], defLook(dRar))) { toast(`${dRar} a déjà l'apparence WikiUI d'origine`); return; }
+    if (!confirm(`Remettre ${dRar} à l'apparence WikiUI d'origine ?`)) return; D.look[dRar] = defLook(dRar); saveDesign(); applyDesign();
+  }
+  function lkResetAll() {
+    if (!confirm("Remettre les 6 raretés à l'apparence WikiUI d'origine ? Tes réglages d'affichage des cartes seront effacés.")) return;
+    for (const r of RAR) D.look[r] = defLook(r); D.pre = {}; DR = {}; saveDR(); saveDesign(); applyDesign(); toast("Apparence WikiUI d'origine pour les 6 raretés");
+  }
+  /* police perso : toutes les apparences qui l'utilisent suivent son réglage (ou reviennent à « Actuel » si elle est supprimée) */
+  function fontLooks(to) { for (const L of [...Object.values(D.look), ...Object.values(DR)]) if (L.typo.preset === "Ma police") L.typo = Object.assign({ preset: to }, TPRE[to]); saveDesign(); saveDR(); applyDesign(); }
   let dRaf = 0;
   const applyDesignSoon = () => { if (dRaf) return; dRaf = requestAnimationFrame(() => { dRaf = 0; applyDesign(); }); };
   const dfmt = (v, st) => (+v).toFixed(st < 0.1 ? 2 : st < 1 ? 1 : 0);
@@ -23,7 +67,7 @@
   const ANI = { top: "↑", center: "", bottom: "↓" };
   const ZMI = SVGI('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 8v5M8 10.5h5"/>');
   function ficheImgCtl(e, cs) {
-    const z = D.big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "cover", anc = cs.anc || z.anc || "center", zm = cs.zoom || 1;
+    const z = LK(rarOf(e)).big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "cover", anc = cs.anc || z.anc || "center", zm = cs.zoom || 1;
     const sel = (c, lbl, opts, cur) => `<select class="fsel" data-c="${c}" aria-label="${lbl}">${opts.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<label class="fic${cs.img ? " own" : ""}" title="Format de l'image">${FMI[fm]}${sel("cimg", "Format de l'image de cette carte", [["", "Format : réglage général"], ["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]], cs.img || "")}</label>`
       + `<label class="fic${cs.fit ? " own" : ""}" title="Cadrage de l'image">${FTI[fit] || FTI.cover}${ANI[anc] ? `<b>${ANI[anc]}</b>` : ""}${sel("cfit", "Cadrage de l'image de cette carte", [["", "Cadrage : réglage général"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]], cs.fit ? cs.fit + "|" + (cs.anc || "center") : "")}</label>`

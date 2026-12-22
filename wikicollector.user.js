@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.33.0
+// @version      0.34.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -55,60 +55,85 @@
   const TEX = { none: "Aucune", grain: "Grain", lignes: "Lignes", hachures: "Hachures", points: "Points", toile: "Toile" };
   const SHI = { none: "Aucune", holo: "Holographique", reflet: "Reflet", paillettes: "Paillettes", brosse: "Métal brossé" };
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
-  /* design livré avec le build : c'est ce bloc que Claude remplace quand Gabriel envoie un wcx-design.json */
+  /* PRÉRÉGLAGES : des palettes à copier dans l'apparence d'une rareté (sans lien ensuite). FOND_PRE sert aussi au style d'UNE carte (CS[id].fin = nom du préréglage) */
+  const FOND_PRE = {
+    standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+    relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
+    negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
+    poly: { paper: "#FBFAF7", alpha: 0.55, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 0.5, blend: "soft-light", anim: true, img: false, imgI: 0.5 },
+    verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3, glass: true },
+    letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
+    nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
+  };
+  const CADRE_PRE = { // cadre d'origine de chaque rareté
+    C: { style: "degrade", dark: "#B9B4AA", mid: "#DCD8D0", light: "#EFECE6", angle: 160, anim: false, speed: 6, halo: 0, spark: false },
+    PC: { style: "metal", dark: "#6E3415", mid: "#D98C5C", light: "#FFD2B0", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    R: { style: "metal", dark: "#6E757F", mid: "#B8BEC6", light: "#FFFFFF", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    SR: { style: "metal", dark: "#7A5210", mid: "#E9C46A", light: "#FFF4C8", angle: 115, anim: false, speed: 6, halo: 0, spark: false },
+    UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false },
+    L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true }
+  };
+  const CADRE_NOM = { C: "Blanc", PC: "Bronze", R: "Argent", SR: "Or", UR: "Arc-en-ciel", L: "Nuit" };
+  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const same = (a, b) => a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same(a[k], b[k])));
+  /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
+     Ordre unique : réglage de LA carte (CS) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
+  const defLook = r => clone({ big: BIG0, mini: MINI0, typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]), fond: FOND_PRE.standard, cadre: CADRE_PRE[r], fx: {} });
+  /* réglages communs à toutes les raretés (forme de la carte, seuils) + une apparence par rareté */
   const DESIGN_DEFAULT = {
-    v: 4, favc: "", rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
-    big: { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
-    mini: { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 },
-    typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]),
-    finDefault: "standard",
-    histMin: 20,
+    v: 5, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3", histMin: 20,
     badges: { big: true, mini: false, q: [40, 60, 75, 90, 100], v: [2000, 5000, 15000, 50000, 200000] },
-    rar: {
-      C: { style: "degrade", dark: "#B9B4AA", mid: "#DCD8D0", light: "#EFECE6", angle: 160, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      PC: { style: "metal", dark: "#6E3415", mid: "#D98C5C", light: "#FFD2B0", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      R: { style: "metal", dark: "#6E757F", mid: "#B8BEC6", light: "#FFFFFF", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      SR: { style: "metal", dark: "#7A5210", mid: "#E9C46A", light: "#FFF4C8", angle: 115, anim: false, speed: 6, halo: 0, spark: false, fin: "" },
-      UR: { style: "arc", dark: "#FF7EB6", mid: "#8CF0B4", light: "#7CC8FF", angle: 115, anim: true, speed: 6, halo: 0, spark: false, fin: "" },
-      L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true, fin: "" }
-    },
-    fin: {
-      standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
-      relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
-      negatif: { paper: "#16171A", alpha: 1, ink: "#F4F1EA", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
-      poly: { paper: "#FBFAF7", alpha: 0.55, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 0.5, blend: "soft-light", anim: true, img: false, imgI: 0.5 },
-      verre: { paper: "#FFFFFF", alpha: 0.08, ink: "#FFFFFF", tex: "none", texO: 0.4, texS: 1, shine: "reflet", shO: 1, blend: "screen", anim: true, img: true, imgI: 0.6, blur: 0.3 },
-      letterpress: { paper: "#F2EDE2", alpha: 1, ink: "#1D2B4A", tex: "toile", texO: 0.5, texS: 1, shine: "none", shO: 0.8, blend: "multiply", anim: false, img: true, imgI: 0.5 },
-      nuit: { paper: "#14121C", alpha: 1, ink: "#F3EBD2", tex: "none", texO: 0.4, texS: 1, shine: "paillettes", shO: 1, blend: "screen", anim: true, img: false, imgI: 0.5 }
-    },
+    fav: { big: "star", mini: "dia frame", c: "" }, // repère des favoris, le même pour toutes les raretés : star, dia, frame, à combiner (vide = aucun) ; c = couleur du losange et du cadre (vide = bleu WikiUI)
+    look: Object.fromEntries(Object.keys(CADRE_PRE).map(r => [r, defLook(r)])),
+    pre: {}, // préréglages de fond retouchés avant la 0.34, gardés pour les cartes qui les portent
     css: ""
   };
-  const clone = o => JSON.parse(JSON.stringify(o));
-  function mergeDesign(d) {
-    const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
-    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "finDefault", "css", "favc"]) if (d[k] != null) out[k] = d[k];
-    if (d.big) Object.assign(out.big, d.big); if (d.mini) Object.assign(out.mini, d.mini);
-    if (d.nsz != null && !d.big) out.big.nsz = d.nsz;
-    if (d.typo) Object.assign(out.typo, d.typo);
-    if (d.badges) Object.assign(out.badges, d.badges);
-    if (typeof d.histMin === "number") out.histMin = d.histMin;
-    for (const r of Object.keys(out.rar)) if (d.rar && d.rar[r]) Object.assign(out.rar[r], d.rar[r]);
-    for (const f of Object.keys(out.fin)) if (d.fin && d.fin[f]) Object.assign(out.fin[f], d.fin[f]);
-    if (!(d.v >= 2)) { // ancien format : finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
-      if (d.rar && d.rar.UR && d.rar.UR.fin === "poly") out.rar.UR.fin = "";
-      if (d.rar && d.rar.L && d.rar.L.fin === "nuit") out.rar.L.fin = "";
-      out.fin.verre = clone(DESIGN_DEFAULT.fin.verre);
+  /* avant la 0.34 (v ≤ 4) : tailles et typo communes, finitions partagées entre raretés → une apparence complète par rareté, sans changement à l'écran */
+  function looksFromV4(d) {
+    const big = clone(BIG0), mini = clone(MINI0), typo = defLook("C").typo, fin = clone(FOND_PRE), rar = {}, finDef = d.finDefault || "standard";
+    if (d.big) Object.assign(big, d.big); else if (d.nsz != null) big.nsz = d.nsz;
+    if (d.mini) Object.assign(mini, d.mini);
+    const fk = (v, def) => v === "off" ? "" : v || def, fav = { big: fk(big.favs, "star"), mini: !mini.favs || mini.favs === "frame" ? "dia frame" : fk(mini.favs), c: d.favc || "" }; delete big.favs; delete mini.favs;
+    if (d.typo) Object.assign(typo, d.typo);
+    for (const r of Object.keys(CADRE_PRE)) rar[r] = Object.assign(clone(CADRE_PRE[r]), { fin: "" }, d.rar && d.rar[r]);
+    for (const f of Object.keys(fin)) if (d.fin && d.fin[f]) Object.assign(fin[f], d.fin[f]);
+    if (!(d.v >= 2)) { // finitions imposées à UR/L et ancien Verre remplacés par les nouveaux réglages
+      if (rar.UR.fin === "poly") rar.UR.fin = "";
+      if (rar.L.fin === "nuit") rar.L.fin = "";
+      fin.verre = clone(FOND_PRE.verre);
     }
     if (!(d.v >= 4)) { // 0.33 : nouveau Polychrome, seulement s'il était resté au réglage d'origine
-      const p = out.fin.poly; if (p.paper === "#FBFAF7" && p.alpha === 1 && p.ink === "#1B1A17" && p.tex === "none" && p.shine === "holo" && p.shO === 0.5 && p.blend === "overlay" && p.anim === true && !p.img) out.fin.poly = clone(DESIGN_DEFAULT.fin.poly);
+      const p = fin.poly; if (p.paper === "#FBFAF7" && p.alpha === 1 && p.ink === "#1B1A17" && p.tex === "none" && p.shine === "holo" && p.shO === 0.5 && p.blend === "overlay" && p.anim === true && !p.img) fin.poly = clone(FOND_PRE.poly);
     }
-    out.v = 4;
+    const look = {}, pre = {};
+    for (const r of Object.keys(rar)) { const { fin: f, ...cadre } = rar[r]; look[r] = clone({ big, mini, typo, fond: fin[f] || fin[finDef] || fin.standard, cadre, fx: {} }); }
+    for (const f of Object.keys(fin)) if (!same(fin[f], FOND_PRE[f]) && Object.values(CS).some(o => o && o.fin === f)) pre[f] = fin[f];
+    return { look, pre, fav };
+  }
+  function mergeDesign(d) {
+    const out = clone(DESIGN_DEFAULT); if (!d || typeof d !== "object") return out;
+    for (const k of ["rad", "frame", "inner", "imgRad", "ratio", "css"]) if (d[k] != null) out[k] = d[k];
+    if (d.badges) Object.assign(out.badges, d.badges);
+    if (typeof d.histMin === "number") out.histMin = d.histMin;
+    const src = d.look ? d : looksFromV4(d);
+    for (const r of Object.keys(out.look)) { const a = out.look[r], b = src.look[r]; if (!b) continue; for (const k of ["big", "mini", "typo", "fond", "cadre", "fx"]) if (b[k]) Object.assign(a[k], b[k]); }
+    if (src.fav) Object.assign(out.fav, src.fav);
+    for (const f of Object.keys(FOND_PRE)) if (src.pre && src.pre[f]) out.pre[f] = Object.assign(clone(FOND_PRE[f]), src.pre[f]);
     return out;
   }
-  let D = mergeDesign(load("design", null));
+  const D0 = load("design", null);
+  let D = mergeDesign(D0);
   const saveDesign = () => store("design", D);
   if (!load("dreset09", false)) { D = mergeDesign(null); saveDesign(); store("dreset09", true); } // 0.9 : retour au design de base (demande de Gabriel)
-  const finOf = r => (D.rar[r] && D.rar[r].fin) || D.finDefault || "standard";
+  else if (D0 && !D0.look) { store("design_v4", D0); saveDesign(); } // 0.34 : l'ancien design reste en secours sur l'appareil
+  /* brouillons de l'éditeur : visibles seulement dans l'aperçu (Profil ouvert), jusqu'au 💾 */
+  let DR = load("lookdraft", {}), edOn = false; const saveDR = () => store("lookdraft", DR);
+  for (const r of Object.keys(DR)) { const l = mergeDesign({ look: { [r]: DR[r] } }).look[r]; if (l && !same(l, D.look[r])) DR[r] = l; else delete DR[r]; }
+  const LK = r => (edOn && DR[r]) || D.look[r];
+  const fondPre = f => D.pre[f] || FOND_PRE[f];
+  const fondNom = r => { const k = Object.keys(FINS).find(f => same(LK(r).fond, fondPre(f))); return k ? FINS[k] : ""; };
   const mix = (c, p) => `color-mix(in srgb,${c} ${Math.round(p)}%,transparent)`;
   const rgb = h => [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) / 255 || 0);
   function texLayer(f) {
@@ -131,11 +156,13 @@
       default: return ["none", "auto", "none"];
     }
   }
-  function finCSS(name, f) {
+  /* fond : name = « r-SR » (apparence de la rareté) ou nom d'un préréglage (style propre à une carte) ; une carte ne porte jamais les deux */
+  function fondCSS(name, f) {
     const sel = `#wcx .cd.f-${name}`, base = f.alpha < 1 ? mix(f.paper, f.alpha * 100) : f.paper, t = texLayer(f), [sh, sz, an] = shineOf(f);
     return `${sel}{--paper:${t ? t + "," : ""}${base};--ink:${f.ink};--soft:${mix(f.ink, 62)};--stat:${mix(f.ink, 9)};--line:${mix(f.ink, 22)};--shine:${sh};--blend:${f.blend};--so:${f.shine === "paillettes" ? 1 : f.shO}}
 ${sel} .sh{background-size:${sz};animation:${f.anim ? an : "none"}}
-${name === "verre" ? `${sel}{background:none!important;box-shadow:0 .5em 1.2em rgba(0,0,0,.35)}
+${f.glass ? `${sel}.mini .pp{-webkit-backdrop-filter:none;backdrop-filter:none}
+${sel}{background:none!important;box-shadow:0 .5em 1.2em rgba(0,0,0,.35)}
 ${sel}::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:${D.frame}em;background:var(--frame);background-size:inherit;animation:inherit;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 ${sel} .pp{-webkit-backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);backdrop-filter:blur(${f.blur ?? 0.3}em) saturate(1.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 .08em .2em rgba(255,255,255,.12)}
 ${sel} .pp *{text-shadow:0 .05em .2em rgba(0,0,0,.35)}
@@ -160,38 +187,46 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
     const g = frameGrad(r);
     const an = r.anim && r.style !== "uni";
     const glow = r.halo > 0 ? `0 0 ${(1.8 * r.halo).toFixed(2)}em ${mix(r.style === "arc" ? r.mid : r.light, 80)},` : "";
-    return `#wcx .cd.r-${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
-#wcx .cd.r-${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
+    return `#wcx .cd.${n}{--frame:${g};background-size:${an ? (r.style === "arc" ? "400% 100%" : "300% 100%") : "100% 100%"};animation:${an ? `wcxfr ${r.speed}s ${r.style === "arc" ? "linear" : "ease-in-out"} infinite alternate` : "none"};box-shadow:${glow}0 .5em 1.2em rgba(0,0,0,.4)}
+#wcx .cd.${n}::after{${r.spark ? `content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(.12em .12em at 12% 8%,#fff,transparent),radial-gradient(.1em .1em at 88% 20%,#fff,transparent),radial-gradient(.14em .14em at 6% 70%,#fff,transparent),radial-gradient(.1em .1em at 94% 86%,#fff,transparent),radial-gradient(.12em .12em at 50% 98.5%,#fff,transparent);animation:wcxtw 1.6s ease-in-out infinite alternate` : "content:none"}}
 `;
   }
-  /* cadre des favoris (réglage « Favori : Cadre ») : doré WikiUI animé par défaut ; couleur du joueur = garde l'animation, le halo et les étincelles de la rareté */
-  const FAVOR = "#F5B544";
-  function favFrame(r) { const c = /^#[0-9a-f]{6}$/i.test(D.favc || "") ? D.favc : "", k = c || FAVOR, o = { ...r, style: "metal", angle: 115, mid: k, dark: `color-mix(in srgb,${k} 42%,#1a0f00)`, light: `color-mix(in srgb,${k} 35%,#fff)` }; return c ? o : Object.assign(o, { anim: true, speed: 5, spark: true }); }
+  /* favoris : même couleur, même métal brillant et animé (comme les légendaires) pour toutes les raretés ; bleu vif par défaut, couleur du joueur sinon */
+  const FAVBLUE = "#1F7BFF", FAVGOLD = "#F5B544";
+  const favCol = () => /^#[0-9a-f]{6}$/i.test(D.fav.c || "") ? D.fav.c : FAVBLUE;
+  const favTones = k => ({ mid: k, dark: `color-mix(in srgb,${k} 42%,#06070F)`, light: `color-mix(in srgb,${k} 28%,#fff)` });
+  const favFrame = () => ({ style: "metal", angle: 115, anim: true, speed: 5, halo: 0.45, spark: true, ...favTones(favCol()) });
+  const favHas = (mini, k) => (D.fav[mini ? "mini" : "big"] || "").split(" ").includes(k);
   const lum = h => { const [r, g, b] = rgb(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const rarLine = r => { const x = D.rar[r]; return lum(x.mid) < 0.3 ? x.light : x.mid; };
-  const rarInk = r => { const x = D.rar[r]; return (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
+  const rarLine = r => { const x = LK(r).cadre; return lum(x.mid) < 0.3 ? x.light : x.mid; };
+  const rarInk = r => { const x = LK(r).cadre; return (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
   function designCSS() {
-    const T = D.typo, F = n => FONTS[n] || FONTS.Inter;
     let c = `/* WikiUI · design des cartes */
-#wcx .cd{--fr:${D.frame}em;border-radius:${D.rad}em;font-family:${F(T.body)}}
+#wcx .cd{--fr:${D.frame}em;border-radius:${D.rad}em}
 #wcx .pp{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}#wcx .sh{inset:${D.frame}em;border-radius:${Math.max(0.05, D.rad - D.frame)}em}
 #wcx .im{border-radius:${D.imgRad}em;aspect-ratio:${D.ratio}}
-#wcx .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
-#wcx .sb b{font-family:${F(T.num)}}
-${sizeCSS("#wcx .cd:not(.mini)", D.big)}${sizeCSS("#wcx .cd.mini", D.mini)}#wcx .cd.mini .pp,#wcx .cd.mini .sh{inset:${D.mini.frame}em;border-radius:${Math.max(0.05, D.rad - D.mini.frame)}em}
 `;
-    for (const r of RAR) c += rarCSS(r, D.rar[r]) + `#wcx .bt-${r}{--bg:${frameGrad(D.rar[r])};--fg:${rarInk(r)}}\n`;
-    for (const r of RAR) c += rarCSS(r + ".fvf", favFrame(D.rar[r]));
-    for (const f of Object.keys(FINS)) c += finCSS(f, D.fin[f]);
+    // :where() : la rareté choisit la règle sans la rendre plus forte que les styles communs
+    for (const r of RAR) { const L = LK(r), w = `:where(.r-${r})`, m = L.mini.frame; c += typoCSS(w, L.typo) + sizeCSS(`#wcx .cd${w}:not(.mini)`, L.big) + sizeCSS(`#wcx .cd.mini${w}`, L.mini) + `#wcx .cd.mini${w} .pp,#wcx .cd.mini${w} .sh{inset:${m}em;border-radius:${Math.max(0.05, D.rad - m)}em}\n`; }
+    for (const r of RAR) { const k = LK(r).cadre; c += rarCSS("r-" + r, k) + `#wcx .bt-${r}{--bg:${frameGrad(k)};--fg:${rarInk(r)}}\n`; }
+    { const k = favFrame(); c += rarCSS("fvf", k) + `#wcx .fvd{--fv0:${k.mid};--fv1:${k.light};--fv2:${k.dark}}\n`; }
+    for (const r of RAR) c += fondCSS("r-" + r, LK(r).fond);
+    for (const f of Object.keys(FINS)) c += fondCSS(f, fondPre(f));
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
+  }
+  function typoCSS(w, T) {
+    const F = n => FONTS[n] || FONTS.Inter;
+    return `#wcx .cd${w}{font-family:${F(T.body)}}
+#wcx :where(.cd${w}) .nm{font-family:${F(T.title)};font-weight:${T.weight};letter-spacing:${T.track}em;text-transform:${T.upper ? "uppercase" : "none"}}
+#wcx :where(.cd${w}) .sb b{font-family:${F(T.num)}}
+`;
   }
   function sizeCSS(sel, z) {
     return `${sel} .nm{font-size:${z.nsz}em;-webkit-line-clamp:${z.title}}
-${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1}}
+${sel} .ca{display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1};line-height:${z.dlh || 1.25}}
 ${sel} .tg{display:${z.tags ? "flex" : "none"};font-size:${z.tag}em}
 ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
-${sel} .ca{line-height:${z.dlh || 1.25}}
 ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
 `;
   }
@@ -876,9 +911,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     dens: n => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor">${Array.from({ length: n }, (_, i) => { const g = 1.6, w = (20 - g * (n - 1)) / n; return `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="${n > 2 ? 4 : 3}" width="${w.toFixed(2)}" height="${n > 2 ? 7 : 18}" rx="1.3"/>${n > 2 ? `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="13" width="${w.toFixed(2)}" height="7" rx="1.3"/>` : ""}`; }).join("")}</svg>`
   };
   const EMO = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
-  function tagLine(tags, mini) {
+  function tagLine(tags, mini, st) {
     if (!tags.length) return "";
-    const st = (mini ? D.mini : D.big).tstyle || "line";
+    st = st || "line";
     if (st === "dots") return `<div class="tg td">${tags.map(t => `<i class="dt" style="--c:${esc(t.color)}" title="${esc(t.name)}"></i>`).join("")}</div>`;
     if (st === "icons") return `<div class="tg ti">${tags.map(t => { const ic = tagFace(t.name)[0]; return ic === "#" ? `<i class="dt" style="--c:${esc(t.color)}" title="${esc(t.name)}"></i>` : `<i class="ei" style="--c:${esc(t.color)}" title="${esc(t.name)}">${esc(ic)}</i>`; }).join("")}</div>`;
     if (st === "all") return `<div class="tg ta2">${tags.map(t => `<i style="--c:${esc(t.color)}">${esc(t.name)}</i>`).join("")}</div>`;
@@ -888,36 +923,32 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* place disponible sur la carte (unités em de la carte, 15 × 21) : titre ≤ 2 lignes, résumé seulement s'il tient */
   const selTxt = () => `<b>${nf(SEL.size)}</b><small>sélection</small>`;
-  function cardLayout(e, z, mini, fm) {
-    const W = 15 - 2 * (mini ? D.mini.frame : D.frame) - (mini ? 1.1 : 1.2), Hh = 21 - 2 * (mini ? D.mini.frame : D.frame) - (mini ? 1.1 : 1.2), gap = mini ? .3 : .35;
+  function cardLayout(e, z, mini) {
+    const W = 15 - 2 * (mini ? z.frame : D.frame) - (mini ? 1.1 : 1.2);
     const t = e.card.wikipedia_title || "", ns0 = z.nsz;
     let ns = 1; const cpl = f => W / (0.56 * ns0 * f); // caractères par ligne
     while (ns > 0.62 && Math.ceil(t.length / cpl(ns)) > 2) ns -= 0.04;
-    const lines = Math.min(2, Math.ceil(t.length / cpl(ns)) || 1), titleH = lines * 1.1 * ns0 * ns;
-    const statH = z.stat * 1.85, topH = z.topf === "float" || fm === "half" || fm === "full" ? 0 : (mini ? .9 : .62) * 1.7;
-    const tagsH = z.tags && (e.tags || []).length ? z.tag * (z.tstyle === "all" ? 3.4 : 1.7) : 0;
-    const R = { "auto": 2 / 3, "32": 2 / 3, "43": 3 / 4, "11": 1, "23": 1.5, "ta": D.ratio === "1/1" ? 1 : D.ratio === "3/2" ? 2 / 3 : D.ratio === "16/9" ? 9 / 16 : 3 / 4 }, k = fm === "full" ? 0 : W * (R[fm.replace("/", "")] ?? .75);
     const dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
     return { ns: Math.round(ns * 100) / 100, dl };
   }
   function card(e, mini) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
-    const cs = CS[c.id], fin = (cs && cs.fin) || finOf(r), bon = mini ? D.badges.mini : D.badges.big;
-    const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? D.mini : D.big, hi = hasImg(e);
+    const cs = CS[c.id], fin = (cs && cs.fin) || "r-" + r, bon = mini ? D.badges.mini : D.badges.big;
+    const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? LK(r).mini : LK(r).big, hi = hasImg(e);
     let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
-    const LY = cardLayout(e, z, mini, hi ? fm : "ta"), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = e.starred ? z.favs || "star" : "", sts = z.sts || "all";
-    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${fv === "frame" ? " fvf" : ""}${ic}"><div class="pp">
+    const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
+    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
       ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
-      ${tagLine(e.tags || [], mini)}
-      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv === "dia" ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv === "dia" ? '<i class="fvd" title="Favori"></i>' : ""}</div>`}
-    </div><div class="sh"></div>${fv === "dia" && sts === "off" ? '<i class="fvd lo" title="Favori"></i>' : ""}
-      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv === "star" ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
+      ${tagLine(e.tags || [], mini, z.tstyle)}
+      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? '<i class="fvd" title="Favori"></i>' : ""}</div>`}
+    </div><div class="sh"></div>${fv("dia") && sts === "off" ? '<i class="fvd lo" title="Favori"></i>' : ""}
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
   const $ = s => root.querySelector(s);
-  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "img", dRar = "SR", dFin = "standard", dSize = "big";
+  let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "img", dRar = "SR", dSize = "big";
   function tagSheetHTML() {
     const ids = ficheId ? [ficheId] : [...(SEL || [])];
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
@@ -1018,7 +1049,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.33.0";
+  const APPV = "0.34.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1089,6 +1120,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function restoreScroll(list, skipLay) { for (const [sel, i, l, t, lay] of list) { if (lay && skipLay) continue; let x; try { x = document.querySelectorAll(sel)[i]; } catch (e) {} if (x && (x.scrollLeft !== l || x.scrollTop !== t)) { x.scrollLeft = l; x.scrollTop = t; } } }
   function render() {
     if (!root) return;
+    edSync();
     const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
     root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
@@ -1144,7 +1176,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function sheetHTML(v) {
     const tags = allTags();
     const chip = (k, val, label, on, ic, cls, sty) => `<button class="chip${ic ? " wi" : ""}${cls ? " " + cls : ""}${on ? " on" : ""}" ${sty ? `style="${sty}"` : ""} data-a="set" data-k="${k}" data-v="${esc(val)}">${ic || ""}${label}</button>`;
-    const rchip = (k, r, label, on) => chip(k, r, label, on, "", "rc", `--rc:${rarLine(r)};--rg:${frameGrad(D.rar[r])};--rt:${rarInk(r)}`);
+    const rchip = (k, r, label, on) => chip(k, r, label, on, "", "rc", `--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}`);
     const n = listFor(v).length, vi = viewIcon(v);
     const GI = { none: "", rarity: IC.rarity, type: ico(TYPES[3][3]), theme: IC.book, tag: IC.tag, scat: IC.tree, category: IC.tree, qtier: IC.q, vtier: IC.v };
     const SI = { recent: IC.recent, rarity: IC.rarity, atk: IC.atk, def: IC.def, q: IC.q, views: IC.v, price: IC.price, pdate: IC.recent, name: IC.name };
@@ -1247,7 +1279,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
           tags: `<div class="ftags trow fb" style="--tn:${FB.tn}">${AU.ok}${ficheTags(e, AU.prop, false, AU.alt)}</div>`,
           style: `<section class="fstyle">
         ${hasImg(e) ? ficheImgCtl(e, cs) : ""}
-        <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + FINS[finOf(r)]}</button>`).join("")}</div>
+        <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + (fondNom(r) || r)}</button>`).join("")}</div>
       </section>`,
           mkt: `<button class="finfo${open ? " open" : ""}${H ? " hh" : ""}" data-a="info" aria-expanded="${open}">${H ? sparkSVG(H) : ""}
         <span class="fl"><small>Prix</small>${pAt ? dshort(pAt) : "jamais"}</span>
@@ -1280,13 +1312,57 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
 
   /* ---------- panneau Design des cartes / mode développeur ---------- */
-  function getD(p) { const [a, b] = p.split("."); if (a === "R") return D.rar[dRar][b]; if (a === "F") return D.fin[dFin][b]; if (a === "T") return D.typo[b]; if (a === "Z") return D[dSize][b]; if (b && D[a] && typeof D[a] === "object") return D[a][b]; return D[a]; }
+  /* chemins des réglages : Z.x taille affichée, T.x typo, F.x fond, R.x cadre (dans l'apparence de dRar, en brouillon) ; sinon réglage commun, enregistré tout de suite */
+  const lkPart = (L, a) => a === "R" ? L.cadre : a === "F" ? L.fond : a === "T" ? L.typo : a === "Z" ? L[dSize] : null;
+  function getD(p) { const [a, b] = p.split("."), o = b && lkPart(LK(dRar), a); if (o) return o[b]; if (b && D[a] && typeof D[a] === "object") return D[a][b]; return D[a]; }
+  /* modifier l'apparence de la rareté affichée : toujours dans un brouillon ; revenu à l'identique, il disparaît */
+  function edit(fn) {
+    const L = DR[dRar] || clone(D.look[dRar]); fn(L);
+    if (same(L, D.look[dRar])) delete DR[dRar]; else { DR[dRar] = L; DRN = true; }
+    saveDR(); applyDesignSoon(); edPatch();
+  }
   function dset(p, v, t) {
     if (t === "n") v = +v; else if (t === "b") v = v === true || v === "true";
     const [a, b] = p.split(".");
-    if (a === "R") D.rar[dRar][b] = v; else if (a === "F") D.fin[dFin][b] = v; else if (a === "T") { D.typo[b] = v; D.typo.preset = ""; } else if (a === "Z") D[dSize][b] = v; else if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
+    if (b && "RFTZ".includes(a)) { edit(L => { lkPart(L, a)[b] = v; if (a === "T") L.typo.preset = ""; }); return; }
+    if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
     saveDesign(); applyDesignSoon();
   }
+  let DRN = false; // un brouillon a changé depuis l'ouverture de l'éditeur
+  /* l'aperçu montre les brouillons tant que le Profil est ouvert ; ailleurs, les cartes gardent l'apparence enregistrée */
+  function edSync() {
+    const on = !!(UI.open && designOpen); if (on === edOn) return;
+    edOn = on; const n = Object.keys(DR); if (n.length) applyDesign();
+    if (!on && DRN && n.length) toast(`Affichage des cartes : modifs pas enregistrées (${RAR.filter(r => DR[r]).reverse().join(", ")})`);
+    DRN = false;
+  }
+  /* 💾 : appui long = l'onglet affiché, copié dans toutes les raretés (jamais toute l'apparence : les cadres resteraient les mêmes partout) */
+  const TABN = { img: "Images", elem: "Éléments", txt: "Texte", cadre: "Cadre", fond: "Fond" };
+  const ZTAB = { img: ["img", "fit", "anc", "scrim"], txt: ["title", "desc", "nsz", "stat", "tag", "dlh"], elem: ["tags", "tstyle", "price", "rarb", "rbk", "bq", "qbk", "bv", "vbk", "sts"] };
+  function copyTab(tab, from, to) {
+    for (const z of ["big", "mini"]) for (const k of ZTAB[tab] || []) if (from[z][k] === undefined) delete to[z][k]; else to[z][k] = from[z][k];
+    if (tab === "txt") to.typo = clone(from.typo);
+    if (tab === "fond") to.fond = clone(from.fond); if (tab === "cadre") to.cadre = clone(from.cadre);
+  }
+  const drPrune = () => { for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; saveDR(); };
+  function lkSave() { if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); }
+  function lkSaveAll() {
+    if (!TABN[dTab]) return;
+    if (!confirm(`Appliquer l'onglet « ${TABN[dTab]} » de ${dRar} (grande carte et vignette) aux 6 raretés ?${dTab === "cadre" ? "\nToutes les raretés auront le même cadre." : ""}`)) return;
+    const src = clone(LK(dRar)); for (const r of RAR) { copyTab(dTab, src, D.look[r]); if (DR[r]) copyTab(dTab, src, DR[r]); }
+    drPrune(); saveDesign(); applyDesign(); toast(`✓ ${TABN[dTab]} : même réglage pour les 6 raretés`);
+  }
+  function lkReset() {
+    if (DR[dRar]) { if (!confirm(`Annuler les modifs pas enregistrées de ${dRar} ?`)) return; delete DR[dRar]; saveDR(); applyDesign(); return; }
+    if (same(D.look[dRar], defLook(dRar))) { toast(`${dRar} a déjà l'apparence WikiUI d'origine`); return; }
+    if (!confirm(`Remettre ${dRar} à l'apparence WikiUI d'origine ?`)) return; D.look[dRar] = defLook(dRar); saveDesign(); applyDesign();
+  }
+  function lkResetAll() {
+    if (!confirm("Remettre les 6 raretés à l'apparence WikiUI d'origine ? Tes réglages d'affichage des cartes seront effacés.")) return;
+    for (const r of RAR) D.look[r] = defLook(r); D.pre = {}; DR = {}; saveDR(); saveDesign(); applyDesign(); toast("Apparence WikiUI d'origine pour les 6 raretés");
+  }
+  /* police perso : toutes les apparences qui l'utilisent suivent son réglage (ou reviennent à « Actuel » si elle est supprimée) */
+  function fontLooks(to) { for (const L of [...Object.values(D.look), ...Object.values(DR)]) if (L.typo.preset === "Ma police") L.typo = Object.assign({ preset: to }, TPRE[to]); saveDesign(); saveDR(); applyDesign(); }
   let dRaf = 0;
   const applyDesignSoon = () => { if (dRaf) return; dRaf = requestAnimationFrame(() => { dRaf = 0; applyDesign(); }); };
   const dfmt = (v, st) => (+v).toFixed(st < 0.1 ? 2 : st < 1 ? 1 : 0);
@@ -1304,7 +1380,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const ANI = { top: "↑", center: "", bottom: "↓" };
   const ZMI = SVGI('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 8v5M8 10.5h5"/>');
   function ficheImgCtl(e, cs) {
-    const z = D.big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "cover", anc = cs.anc || z.anc || "center", zm = cs.zoom || 1;
+    const z = LK(rarOf(e)).big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "cover", anc = cs.anc || z.anc || "center", zm = cs.zoom || 1;
     const sel = (c, lbl, opts, cur) => `<select class="fsel" data-c="${c}" aria-label="${lbl}">${opts.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<label class="fic${cs.img ? " own" : ""}" title="Format de l'image">${FMI[fm]}${sel("cimg", "Format de l'image de cette carte", [["", "Format : réglage général"], ["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]], cs.img || "")}</label>`
       + `<label class="fic${cs.fit ? " own" : ""}" title="Cadrage de l'image">${FTI[fit] || FTI.cover}${ANI[anc] ? `<b>${ANI[anc]}</b>` : ""}${sel("cfit", "Cadrage de l'image de cette carte", [["", "Cadrage : réglage général"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]], cs.fit ? cs.fit + "|" + (cs.anc || "center") : "")}</label>`
@@ -1494,23 +1570,53 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const EYEOFF = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.1 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.1-1.5"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
   function badgeSetHTML() {
-    const z = D[dSize], on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
+    const z = LK(dRar)[dSize], fc = D.fav.c, fs = D.fav[dSize] || "", on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
     const row = (l, h) => `<div class="row brow"><span class="bl">${l}</span>${h}</div>`, OFF = `<span class="eo" aria-label="Masqué">${EYEOFF}</span>`;
-    const DZ = { sts: "all", favs: "star" }, zi = (k, v, l) => `<button class="chip${(z[k] || DZ[k]) === v ? " on" : ""}" data-a="dimg" data-k="${k}" data-v="${v}">${l}</button>`;
+    const DZ = { sts: "all" }, zi = (k, v, l) => `<button class="chip${(z[k] || DZ[k]) === v ? " on" : ""}" data-a="dimg" data-k="${k}" data-v="${v}">${l}</button>`;
     const ck = (k, o) => `<button class="ck${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="t" aria-pressed="${!!o}"><i></i>Noir</button>`;
     const qv = (k, bk) => { const m = bmode(z, k, on); return b(k, "off", OFF, m === "off") + b(k, "icon", "Icône", m === "icon") + b(k, "full", "Icône + lettre", m === "full") + ck(bk, z[bk]); };
     return row("Rareté", b("rarb", "f", OFF, z.rarb === false) + b("rarb", "t", "Lettre", z.rarb !== false) + ck("rbk", z.rbk))
       + row("Qualité", qv("bq", "qbk")) + row("Popularité", qv("bv", "vbk")) + row("Prix", b("price", "f", OFF, z.price === false) + b("price", "t", "Affiché", z.price !== false))
       + row("Étiquettes", `<button class="chip${!z.tags ? " on" : ""}" data-a="dset" data-p="Z.tags" data-v="false" data-t="b">${OFF}</button>` + [["dots", '<span class="eo dt3" aria-label="Pastilles"><i></i><i></i><i></i></span>'], ["icons", `<span class="eo" aria-label="Icônes">${IC.smile}</span>`], ["line", "1 ligne"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${z.tags && (z.tstyle || "line") === k ? " on" : ""}" data-a="dtst" data-v="${k}">${l}</button>`).join(""))
       + row("Stats", zi("sts", "off", OFF) + zi("sts", "num", "Chiffres") + zi("sts", "all", "Tout"))
-      + row("Favori", zi("favs", "off", OFF) + zi("favs", "star", "Étoile") + zi("favs", "dia", "Losange") + zi("favs", "frame", "Cadre"))
-      + (z.favs === "frame" ? `<div class="row brow"><span class="bl">Cadre</span><button class="chip${!D.favc ? " on" : ""}" data-a="dset" data-p="favc" data-v="">Doré WikiUI animé</button></div><div class="sw">${TCOLS.map(c => `<button class="${c === D.favc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="favc" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(D.favc || "", "favc", "")}</div>
-      <p class="sm">Le cadre des favoris passe avant celui de la rareté : elle ne se lit plus que par sa lettre. Avec ta propre couleur, l'animation et les étincelles de la rareté sont gardées.</p>` : "")
-      + `<p class="sm">Prix au centre ; quand il est affiché, la popularité passe à droite, à côté de l'étoile.</p>`;
+      + `<p class="sm">Prix au centre ; quand il est affiché, la popularité passe à droite, à côté de l'étoile.</p>`
+      + `<h4>Favoris · ${dSize === "mini" ? "vignettes" : "grande carte"}, toutes les raretés</h4>`
+      + row("Repère", `<button class="chip${!fs ? " on" : ""}" data-a="favk" data-v="">${OFF}</button>` + [["star", "Étoile"], ["dia", "Losange"], ["frame", "Cadre"]].map(([v, l]) => `<button class="chip${favHas(dSize === "mini", v) ? " on" : ""}" data-a="favk" data-v="${v}" aria-pressed="${favHas(dSize === "mini", v)}">${l}</button>`).join(""))
+      + (/dia|frame/.test(fs) ? `<div class="row brow"><span class="bl">Couleur</span>${[["", "Bleu WikiUI"], [FAVGOLD, "Doré"]].map(([v, l]) => `<button class="chip${fc === v ? " on" : ""}" data-a="dset" data-p="fav.c" data-v="${v}">${l}</button>`).join("")}</div><div class="sw">${TCOLS.map(c => `<button class="${c === fc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="fav.c" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(fc === FAVGOLD ? "" : fc || "", "favc", "")}</div>` : "")
+      + `<p class="sm">Les repères se combinent.${favHas(dSize === "mini", "frame") ? " Le cadre des favoris passe avant celui de la rareté, qui ne se lit plus que par sa lettre." : ""}</p>`
+      + `<p class="sm">Réglage commun à toutes les cartes, enregistré tout de suite.</p>`;
   }
-  const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"]];
+  const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"], ["cadre", "Cadre"], ["fond", "Fond"]];
+  function cadreHTML() {
+    const k = LK(dRar).cadre, arc = k.style === "arc";
+    return `<h4>Préréglages</h4><div class="row">${Object.entries(CADRE_PRE).map(([v, c]) => `<button class="chip cpr${same(k, c) ? " on" : ""}" data-a="dpref" data-k="cadre" data-v="${v}"><i style="background:${frameGrad(c)}"></i>${CADRE_NOM[v]}</button>`).join("")}</div>
+      <h4>Couleurs</h4><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
+      <div class="cols">${k.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", arc ? "Couleur 1" : "Sombre") + dcol("R.mid", arc ? "Couleur 2" : "Moyen") + dcol("R.light", arc ? "Couleur 3" : "Clair")}</div>${k.style === "uni" ? "" : drng("R.angle", "Angle", 0, 360, 5, "°")}
+      <h4>Brillance</h4><div class="row">${dchip("R.anim", true, "Animée", "b")}${dchip("R.anim", false, "Fixe", "b")}<span class="sp"></span><button class="chip${k.spark ? " on" : ""}" data-a="dset" data-p="R.spark" data-v="${!k.spark}" data-t="b">✦ Étincelles</button></div>${k.anim ? drng("R.speed", "Vitesse (s)", 1, 14, 0.5) : ""}${drng("R.halo", "Halo", 0, 1, 0.05)}`;
+  }
+  function fondHTML() {
+    const F = LK(dRar).fond;
+    return `<h4>Préréglages</h4><div class="row">${Object.entries(FINS).map(([v, l]) => `<button class="chip fp fp-${v}${same(F, fondPre(v)) ? " on" : ""}" data-a="dpref" data-k="fond" data-v="${v}">${l}</button>`).join("")}</div>
+      <h4>Couleurs</h4><div class="cols">${dcol("F.paper", "Papier")}${dcol("F.ink", "Encre")}</div>${drng("F.alpha", "Opacité du papier", 0, 1, 0.05)}${F.glass ? drng("F.blur", "Flou du verre", 0, 1, 0.05) : ""}
+      <h4>Texture</h4><div class="row">${Object.entries(TEX).map(([v, l]) => dchip("F.tex", v, l)).join("")}</div>${F.tex === "none" ? "" : drng("F.texO", "Intensité", 0, 1, 0.05) + drng("F.texS", "Échelle", 0.4, 3, 0.1)}
+      <h4>Brillance</h4><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}
+      <h4>Effet sur l'image</h4><div class="row">${dchip("F.img", false, "Image intacte", "b")}${dchip("F.img", true, "Appliquer à l'image", "b")}</div>${F.img ? drng("F.imgI", "Intensité", 0, 1, 0.05) : ""}`;
+  }
+  /* colonne de réglages à côté de l'aperçu : taille affichée, raretés, 💾, ↺ */
+  const SZI = { big: '<rect x="5" y="2.5" width="14" height="19" rx="2.2"/><path d="M8.5 16h7M8.5 18.5h4.5"/>', mini: '<rect x="4" y="2.5" width="6.8" height="8.8" rx="1.4"/><rect x="13.2" y="2.5" width="6.8" height="8.8" rx="1.4"/><rect x="4" y="12.7" width="6.8" height="8.8" rx="1.4"/><rect x="13.2" y="12.7" width="6.8" height="8.8" rx="1.4"/>' };
+  const RESI = '<path d="M4 4v5.5h5.5"/><path d="M4.6 9.5A8 8 0 1 1 4 13"/>';
+  function sideHTML() {
+    const m = dSize === "mini", d = !!DR[dRar];
+    return `<div class="dside"><button class="ic" data-a="dsize" data-v="${m ? "big" : "mini"}" aria-label="${m ? "Vignette affichée : passer à la grande carte" : "Grande carte affichée : passer à la vignette"}">${SVGI(SZI[dSize])}</button>
+      ${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}${DR[r] ? " mod" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}"${DR[r] ? ` aria-label="${RN[r]}, modifs pas enregistrées"` : ""}>${r}</button>`).join("")}
+      <button class="ic sv${d ? " on" : ""}" data-a="lksave" data-long="lksaveall" aria-label="Enregistrer pour ${RN[dRar]} (appui long : cet onglet pour toutes les raretés)">${SVGI('<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6h9v6"/>')}</button>
+      <button class="ic" data-a="lkreset" data-long="lkresetall" aria-label="${d ? "Annuler les modifs de " + RN[dRar] : "Apparence d'origine pour " + RN[dRar]} (appui long : toutes les raretés)">${SVGI(RESI)}</button></div>`;
+  }
+  const edNote = () => DR[dRar] ? `Modifs de ${dRar} pas enregistrées` : `Enregistrer : ${dRar} seulement${TABN[dTab] ? ` · appui long : « ${TABN[dTab]} » partout` : ""}`;
+  /* pendant qu'un curseur glisse, rien n'est redessiné : seuls la colonne et le mot d'état suivent */
+  function edPatch() { const s = root && root.querySelector(".ced .dside"), n = root && root.querySelector(".ced .ednote"); if (s) s.outerHTML = sideHTML(); if (n) n.textContent = edNote(); }
   function cardsHTML() {
-    const e0 = sampleFor(dRar), e = dTab === "elem" ? { ...e0, starred: true } : e0, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = D[dSize];
+    const e0 = sampleFor(dRar), e = dTab === "elem" ? { ...e0, starred: true } : e0, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = LK(dRar)[dSize];
     if (![...PTABS, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
     let body = "";
     if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
@@ -1519,16 +1625,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <p class="sm">Dégradé sombre sous le titre, le résumé et les étiquettes des cartes en full art, pour les lire sur une image claire.</p>
       <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante. Le full art ne s'applique que si tu le choisis, ici ou dans la fiche d'une carte.</p>`;
     if (dTab === "elem") body = `<h4>Sur la carte · ${SZ}</h4>${badgeSetHTML()}`;
-    if (dTab === "txt") body = `<h4>Style typographique</h4><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${D.typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${esc(k)}</button>`).join("")}</div>
+    if (dTab === "txt") body = `<h4>Style typographique</h4><div class="row">${Object.keys(TPRE).map(k => `<button class="chip${LK(dRar).typo.preset === k ? " on" : ""}" data-a="dpre" data-v="${k}">${esc(k)}</button>`).join("")}</div>
       <h4>Polices</h4><div class="tri"><label>Titre${dsel("T.title", Object.keys(FONTS).map(f => [f, f]), "Police du titre")}</label><label>Texte${dsel("T.body", Object.keys(FONTS).map(f => [f, f]), "Police du texte")}</label><label>Chiffres${dsel("T.num", Object.keys(FONTS).map(f => [f, f]), "Police des chiffres")}</label></div>
       <div class="row"><label class="btn ghost">${FONT ? "Changer de police perso…" : "Ajouter une police perso…"}<input type="file" data-c="font" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden></label>${FONT ? `<button class="chip${UI.fontAll ? " on" : ""}" data-a="fontall">Aussi pour le texte</button><button class="chip" data-a="fontdel">Supprimer « ${esc(FONT)} »</button>` : ""}</div>
       <p class="sm">Police perso : fichier .ttf, .otf, .woff ou .woff2 (2 Mo max), gardé sur cet appareil ; elle remplace la police du titre.</p>
       <h4>Titre</h4><div class="row">${dchip("T.upper", false, "Normal", "b")}${dchip("T.upper", true, "MAJUSCULES", "b")}<span class="sp"></span>${dsel("T.weight", [[500, "Medium"], [600, "Semi-gras"], [700, "Gras"], [800, "Extra-gras"], [900, "Black"]], "Graisse", "n")}</div>${drng("T.track", "Interlettrage", -0.05, 0.2, 0.01, "em")}
       <h4>Lignes · ${SZ}</h4>${drng("Z.title", "Lignes du titre", 1, 3, 1)}${drng("Z.desc", "Lignes du résumé", 0, 3, 1)}
       <h4>Tailles · ${SZ}</h4>${drng("Z.nsz", "Titre", 0.8, 2.2, 0.05)}${drng("Z.stat", "Stats", 0.7, 1.8, 0.05)}${drng("Z.tag", "Étiquettes", 0.4, 1.2, 0.05)}${drng("Z.dlh", "Interlignage du résumé", 1, 1.7, 0.05)}`;
+    if (dTab === "cadre") body = cadreHTML();
+    if (dTab === "fond") body = fondHTML();
     if (!body && DEV) body = devTabBody();
-    return `<div class="ced"><div class="dprev"><div class="dszc">${[["big", "Grande"], ["mini", "Vignette"]].map(([v, l]) => `<button class="chip${dSize === v ? " on" : ""}" data-a="dsize" data-v="${v}">${l}</button>`).join("")}</div><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div><div class="dside">${RAR.slice().reverse().map(r => `<button class="chip${dRar === r ? " on" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}">${r}</button>`).join("")}</div></div>
-      <div class="tabs ctabs">${PTABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}${DEV_TABS.map(([v, l]) => `<button class="dv" data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}" title="Développeur : réglage de base pour tous les joueurs">${l}</button>`).join("")}</div>
+    return `<div class="ced"><div class="dprev"><div class="dbox"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div></div>${sideHTML()}</div>
+      <p class="sm ednote">${edNote()}</p>
+      <div class="tabs ctabs">${PTABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}${DEV_TABS.map(([v, l]) => `<button class="dv" data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}" title="Développeur">${l}</button>`).join("")}</div>
       <div class="ctab">${body}</div></div>`;
   }
   function playerDesignHTML() {
@@ -1597,28 +1706,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return playerDesignHTML();
   }
   /* ===== onglets développeur de l'éditeur « Affichage des cartes » (retirés quand DEV = false) ===== */
-  const DEV_TABS = DEV ? [["cadres", "Cadres"], ["finitions", "Finitions"], ["dev", "Outils"]] : [];
+  const DEV_TABS = DEV ? [["dev", "Outils"]] : [];
   function devTabBody() {
-    const R2 = D.rar[dRar], F = D.fin[dFin];
     let body = "";
-    if (dTab === "cadres") body = `<button class="btn dcopy" data-a="dcopy" data-k="rar">Enregistrer pour ce cadre (${dRar})</button><div class="grp"><span>Cadre · ${RN[dRar]}</span><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
-      <div class="cols">${R2.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", R2.style === "arc" ? "Couleur 1" : "Sombre") + dcol("R.mid", R2.style === "arc" ? "Couleur 2" : "Moyen") + dcol("R.light", R2.style === "arc" ? "Couleur 3" : "Clair")}</div>
-      ${R2.style === "uni" ? "" : drng("R.angle", "Angle", 0, 360, 5, "°")}</div>
-      <div class="grp"><span>Brillance du cadre</span><div class="row">${dchip("R.anim", true, "Animée", "b")}${dchip("R.anim", false, "Fixe", "b")}${dchip("R.spark", true, "✦ Étincelles", "b")}${dchip("R.spark", false, "Sans étincelles", "b")}</div>${drng("R.speed", "Vitesse (s)", 1, 14, 0.5)}${drng("R.halo", "Halo", 0, 1, 0.05)}</div>
-      <div class="grp"><span>Finition de cette rareté</span><p class="sm">Appliquée : <b>${FINS[finOf(dRar)]}</b> ${R2.fin ? "(propre à " + RN[dRar] + ")" : "(finition par défaut)"}</p><div class="row">${dchip("R.fin", "", "Celle par défaut")}${Object.entries(FINS).map(([v, l]) => dchip("R.fin", v, l)).join("")}</div></div>
-      <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${RN[dRar]}</button></div>`;
-    if (dTab === "finitions") body = `<div class="grp"><span>Finition par défaut (toutes raretés)</span><div class="row">${Object.entries(FINS).map(([v, l]) => dchip("finDefault", v, l)).join("")}</div></div>
-      <div class="grp"><span>Modifier une finition</span><div class="row">${Object.entries(FINS).map(([v, l]) => `<button class="chip${dFin === v ? " on" : ""}" data-a="dfin" data-v="${v}">${l}</button>`).join("")}</div></div>
-      <button class="btn dcopy" data-a="dcopy" data-k="fin">Enregistrer pour cette finition (${FINS[dFin]})</button>
-      <div class="grp"><span>${FINS[dFin]} · intérieur</span><div class="cols">${dcol("F.paper", "Papier")}${dcol("F.ink", "Encre")}</div>${drng("F.alpha", "Opacité du papier", 0, 1, 0.05)}</div>
-      <div class="grp"><span>Texture</span><div class="row">${Object.entries(TEX).map(([v, l]) => dchip("F.tex", v, l)).join("")}</div>${F.tex === "none" ? "" : drng("F.texO", "Intensité", 0, 1, 0.05) + drng("F.texS", "Échelle", 0.4, 3, 0.1)}</div>
-      <div class="grp"><span>Effet sur l'image</span><div class="row">${dchip("F.img", true, "Appliquer à l'image", "b")}${dchip("F.img", false, "Image intacte", "b")}</div>${F.img ? drng("F.imgI", "Intensité", 0, 1, 0.05) : ""}${dFin === "verre" ? drng("F.blur", "Flou du verre", 0, 1, 0.05) : ""}</div>
-      <div class="grp"><span>Brillance</span><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}</div>
-      <p class="sm">Pour voir une finition sur la carte d'aperçu, choisis-la dans « Finition de cette rareté » (onglet Cadres) ou comme finition par défaut.</p>
-      <div class="row"><button class="btn ghost" data-a="dresetpart">Rétablir ${FINS[dFin]}</button></div>`;
     if (dTab === "dev") body = `<div class="grp"><span>Carte d'exemple de l'aperçu</span><div class="row">${SAMPLES.map(([k, l]) => `<button class="chip${SAMPLE === k ? " on" : ""}" data-a="dsample" data-v="${k}">${l}</button>`).join("")}</div><p class="sm">Pour tester les cas extrêmes ; s'applique à toutes les raretés de l'aperçu, rien n'est enregistré.</p></div>` + accHTML() + netHTML() + badgeDevHTML() + `<div class="grp"><span>Historique des prix</span>${drng("histMin", "Seuil (W)", 0, 500, 5)}<p class="sm">Au toucher de ₩, l'historique semaine par semaine est gardé pour les cartes dont le prix moyen atteint ce seuil (courbe dans le bandeau d'infos de la fiche).</p></div>` + `<div class="grp"><span>CSS libre</span><textarea class="css" data-dp="css" spellcheck="false" placeholder="#wcx .cd.r-SR{--frame:linear-gradient(115deg,#8A5E12,#FFF4C8,#7A5210)}">${esc(D.css || "")}</textarea>
-      <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (finitions), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
-      <div class="grp"><span>Partager ce design</span><div class="row"><button class="btn" data-a="dexport" data-v="file">Exporter wcx-design.json</button><button class="btn ghost" data-a="dexport" data-v="copy">Copier le code</button><button class="btn ghost" data-a="dimport">Importer…</button></div>
+      <p class="sm">S'ajoute après tous les réglages. Classes : #wcx .cd (carte), .pp (intérieur), .r-C .r-PC .r-R .r-SR .r-UR .r-L (raretés, variable --frame), .f-r-C … .f-r-L (fond de la rareté), .f-standard .f-relief .f-negatif .f-poly .f-verre .f-letterpress .f-nuit (style propre à une carte), .nm (nom), .im (image), .sb (stats), .sh (calque de brillance), .cd.mini (vignettes).</p></div>
+      <div class="grp"><span>Partager ce design</span><button class="btn dcopy" data-a="dcopy">Copier l'apparence de ${dRar}</button><div class="row"><button class="btn" data-a="dexport" data-v="file">Exporter wcx-design.json</button><button class="btn ghost" data-a="dexport" data-v="copy">Copier le code</button><button class="btn ghost" data-a="dimport">Importer…</button></div>
       <p class="sm">Envoie le fichier à Claude pour en faire le design par défaut de la prochaine version.</p><input class="dfile" type="file" accept="application/json,.json" hidden></div>
       <div class="row"><button class="btn danger" data-a="dreset">Revenir au design livré</button></div>`;
     return body;
@@ -1755,8 +1848,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "design": designOpen = "profile"; break;
       case "pblk": { const S2 = pblkSlots().slice(); S2[+el.dataset.i] = el.dataset.v; UI.pblk = S2; saveUI(); break; }
       case "pstat": PSTAT = PSTAT === el.dataset.k ? null : el.dataset.k; haptic(); break;
-      case "dtst": D[dSize].tags = true; D[dSize].tstyle = el.dataset.v; saveDesign(); applyDesign(); break;
-      case "dimg": D[dSize][el.dataset.k] = el.dataset.v; saveDesign(); applyDesign(); break;
+      case "dtst": edit(L => { L[dSize].tags = true; L[dSize].tstyle = el.dataset.v; }); break;
+      case "dimg": edit(L => { L[dSize][el.dataset.k] = el.dataset.v; }); break;
       case "dsample": SAMPLE = el.dataset.v; break;
       case "sellsite": { // appui long sur ₩ : vendre sur WikiMasters (la vente se fait dans la fenêtre du site)
         const e = ficheId && DB[ficheId]; if (e) { const t = e.card.wikipedia_title; try { sessionStorage.setItem("wcx:sell", t); } catch (_) {} try { navigator.clipboard.writeText(t).then(() => { try { sessionStorage.setItem("wcx:sellcp", "1"); } catch (_) {} }, () => {}); } catch (_) {} }
@@ -1764,12 +1857,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         UI.open = false; saveUI(); designOpen = false; ficheId = null; render(); setTimeout(() => location.assign("/collection"), 180); return;
       }
       case "dcopy": { // réglage de base à intégrer au script : copié pour être collé à Claude
-        const fin = el.dataset.k === "fin", txt = `WikiUI ${APPV} · design ${fin ? "finition " + dFin + " (" + FINS[dFin] + ")" : "cadre " + dRar} :\n` + JSON.stringify(fin ? { fin: { [dFin]: D.fin[dFin] } } : { rar: { [dRar]: D.rar[dRar] } });
+        const txt = `WikiUI ${APPV} · apparence ${dRar} :\n` + JSON.stringify({ look: { [dRar]: LK(dRar) } });
         const ok = () => toast("Copié : à coller à Claude"), ko = () => { try { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); ok(); } catch (e) { toast("Copie impossible"); } };
         try { navigator.clipboard.writeText(txt).then(ok, ko); } catch (e) { ko(); }
         return;
       }
-      case "dbdg": { const z = D[dSize], k = el.dataset.k, v = el.dataset.v; if (/bk$/.test(k)) z[k] = !z[k]; else z[k] = v === "t" ? true : v === "f" ? false : v; saveDesign(); applyDesign(); break; }
+      case "dbdg": { const k = el.dataset.k, v = el.dataset.v; edit(L => { const z = L[dSize]; if (/bk$/.test(k)) { if (z[k]) delete z[k]; else z[k] = true; } else z[k] = v === "t" ? true : v === "f" ? false : v; }); break; }
       case "colopen": designOpen = false; PROFX = false; break;
       case "profile": designOpen = "profile"; break;
       case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
@@ -1836,8 +1929,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "blurdel": { UI.blurw = (UI.blurw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; break; }
       case "reveal": REVEAL.add(el.dataset.id); break;
       case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); } }).catch(err => toast(err.message, 0, err)).finally(render); return; }
-      case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); } break;
-      case "fontdel": if (!confirm(`Supprimer la police « ${FONT} » ?`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Actuel" }, TPRE["Actuel"]); saveDesign(); applyDesign(); } break;
+      case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); fontLooks("Ma police"); break;
+      case "fontdel": if (!confirm(`Supprimer la police « ${FONT} » ?`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; fontLooks("Actuel"); break;
       case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
       case "netexport": exportNet(); return;
       case "netclear": if (!confirm("Vider le journal réseau ?")) return; NETLOG = []; idbSet("netlog", NETLOG).catch(() => {}); break;
@@ -1847,15 +1940,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "ovtoggle": UI.off = !UI.off; saveUI(); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; break;
-      case "dfin": dFin = el.dataset.v; break;
       case "dsize": dSize = el.dataset.v; break;
       case "dset": dset(el.dataset.p, el.dataset.v, el.dataset.t); break;
-      case "dpre": D.typo = Object.assign({ preset: el.dataset.v }, TPRE[el.dataset.v]); saveDesign(); applyDesign(); break;
-      case "dresetpart": if (dTab === "cadres") D.rar[dRar] = clone(DESIGN_DEFAULT.rar[dRar]); else if (dTab === "finitions") D.fin[dFin] = clone(DESIGN_DEFAULT.fin[dFin]); saveDesign(); applyDesign(); break;
+      case "favk": { const v = el.dataset.v, m = dSize === "mini"; D.fav[dSize] = v ? ["star", "dia", "frame"].filter(k => (k === v) !== favHas(m, k)).join(" ") : ""; saveDesign(); applyDesign(); break; }
+      case "dpre": edit(L => { L.typo = Object.assign({ preset: el.dataset.v }, TPRE[el.dataset.v]); }); break;
+      case "dpref": edit(L => { if (el.dataset.k === "fond") L.fond = clone(fondPre(el.dataset.v)); else L.cadre = clone(CADRE_PRE[el.dataset.v]); }); break;
+      case "lksave": lkSave(); break;
+      case "lksaveall": lkSaveAll(); break;
+      case "lkreset": lkReset(); break;
+      case "lkresetall": lkResetAll(); break;
       case "dexport": exportDesign(el.dataset.v); return;
       case "bdreset": D.badges.q = DESIGN_DEFAULT.badges.q.slice(); D.badges.v = DESIGN_DEFAULT.badges.v.slice(); saveDesign(); break;
       case "dimport": { const inp = root.querySelector(".dfile"); if (inp) inp.click(); return; }
-      case "dreset": if (!confirm("Revenir au design livré avec la surcouche ? Tes réglages de design seront effacés.")) return; D = clone(DESIGN_DEFAULT); saveDesign(); applyDesign(); break;
+      case "dreset": if (!confirm("Revenir au design livré avec la surcouche ? Tes réglages de design seront effacés.")) return; D = clone(DESIGN_DEFAULT); DR = {}; saveDR(); saveDesign(); applyDesign(); break;
       case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); selPatch(id); return; }
       case "tagsheet": tagSheet = { q: "" }; loadTags().then(() => { if (tagSheet) render(); }); break;
       case "tagx": tagSheet = null; actSheet = null; break;
@@ -2098,7 +2195,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .bdist input:disabled{opacity:.4}
   /* vignettes : pas d'animation ni de flou (défilement fluide sur iPhone) */
   #wcx .cd.mini,#wcx .cd.mini .sh,#wcx .cd.mini::after,#wcx .cd.mini::before{animation:none}
-  #wcx .cd.mini.f-verre .pp{-webkit-backdrop-filter:none;backdrop-filter:none}
   #wcx .chip{flex:none;border:1px solid var(--w-trait);background:var(--w-panneau);border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap}
   #wcx .chip.on{background:var(--w-texte);color:var(--w-fond);border-color:var(--w-texte)}
   #wcx .chip.add{border-style:dashed}
@@ -2128,7 +2224,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pp{position:absolute;inset:.42em;border-radius:.55em;background:var(--paper);color:var(--ink);display:flex;flex-direction:column;gap:.35em;padding:.6em;overflow:hidden}
   #wcx .top{display:flex;align-items:center;gap:.4em;font-size:.62em;font-weight:700}
   #wcx .rb{padding:.15em .55em;border-radius:99px;background:var(--ink);color:var(--paper);letter-spacing:.05em}
-  #wcx .f-verre .rb,#wcx .f-nuit .rb,#wcx .f-negatif .rb{color:var(--w-fond)}
   #wcx .st{color:#C9921E;font-size:1.3em;line-height:1}
   #wcx .nb{margin-left:auto;color:var(--soft)}
   #wcx .im{flex:none;aspect-ratio:4/3;border-radius:.4em;background:var(--stat);display:grid;place-items:center;font:700 3em Georgia,serif;color:var(--line,#CFC9BD);overflow:hidden;position:relative}
@@ -2198,17 +2293,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .dprev{flex:none;display:flex;gap:10px;justify-content:center;padding:4px 12px 10px;height:36vh;min-height:220px}
   #wcx .dcard{height:100%;aspect-ratio:5/7;container-type:inline-size}
   #wcx .dcard.small{height:52%;align-self:center}
-  #wcx .dside{display:flex;flex-direction:column;gap:6px;justify-content:center}
-  #wcx .dside .chip{width:46px;padding:7px 0;text-align:center}
   #wcx .tabs{flex:none;display:flex;gap:2px;border-bottom:1px solid #262A30;overflow-x:auto;scrollbar-width:none;padding:0 8px}
   #wcx .tabs::-webkit-scrollbar{display:none}
   #wcx .tabs button{flex:1;border:0;background:none;color:var(--w-pale);font-weight:600;font-size:13px;padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}
   #wcx .tabs button[aria-pressed=true]{color:var(--w-texte);border-bottom-color:var(--w-or)}
-  #wcx .ced .dprev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;height:auto;min-height:0;padding:6px 0 12px}
-  #wcx .ced .dszc{display:flex;flex-direction:column;gap:6px}
-  #wcx .ced .dszc .chip{padding:8px 10px;font-size:12px}
-  #wcx .ced .dcard{height:auto;width:100%;max-width:230px;justify-self:center}
-  #wcx .ced .dcard.small{width:58%;height:auto}
   #wcx .ced .ctabs{padding:0;margin-bottom:8px}
   #wcx .ced .ctabs button{padding:10px 4px}
   #wcx .ced .ctabs button.dv{color:#5E626A;background:rgba(255,255,255,.03)}
@@ -2564,7 +2652,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* 0.33 : stats en chiffres seuls, favori en losange, lignes de réglages, compteur de sélection */
   #wcx .body.defil .tile .cd,#wcx .body.defil .tile .cd::after,#wcx .body.defil .tile .cd .sh{animation-play-state:paused}
   #wcx .cd .sb.num b{justify-content:center}
-  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,#FFE08A,var(--w-or) 50%,#C98B12);box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
+  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,var(--fv1),var(--fv0) 50%,var(--fv2));box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
   #wcx .cd .sb.dia:not(.num) b:nth-child(1){padding-right:.62em}
   #wcx .cd .sb.dia:not(.num) b:nth-child(2){padding-left:.62em}
   #wcx .cd.mini .sb.dia:not(.num) b:nth-child(1){padding-right:.45em}
@@ -2576,6 +2664,21 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .selc{flex:1;padding-left:6px;display:grid;gap:1px;line-height:1.1;white-space:nowrap}
   #wcx .selc small{font-size:11px;color:var(--w-doux)}
   #wcx .dock.sel .btn{height:40px;padding:0 13px}
+  /* éditeur « Affichage des cartes » (0.34) : aperçu + une colonne de réglages calée sur le haut et le bas de la carte */
+  #wcx .ced .dprev{display:flex;align-items:stretch;justify-content:center;gap:14px;height:auto;min-height:0;padding:6px 0 0}
+  #wcx.lefty .ced .dprev{flex-direction:row-reverse}
+  #wcx .ced .dbox{flex:0 1 250px;aspect-ratio:5/7;display:grid;place-items:center}
+  #wcx .ced .dcard{width:100%;height:auto}
+  #wcx .ced .dcard.small{width:58%}
+  #wcx .dside{flex:none;width:44px;display:flex;flex-direction:column;justify-content:space-between}
+  #wcx .dside .ic{width:44px;height:38px;background:var(--w-bouton);color:var(--w-texte)}
+  #wcx .dside .ic.sv{color:var(--w-pale)}
+  #wcx .dside .ic.sv.on{background:var(--w-or);color:var(--w-fond)}
+  #wcx .dside .chip{width:44px;height:28px;padding:0;text-align:center;position:relative}
+  #wcx .dside .chip.mod::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--w-or);box-shadow:0 0 0 2px var(--w-fond)}
+  #wcx .ced .ednote{margin:8px 0 4px;text-align:center}
+  #wcx .chip.cpr{display:flex;align-items:center;gap:7px;padding-left:7px}
+  #wcx .chip.cpr i{width:18px;height:18px;border-radius:50%;flex:none}
   /* --- END 0.26 --- */
   `;
 
@@ -2601,7 +2704,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (t.dataset && t.dataset.dp && t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; return; }
       if (t.dataset && t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (/^#[0-9a-f]{6}$/i.test(v)) { dset(t.dataset.hex, v.toUpperCase()); render(); } else { toast("Code couleur attendu : #RRGGBB"); t.value = getD(t.dataset.hex); } return; }
       if (t.classList.contains("dfile") && t.files && t.files[0]) {
-        t.files[0].text().then(txt => { const j = JSON.parse(txt); if (!j || !j.rar || !j.fin) throw 0; D = mergeDesign(j); saveDesign(); applyDesign(); toast("Design importé"); render(); }).catch(() => toast("Ce fichier n'est pas un design WikiCollector."));
+        t.files[0].text().then(txt => { const j = JSON.parse(txt); if (!j || !(j.look || (j.rar && j.fin))) throw 0; D = mergeDesign(j); DR = {}; saveDR(); saveDesign(); applyDesign(); toast("Design importé"); render(); }).catch(() => toast("Ce fichier n'est pas un design WikiCollector."));
       }
     });
     let lpT = null, lpFired = false;
@@ -2636,7 +2739,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     root.addEventListener("change", ev => {
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
-      if (t.dataset && t.dataset.c === "favc") { dset("favc", t.value); render(); return; }
+      if (t.dataset && t.dataset.c === "favc") { dset("fav.c", t.value); render(); return; }
       if (t.dataset && t.dataset.c === "fcol") { act("set", { dataset: { k: t.dataset.k, v: t.value, col: "1" } }); return; }
       if (t.dataset && t.dataset.c === "tact") { TSRC = TSRCS[t.value] ? t.value : "merge"; const b = t.closest(".tedit"); b.querySelector(".tmerge").innerHTML = tsrcOpts(t.dataset.id); b.querySelector(".tgo").textContent = TSRCS[TSRC][1]; return; } // sur place : garde le nom et la couleur en cours de saisie
       if (t.dataset && t.dataset.c === "tagord") { const v = t.value; if (v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(x => x.id); UI.tagord = v; saveUI(); render(); return; }
@@ -2648,7 +2751,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
       if (f.size > 2.5e6) { toast("Police trop lourde (2 Mo max)."); return; }
-      f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); saveDesign(); applyDesign(); toast(`✓ Police « ${FONT} » installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
+      f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); fontLooks("Ma police"); edit(L => { L.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); }); toast(`✓ Police « ${FONT} » installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
     });
     let hT = null, hFired = false;
     root.addEventListener("pointerdown", ev => { const b = ev.target.closest("[data-hint]"); if (!b || b.dataset.long) return; hFired = false; hT = setTimeout(() => { hFired = true; toast(HINTS[b.dataset.hint], 4200); }, 550); });
@@ -2691,7 +2794,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   (async () => {
     try {
       const old = load("cards", null);
-      idbGet("font").then(x => { if (x && x.buf) return installFont(x.name, x.buf).then(() => { if (D.typo.preset === "Ma police") { D.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); applyDesign(); } }); }).catch(() => {});
+      idbGet("font").then(x => { if (x && x.buf) return installFont(x.name, x.buf).then(() => { if ([...Object.values(D.look), ...Object.values(DR)].some(L => L.typo.preset === "Ma police")) fontLooks("Ma police"); }); }).catch(() => {});
       if (DEV) idbGet("netlog").then(x => { if (Array.isArray(x)) NETLOG = x.concat(NETLOG).slice(-NET_MAX); }).catch(() => {});
       const saved = await idbGet("cards");
       const base = saved || old || {};

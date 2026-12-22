@@ -29,7 +29,9 @@ const SCENES = {
   "collection-gaucher": { ui: { hand: "left" }, go: ouvrirCollection },
   "panneau": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); } },
   "panneau-filtres": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await p.locator('[data-c="fcol"][data-k="price"]').selectOption("noprice"); await pause(p); await voir(p, ".hrow"); await pause(p); } },
-  "elements-favori": { go: async p => { await ouvrirProfil(p); if (!(await p.locator(".ced").count())) await clic(p, '[data-a="rsec"][data-v="cards"]'); await pause(p); await clic(p, '[data-a="dtab"][data-v="elem"]'); await clic(p, '[data-k="favs"][data-v="frame"]'); await clic(p, '[data-k="sts"][data-v="num"]'); await pause(p); await voir(p, ".ced"); await pause(p, 500); } },
+  "elements-favori": { go: async p => { await ouvrirProfil(p); if (!(await p.locator(".ced").count())) await clic(p, '[data-a="rsec"][data-v="cards"]'); await pause(p); await clic(p, '[data-a="dtab"][data-v="elem"]'); await clic(p, '[data-a="favk"][data-v="frame"]'); await clic(p, '[data-k="sts"][data-v="num"]'); await pause(p); await voir(p, ".ced"); await pause(p, 500); } },
+  "editeur-cadre": { go: async p => { await ouvrirProfil(p); if (!(await p.locator(".ced").count())) await clic(p, '[data-a="rsec"][data-v="cards"]'); await pause(p); await clic(p, '[data-a="dtab"][data-v="cadre"]'); await clic(p, '[data-a="dpref"][data-v="L"]'); await pause(p); await voir(p, ".ced"); await pause(p, 500); } },
+  "editeur-fond-gaucher": { ui: { hand: "left" }, go: async p => { await ouvrirProfil(p); if (!(await p.locator(".ced").count())) await clic(p, '[data-a="rsec"][data-v="cards"]'); await pause(p); await clic(p, '[data-a="dtab"][data-v="fond"]'); await clic(p, '[data-a="dpref"][data-v="verre"]'); await pause(p); await voir(p, ".ced"); await pause(p, 500); } },
   "selection": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="selmode"]'); await p.locator("#wcx .tile").nth(1).click(); await p.locator("#wcx .tile").nth(2).click(); await pause(p); } },
   "fiche": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p, 600); } },
   "fiche-infos": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="fiche"]'); await pause(p); await clic(p, '[data-a="info"]'); await pause(p); } },
@@ -55,6 +57,8 @@ const SCENES = {
   "reglages-theme": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure", "papier"] }, { id: "thb", name: "Lieux", emo: "📍", color: "#a3e635", kw: ["commune"] }] }, go: async p => { await ouvrirProfil(p); await voir(p, '[data-a="rsec"][data-v="themes"]'); await clic(p, '[data-a="thedit"][data-id="tha"]'); await pause(p, 500); } },
 };
 
+// DESIGN=fichier.json : design enregistré sur l'appareil au départ (ex. ancien format, pour vérifier la conversion) ; STYLES='{"id de carte":{"fin":"poly"}}'
+const DESIGN = process.env.DESIGN ? fs.readFileSync(process.env.DESIGN, "utf8") : "", STYLES = process.env.STYLES || "";
 const browser = await chromium.launch();
 fs.mkdirSync(OUT, { recursive: true });
 const only = process.env.SCENE;
@@ -64,6 +68,7 @@ for (const [nom, sc] of Object.entries(SCENES)) {
   await installMaquette(ctx);
   const ui = Object.assign({ view: "tous", open: false }, sc.ui || {});
   await ctx.addInitScript(u => { if (!sessionStorage.getItem("__init")) { localStorage.setItem("wcx:ui", JSON.stringify(u)); sessionStorage.setItem("__init", "1"); } }, ui);
+  if (DESIGN || STYLES) await ctx.addInitScript(([d, c]) => { if (!localStorage.getItem("wcx:dreset09")) { localStorage.setItem("wcx:dreset09", "true"); if (d) localStorage.setItem("wcx:design", d); if (c) localStorage.setItem("wcx:cardstyle", c); } }, [DESIGN, STYLES]);
   await ctx.addInitScript(SCRIPT);
   const p = await ctx.newPage();
   await p.clock.setFixedTime(NOW);
