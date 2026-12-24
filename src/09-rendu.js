@@ -179,6 +179,18 @@
   }
   /* place disponible sur la carte (unités em de la carte, 15 × 21) : titre ≤ 2 lignes, résumé seulement s'il tient */
   const selTxt = () => `<b>${nf(SEL.size)}</b><small>sélection</small>`;
+  /* logo WikiUI : le même caractère sur le bouton flottant et sur les favoris. Sa taille et sa position dépendent de la police
+     de l'appareil : on les mesure pour que le losange des cartes ait partout la même largeur et soit bien centré. */
+  const LOGO = "◈";
+  function logoFit() {
+    try {
+      const x = document.createElement("canvas").getContext("2d"); x.font = "700 100px Inter,system-ui,sans-serif"; const m = x.measureText(LOGO);
+      const w = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 100, a = m.fontBoundingBoxAscent / 100, d = m.fontBoundingBoxDescent / 100; if (!(w > 0.3 && w < 2) || !(a > 0)) return;
+      root.style.setProperty("--lgw", w.toFixed(3));
+      root.style.setProperty("--lgx", (m.width / 200 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 200).toFixed(3) + "em");
+      root.style.setProperty("--lgy", ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 200 - (a - d) / 2).toFixed(3) + "em");
+    } catch (_) {}
+  }
   function cardLayout(e, z, mini) {
     const W = 15 - 2 * (mini ? z.frame : D.frame) - (mini ? 1.1 : 1.2);
     const t = e.card.wikipedia_title || "", ns0 = z.nsz;
@@ -191,7 +203,7 @@
     const c = e.card, r = rarOf(e), p = priceOf(e);
     const cs = CS[c.id], fin = (cs && cs.fin) || "r-" + r, bon = mini ? D.badges.mini : D.badges.big;
     const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? LK(r).mini : LK(r).big, hi = hasImg(e);
-    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const fit = (cs && cs.fit) || z.fit || "cover", anc = (cs && cs.anc) || z.anc || "center";
+    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? LK(r).big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
     const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
     return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
@@ -199,8 +211,8 @@
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini, z.tstyle)}
-      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? '<i class="fvd" title="Favori"></i>' : ""}</div>`}
-    </div><div class="sh"></div>${fv("dia") && sts === "off" ? '<i class="fvd lo" title="Favori"></i>' : ""}
+      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em>${LOGO}</em></i>` : ""}</div>`}
+    </div><div class="sh"></div>${fv("dia") && sts === "off" ? `<i class="fvd lo" title="Favori"><em>${LOGO}</em></i>` : ""}
       <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
   const $ = s => root.querySelector(s);
@@ -234,9 +246,9 @@
   const mTag = t => { const [ic, lb] = tagFace(t.name || ""); return mref(`<span class="mtg" style="--c:${esc(t.color || "#888")}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${lb ? `<span>${esc(lb)}</span>` : ""}</span>`); };
   const mTheme = t => mref(`<span class="mtg th" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span></span>`);
   const mHTML = m => esc(String(m == null ? "" : m)).replace(/\uE000(\d+)\uE001/g, (_, i) => MREF[i] || "");
-  function thToast(t, w, add) {
-    const n = themeCount(t), a = t.auto && tagById(t.auto);
-    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${mTheme(t)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour ${mTag(a)}` : "dans le thème"}`, 3200);
+  function thToast(t, w, add, before) { // before = nombre de cartes du thème avant la modif
+    const n = themeCount(t), d = n - before, a = t.auto && tagById(t.auto);
+    toast(`${add ? "✓" : "−"} « ${w} » ${add ? "ajouté à" : "retiré de"} ${mTheme(t)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""} pour ${mTag(a)}` : "dans le thème"} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600);
   }
   function thSheetHTML() {
     const e = ficheId && DB[ficheId]; if (!e) return "";
@@ -305,7 +317,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.35.0";
+  const APPV = "0.36.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -421,12 +433,24 @@
     const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
     restore();
   }
+  /* donne à l'élément a le contenu et les attributs de b, sans recréer ce qui ne change pas */
+  function morph(a, b) {
+    if (a.isEqualNode(b)) return;
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    const A = [...a.childNodes], B = [...b.childNodes];
+    B.forEach((n, i) => { const o = A[i]; if (!o) a.appendChild(n); else if (o.nodeName !== n.nodeName) a.replaceChild(n, o); else if (o.nodeType === 1) morph(o, n); else if (o.data !== n.data) o.data = n.data; });
+    A.slice(B.length).forEach(o => o.remove());
+    if (a.tagName === "SELECT") { const i = [...a.options].findIndex(o => o.hasAttribute("selected")); a.selectedIndex = Math.max(0, i); }
+    else if (a.tagName === "INPUT" && a !== document.activeElement) a.value = a.getAttribute("value") || "";
+  }
   function renderSheet() {
     const w = root.querySelector(".sheetwrap"); if (!w) return render();
-    const SNAP = snapScroll(); setTimeout(() => restoreScroll(SNAP), 0);
-    // mise à jour sur place : la zone qui défile reste le même élément (Safari iPhone ne la fige pas)
+    const SNAP = snapScroll();
+    // mise à jour sur place : seuls les éléments qui changent sont touchés, les zones qui défilent ne sont jamais recréées
     const t = document.createElement("div"); t.innerHTML = sheetHTML(cur());
-    for (const q of [".shead", ".sbody", ".sfoot"]) { const o = w.querySelector(q), n = t.querySelector(q); if (o && n) o.innerHTML = n.innerHTML; else return void (w.outerHTML = t.innerHTML); }
+    for (const q of [".shead", ".sbody", ".sfoot"]) { const o = w.querySelector(q), n = t.querySelector(q); if (o && n) morph(o, n); else { w.outerHTML = t.innerHTML; break; } }
+    restoreScroll(SNAP);
   }
   const VEMO = ["⭐", "❤️", "🔥", "💎", "♻️", "💰", "🏆", "📌", "🎯", "🧪", "🌿", "🎨", "🎬", "⚽", "📍", "🏛"];
   const RMAX = 100; // recyclage groupé : limite du serveur WikiMasters par envoi
@@ -446,7 +470,7 @@
       <h4>Paliers</h4><div class="tiers"><div><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
       <div class="hrow"><h4><i>${IC.tag}</i>Étiquettes</h4>${chip("notag", "1", "Sans étiquette", v.notag)}</div><div class="row tags">${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="--c:${esc(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("") || '<span class="sm">Aucun tag pour l\'instant.</span>'}</div>
       ${(UI.themes || []).length ? `<div class="hrow"><h4><i>${IC.book}</i>Thèmes</h4>${chip("noth", "1", "Sans thème", v.noth)}</div><div class="row ths">${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="--c:${esc(t.color || "#888")}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
-      <div class="fcols">${FCOLS.map(([k, l, o]) => { const x = fcolVal(v, k, o), c = o.find(y => y[0] === x) || o[0]; return `<div><h4><i>${{ img: IC.img, price: IC.price, star: IC.star, dups: IC.pages }[k]}</i>${l}</h4><label class="fcs${c === o[0] ? "" : " on"}"><b>${c[1]}</b><select data-c="fcol" data-k="${k}" aria-label="${k === "dups" ? "Doublons" : l}">${o.map(y => `<option value="${y[0]}" ${y === c ? "selected" : ""}>${y[2]}</option>`).join("")}</select></label></div>`; }).join("")}</div>`)}
+      <div class="fcols">${FCOLS.map(([k, l, o]) => { const x = fcolVal(v, k, o), c = o.find(y => y[0] === x) || o[0]; return `<div><h4><i>${{ img: IC.img, price: IC.price, star: IC.star, dups: IC.pages }[k]}</i>${l}</h4><label class="fcs${c === o[0] ? "" : " on"}"><b>${x === "pmin" ? "&gt; " + nf(v.pmin) : c[1]}</b><select data-c="fcol" data-k="${k}" aria-label="${k === "dups" ? "Doublons" : l}">${o.map(y => `<option value="${y[0]}" ${y === c ? "selected" : ""}>${y[2]}</option>`).join("")}</select></label></div>`; }).join("")}</div>${v.pmin ? `<label class="pmin">Valeur de plus de<input type="number" inputmode="numeric" min="1" step="1" value="${v.pmin}" data-c="pmin" aria-label="Valeur minimale en wikibidous">W</label><p class="sm">Prix moyen connu seulement : une carte jamais vérifiée avec ₩ n'apparaît pas.</p>` : ""}`)}
       ${sec("aff", "Affichage", `
       <h4><i>${IC.dens(3)}</i>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
       <h4><i>${IC.pages}</i>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`)}

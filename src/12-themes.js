@@ -121,9 +121,9 @@
   }
   const edNote = () => DR[dRar] ? `Modifs de ${dRar} pas enregistrées` : `Enregistrer : ${dRar} seulement${TABN[dTab] ? ` · appui long : « ${TABN[dTab]} » partout` : ""}`;
   /* pendant qu'un curseur glisse, rien n'est redessiné : seuls la colonne et le mot d'état suivent */
-  function edPatch() { const s = root && root.querySelector(".ced .dside"), n = root && root.querySelector(".ced .ednote"); if (s) s.outerHTML = sideHTML(); if (n) n.textContent = edNote(); }
+  function edPatch() { const s = root && root.querySelector(".ced .dside"), n = root && root.querySelector(".ced .ednote span"); if (s) s.outerHTML = sideHTML(); if (n) n.textContent = edNote(); }
   function cardsHTML() {
-    const e0 = sampleFor(dRar), e = dTab === "elem" ? { ...e0, starred: true } : e0, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = LK(dRar)[dSize];
+    const e0 = sampleFor(dRar), e = { ...e0, starred: SFAV }, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = LK(dRar)[dSize];
     if (![...PTABS, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
     let body = "";
     if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
@@ -143,7 +143,7 @@
     if (dTab === "fond") body = fondHTML();
     if (!body && DEV) body = devTabBody();
     return `<div class="ced"><div class="dprev"><div class="dbox"><div class="dcard${dSize === "mini" ? " small" : ""}">${card(e, dSize === "mini")}</div></div>${sideHTML()}</div>
-      <p class="sm ednote">${edNote()}</p>
+      <div class="sm ednote"><button class="chip${SFAV ? " on" : ""}" data-a="dfav" aria-pressed="${SFAV}" aria-label="Aperçu en favori">★ Favori</button><span>${edNote()}</span></div>
       <div class="tabs ctabs">${PTABS.map(([v, l]) => `<button data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}">${l}</button>`).join("")}${DEV_TABS.map(([v, l]) => `<button class="dv" data-a="dtab" data-v="${v}" aria-pressed="${dTab === v}" title="Développeur">${l}</button>`).join("")}</div>
       <div class="ctab">${body}</div></div>`;
   }

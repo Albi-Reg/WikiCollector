@@ -45,7 +45,7 @@
   /* blocs du commerce : s = dans le gros bouton [petit titre, valeur] ; t = en tuile(s) [titre, valeur, classe, à la suite, classe de la valeur, titre court pour la colonne] ; no = rien à montrer pour cette carte */
   function ficheMkt(e, o) {
     const c = e.card, p = PRICES[c.id] || {}, r = rarOf(e), P = p[r], pAt = P ? P.at : p._checked, qt = tierOf("q", c.q_score), vt = tierOf("v", c.pageviews);
-    const H = P && P.hist && P.avg >= (D.histMin ?? 20) && P.hist.some(x => x != null) ? P.hist : null, HV = H ? H.filter(x => x != null) : [];
+    const H = P && P.hist && P.avg >= HISTMIN && P.hist.some(x => x != null) ? P.hist : null, HV = H ? H.filter(x => x != null) : [];
     const og = originOf(e), SL = salesOf(c.id, r), k = dkey(e), cp = all().filter(x => dkey(x) === k), tot = cp.reduce((n, x) => n + (x.count || 1), 0), twin = cp.find(x => x.id !== e.id);
     const oth = Object.entries(p).filter(([x]) => RAR.includes(x) && x !== r).sort((a, b) => RAR.indexOf(b[0]) - RAR.indexOf(a[0]));
     const bdg = (t, ic) => t ? ` <i class="bdg bt-${t}">${ic}<b>${t}</b></i>` : "", W = x => nf(x) + " W";

@@ -220,7 +220,6 @@
   #wcx .gh small{color:#6E6A63}
   #wcx .gh span{display:inline-block;transition:transform .15s}
   #wcx .gh.f span{transform:rotate(-90deg)}
-  #wcx .tile.sel .cd{box-shadow:0 0 0 2px var(--w-fond),0 0 0 5px var(--w-or)}
   #wcx .tile.sel::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--w-or);color:var(--w-fond);font-weight:800;display:grid;place-items:center}
   #wcx .tile{border:0;background:none;padding:0;display:block;container-type:inline-size;content-visibility:auto;contain-intrinsic-size:auto 200px;text-align:left;position:relative}
   #wcx .grid{display:grid;gap:10px}
@@ -387,7 +386,7 @@
   #wcx .thdz{margin-left:auto}
   #wcx .thar .fsel{flex:1;max-width:none}
   #wcx .fic.own{border-color:var(--w-or);color:var(--w-or)}
-  #wcx .cd .im img{transform:scale(var(--zm,1));transform-origin:50% var(--zo,50%);inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);max-width:none!important;max-height:none!important}
+  #wcx .cd .im img{transform:scale(var(--zm,1));transform-origin:50% var(--zo,50%);inset:-.085em;width:calc(100% + .17em);height:calc(100% + .17em);max-width:none!important;max-height:none!important}
   /* --- carte dessinée depuis le bas (0.20) --- */
   #wcx .cd .pp{--pd:.6em;gap:var(--g,.35em);--bt:0em}
   #wcx .cd.mini{--iw:calc(15em - 2 * .42em - 1.1em);--pd:.55em}
@@ -660,13 +659,6 @@
   /* 0.33 : stats en chiffres seuls, favori en losange, lignes de réglages, compteur de sélection */
   #wcx .body.defil .tile .cd,#wcx .body.defil .tile .cd::after,#wcx .body.defil .tile .cd .sh{animation-play-state:paused}
   #wcx .cd .sb.num b{justify-content:center}
-  #wcx .fvd{position:absolute;left:50%;top:50%;width:.66em;height:.66em;transform:translate(-50%,-50%) rotate(45deg);border-radius:.1em;background:linear-gradient(135deg,var(--fv1),var(--fv0) 50%,var(--fv2));box-shadow:0 0 0 .09em rgba(27,26,23,.55),0 .08em .2em rgba(0,0,0,.4);pointer-events:none}
-  #wcx .cd .sb.dia:not(.num) b:nth-child(1){padding-right:.62em}
-  #wcx .cd .sb.dia:not(.num) b:nth-child(2){padding-left:.62em}
-  #wcx .cd.mini .sb.dia:not(.num) b:nth-child(1){padding-right:.45em}
-  #wcx .cd.mini .sb.dia:not(.num) b:nth-child(2){padding-left:.45em}
-  #wcx .cd.mini .sb .fvd{width:.52em;height:.52em}
-  #wcx .fvd.lo{top:auto;bottom:calc(var(--fr) - .42em);z-index:6;width:.84em;height:.84em;transform:translateX(-50%) rotate(45deg)}
   #wcx .brow .dt3{display:inline-flex;align-items:center;gap:2px;height:15px}
   #wcx .dt3 i{width:6px;height:6px;border-radius:50%;background:currentColor}
   #wcx .selc{flex:1;padding-left:6px;display:grid;gap:1px;line-height:1.1;white-space:nowrap}
@@ -747,4 +739,29 @@
   #wcx.lefty .eb>.pst.px.pc{right:auto;left:-4px}
   #wcx .fmk .eb>.pst.px.pc{right:3px}
   #wcx.lefty .fmk .eb>.pst.px.pc{right:auto;left:3px}
+  /* 0.36 */
+  /* favori : le logo WikiUI, doré sur une plaque sombre (comme sur le bouton), à cheval sur les deux blocs de stats */
+  #wcx .fvd{--lg:calc(var(--s) * 2.3);position:absolute;left:50%;top:50%;z-index:2;width:0;height:0;pointer-events:none;color:var(--w-or);font:700 1em/1 Inter,system-ui,sans-serif;text-shadow:none}
+  #wcx .fvd::before{content:"";position:absolute;left:0;top:0;width:calc(var(--lg) * .76);height:calc(var(--lg) * .76);transform:translate(-50%,-50%) rotate(45deg);border-radius:.14em;background:var(--w-fond);box-shadow:0 .05em .25em rgba(0,0,0,.45)}
+  #wcx .fvd>em{all:unset;position:absolute;left:0;top:0;line-height:1;white-space:nowrap;font-size:calc(var(--lg) / var(--lgw,.83));transform:translate(calc(-50% + var(--lgx,0em)),calc(-50% + var(--lgy,0em)))}
+  #wcx .fvd.lo{top:auto;bottom:1.25em;z-index:6}
+  #wcx .cd .sb.dia b:nth-child(1){padding-right:calc(var(--s) * 1.15)}
+  #wcx .cd .sb.dia b:nth-child(2){padding-left:calc(var(--s) * 1.15)}
+  #wcx .cd.mini .sb.dia b{gap:0}
+  #wcx .cd.mini .sb.dia b span{letter-spacing:-.05em}
+  #wcx .cd.mini .sb.dia u svg{width:.85em;height:.85em}
+  /* vignettes : rien ne bouge, ni ombre ni halo (coupés au bord de la tuile, il n'en restait que les coins). Classe doublée : l'emporte sur le design, chargé après */
+  #wcx .cd.mini.mini{animation:none;box-shadow:none}
+  #wcx .cd.mini.mini::before,#wcx .cd.mini.mini::after,#wcx .cd.mini.mini .sh{animation:none}
+  #wcx .tile.sel{border-radius:6% / 4.3%;box-shadow:0 0 0 2px var(--w-fond),0 0 0 5px var(--w-or)}
+  #wcx .sheet .tsl{padding:5px;margin-left:-5px;margin-right:-5px}
+  /* une fenêtre en remplace une autre : l'ancienne s'estompe, la nouvelle apparaît */
+  @keyframes wcxbye{to{opacity:0;transform:translateY(14px)}}
+  @keyframes wcxhey{from{opacity:0;transform:translateY(14px)}}
+  #wcx .sheet.bye{animation:wcxbye .2s ease-in forwards;pointer-events:none}
+  #wcx .sheet.hey{animation:wcxhey .24s ease-out}
+  #wcx .pmin{display:flex;align-items:center;justify-content:flex-end;gap:var(--w-ec);margin-top:var(--w-ec);font-size:13px;color:var(--w-texte2)}
+  #wcx .pmin input{width:96px;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--w-or);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:600 16px Inter,sans-serif;text-align:right}
+  #wcx .ced .ednote{display:flex;align-items:center;justify-content:center;gap:var(--w-ec)}
+  #wcx .ced .ednote .chip{flex:none}
   /* --- END 0.26 --- */

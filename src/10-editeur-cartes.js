@@ -58,6 +58,7 @@
   const QUICK = ["#FFFFFF", "#FBFAF7", "#F2EDE2", "#E9C46A", "#D98C5C", "#B8BEC6", "#7CC8FF", "#8CF0B4", "#FF7EB6", "#1D2B4A", "#14121C", "#000000"];
   const dcol = (p, l) => `<div class="col"><input type="color" value="${getD(p)}" data-dp="${p}" aria-label="${l}"><span>${l}</span><input class="hex" value="${getD(p)}" data-hex="${p}" maxlength="7" autocapitalize="off" spellcheck="false" aria-label="${l} en hexadécimal"><div class="qk">${QUICK.map(c => `<button style="background:${c}" data-a="dset" data-p="${p}" data-v="${c}" aria-label="${c}"></button>`).join("")}</div></div>`;
   const dsel = (p, opts, l, t) => `<select class="dsel" data-dp="${p}" data-t="${t || ""}" aria-label="${l}">${opts.map(([v, x]) => `<option value="${esc(v)}" ${String(getD(p)) === String(v) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+  let SFAV = true; // aperçu avec ou sans favori (non enregistré)
   let SAMPLE = "real"; // carte d'exemple de l'aperçu (Développeur > Outils)
   const SAMPLES = [["real", "Vraie carte"], ["long", "Textes longs"], ["max", "Stats et prix max"], ["noimg", "Sans image"], ["short", "Minimale"]];
   /* fiche : Format, Cadrage et Zoom en boutons icônes (liste native au toucher) */

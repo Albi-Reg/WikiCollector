@@ -5,9 +5,10 @@
     const st = document.createElement("style"); st.id = "wcx-css"; st.textContent = CSS; document.head.appendChild(st);
     const sd = document.createElement("style"); sd.id = "wcx-design"; document.head.appendChild(sd); applyDesign();
     root = document.createElement("div"); root.id = "wcx";
-    root.innerHTML = `<div class="fabs"><button class="fab" data-a="openprof">◈ WikiUI</button><button class="ofb" data-a="ovtoggle" aria-label="Activer / couper la surcouche"></button></div><div class="app"></div><div class="toast"></div>`;
-    document.body.appendChild(root);
+    root.innerHTML = `<div class="fabs"><button class="fab" data-a="openprof">${LOGO} WikiUI</button><button class="ofb" data-a="ovtoggle" aria-label="Activer / couper la surcouche"></button></div><div class="app"></div><div class="toast"></div>`;
+    document.body.appendChild(root); logoFit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(logoFit);
     root.addEventListener("input", ev => {
+      if (ev.target.dataset && ev.target.dataset.c === "pmin") { act("set", { dataset: { k: "pmin", v: ev.target.value } }); return; }
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
       dset(p, t.value, t.dataset.t);
       if (t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; }

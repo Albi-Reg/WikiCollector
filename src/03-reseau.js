@@ -23,8 +23,8 @@
         const w = weeks[i], a = (w && (w.count === 0 || w.sales === 0)) ? null : pickAvg(w);
         if (a != null) { rec[rar] = { avg: Math.round(a), n: w.count ?? w.sales ?? w.n ?? null, week: w.start || null, at: Date.now() }; break; }
       }
-      // historique semaine par semaine, gardé seulement pour les cartes au-dessus du seuil (D.histMin)
-      if (rec[rar] && rec[rar].avg >= (D.histMin ?? 20)) rec[rar].hist = weeks.slice(-26).map(w => { const a = (w && (w.count === 0 || w.sales === 0)) ? null : pickAvg(w); return a == null ? null : Math.round(a); });
+      // historique semaine par semaine, gardé seulement pour les cartes au-dessus du seuil (HISTMIN)
+      if (rec[rar] && rec[rar].avg >= HISTMIN) rec[rar].hist = weeks.slice(-26).map(w => { const a = (w && (w.count === 0 || w.sales === 0)) ? null : pickAvg(w); return a == null ? null : Math.round(a); });
       else if (rec[rar]) delete rec[rar].hist;
     }
     rec._checked = Date.now();
