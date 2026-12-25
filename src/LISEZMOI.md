@@ -11,9 +11,9 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 02-design.js | design des cartes, designCSS, sizeCSS |
 | 03-reseau.js | capture passive (window.fetch), REST, étiquettes, verrous |
 | 04-journal.js | journal réseau du mode développeur |
-| 05-paquets.js | panneau de paquet, étiquettes auto |
+| 05-paquets.js | panneau de paquet : agencement UI.pkl, édition sur place, placement, étiquettes auto posées en passant |
 | 06-marche.js | notifications, ventes, origine des cartes |
-| 06-vente.js | cartes en vente ou parties : réserve, tri après synchro, fenêtre « En vente » |
+| 06-vente.js | cartes en vente ou parties : réserve, tri après synchro, fenêtre « En vente », ventes préparées (« À lancer ») |
 | 07-synchro.js | synchronisation, prix ₩ |
 | 08-donnees.js | vues, filtres, tris, thèmes, doublons |
 | 09-liste.js | liste virtuelle : vignettes proches de l'écran seulement |

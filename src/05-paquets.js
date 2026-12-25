@@ -46,52 +46,144 @@
     PACK = null; // le mode Pack intégré à WikiUI est supprimé : le panneau sur la page du site le remplace
     store("packsOpened", load("packsOpened", 0) + 1);
     if (ACC && j.packs_remaining != null) { ACC.packs = j.packs_remaining; store("acct", ACC); }
-    PKP = { ids, i: 0, seen: 0, miss: 0, all: false, t0: Date.now() }; pkWatch();
+    pkEnd(); PKP = { ids, i: 0, seen: 0, miss: 0, all: false, t0: Date.now(), ex: {}, sent: {} }; pkWatch();
+    if (!TAGS.length && (UI.themes || []).some(t => t.auto && !tagById(t.auto))) loadTags().then(() => pkRender()).catch(() => {}); // étiquette auto encore posée nulle part : la liste du site la donne
     render();
   }
-  /* Panneau de paquet : bandeau fixe en haut pendant la révélation sur WikiMasters.
-     Il LIT « Carte N / 5 » affiché par le site (sans rien toucher) et montre la carte correspondante :
-     favori, prix, article, étiquettes. Chaque bouton = une action envoyée, comme dans la fiche. */
+  /* Panneau de paquet, pendant la révélation sur WikiMasters. Il LIT « Carte N / 5 » affiché par le site (sans rien toucher)
+     et montre la carte correspondante. Personnalisable sur place comme la fiche (crayon à côté de ◈ WikiUI) :
+     UI.pkl = { cols : colonnes d'étiquettes « r » et/ou « l », et 5 places lo li ri ro (en bas, dehors ou dedans) et up (au bout de la colonne) }.
+     Écrit pour la main droite ; la main gauche retourne tout à l'affichage. Ajouter un bouton = PKB, puis pkBtn(). */
   let PKP = null, pkT = null;
   function siteText() { let t = ""; for (const n of document.body ? document.body.children : []) if (n !== root && n.tagName !== "SCRIPT" && n.tagName !== "STYLE") t += " " + n.textContent; return t; }
+  const PKS = ["lo", "li", "ri", "ro", "up"], PKB = { art: "Article Wikipédia", tags: "Étiquettes", themes: "Thèmes", auto: "Étiquette automatique", price: "Prix ₩" };
+  let PKED = null; // édition en cours : null, sinon { sel : place choisie, add : place à remplir }
+  const pkIn = s => s[0] === "l" ? "li" : "ri";
+  /* ₩ s'allonge avec le prix : il va dehors et prend les deux places de son côté ; le bouton qu'il chasse va à la première place libre */
+  function pkFix(s) {
+    const k = PKS.slice(0, 4).find(x => s[x] === "price"); if (!k) return s;
+    const o = k[0] + "o", i = k[0] + "i", L = [s[o], s[i]].filter(x => x && x !== "price"); s[o] = "price"; s[i] = null;
+    for (const x of L) { const f = PKS.find(y => !s[y] && y !== i); if (f) s[f] = x; }
+    return s;
+  }
+  function pkl() { // agencement vérifié (copie)
+    const s = UI.pkl || { cols: ["r"], lo: "art", li: "auto", ro: "price", up: flBtn() }, seen = new Set(), o = {};
+    for (const k of PKS) { const v = s[k]; o[k] = PKB[v] && !seen.has(v) ? v : null; if (o[k]) seen.add(v); }
+    o.cols = ["l", "r"].filter(c => (s.cols || []).includes(c)); if (!o.cols.length) o.cols = ["r"];
+    return pkFix(o);
+  }
+  const pkSave = s => { UI.pkl = pkFix(s); saveUI(); };
+  const pkBusy = (s, k) => k !== "up" && k === pkIn(k) && s[k[0] + "o"] === "price"; // place prise par ₩
+  const pkFree = (s, k) => Object.keys(PKB).filter(b => !PKS.some(x => s[x] === b) && (b !== "price" || k === "up" || PKS.filter(x => s[x]).length < 4)); // boutons encore disponibles pour cette place
+  const pkCard = () => PKP && DB[PKP.ids[PKP.i]] || null;
+  const autoSend = () => UI.autoapply !== false; // réglage « Appliquer » (par défaut) ou « Suggérer »
+  /* étiquettes auto : posées quand la carte vue laisse la place à la suivante, une seule fois ; en cas d'erreur, un message et pas de nouvel essai */
+  let pkQ = Promise.resolve();
+  function pkAuto(id) {
+    const e = DB[id]; if (!PKP || !e || !autoSend() || PKP.sent[id] || PKP.ex[id]) return; const L = autoTags(e); if (!L.length) return;
+    PKP.sent[id] = 1;
+    // setTag0 : un refus ici ne veut pas dire « carte en vente », elle vient de sortir du paquet
+    pkQ = pkQ.then(async () => { for (const t of L) await setTag0([id], { id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }, true); toast(`✓ ${L.map(mTag).join(" ")} sur « ${e.card.wikipedia_title} »`); }).catch(err => toast(`Étiquette auto non posée sur « ${e.card.wikipedia_title} » : ${err.message}`, 0, err)).then(() => pkRender());
+  }
+  const pkEnd = () => { if (PKP && PKP.seen && PKP.i === PKP.ids.length - 1) pkAuto(PKP.ids[PKP.i]); }; // dernière carte vue, paquet terminé
   function pkWatch() {
     clearInterval(pkT); if (!PKP) return;
     pkT = setInterval(() => {
       if (!PKP) { clearInterval(pkT); return; }
-      if (!/^\/pulls/.test(location.pathname)) { PKP = null; clearInterval(pkT); pkRender(); return; } // le panneau ne vit que sur la page Paquets
+      if (!/^\/pulls/.test(location.pathname)) { pkEnd(); PKP = null; PKED = null; clearInterval(pkT); pkRender(); return; } // le panneau ne vit que sur la page Paquets
       const m = siteText().match(/Carte\s*(\d+)\s*\/\s*(\d+)/);
-      if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { PKP.seen = 1; PKP.i = i; if (PKP.tag) ficheId = PKP.ids[i]; pkRender(); } else pkGeom(); }
-      else if (PKP.seen && ++PKP.miss >= 3) { /* paquet terminé : le panneau reste sur la dernière carte */ }
-      else if (!PKP.seen && Date.now() - PKP.t0 > 60000) { PKP = null; clearInterval(pkT); pkRender(); }
+      if (m) { PKP.miss = 0; const i = Math.min(Math.max(+m[1] - 1, 0), PKP.ids.length - 1); if (!PKP.seen || i !== PKP.i) { if (PKP.seen && i > PKP.i) pkAuto(PKP.ids[PKP.i]); PKP.seen = 1; PKP.i = i; if (PKP.tag) ficheId = PKP.ids[i]; pkRender(); } else pkGeom(); }
+      else if (PKP.seen) { if (++PKP.miss === 3) pkEnd(); } // paquet terminé : le panneau reste sur la dernière carte
+      else if (Date.now() - PKP.t0 > 60000) { PKP = null; PKED = null; clearInterval(pkT); pkRender(); }
     }, 500);
   }
-  function pkHTML() {
-    const id = PKP.ids[PKP.i], e = DB[id]; if (!e) return "";
-    const c = e.card, pr = priceOf(e);
-    const prop = autoTags(e), alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !prop.includes(t)) : [];
-    return `<div class="pkbg"></div><div class="pkcol">${prop.length ? `<button class="pkok" data-a="pkautook" aria-label="Valider les étiquettes automatiques">✓ Auto</button>` : ""}${ficheTags(e, prop, false, alt).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>
-      <a class="pkb pkw" href="${esc(c.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>
-      <button class="pkb pw" data-a="pkprice" aria-label="Prix moyen">₩${pr ? `<small>${nf(pr.avg)}</small>` : ""}</button>
-      ${flBtn() === "themes" ? `<button class="pkb pktg" data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>` : `<button class="pkb pktg" data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`}
-      ${PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : ""}${PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : ""}`;
+  /* étiquette auto de la carte en vue : { L : étiquettes, x : exclue pour cette carte, on : déjà posée } */
+  function pkProp(e) { const x = PKP.ex[e.id]; return x ? { L: x, x: true } : { L: autoTags(e), x: false }; }
+  function pkBtn(b, e, at) { // at : attributs communs (place)
+    if (b === "art") return `<a class="pkb" ${at} href="${esc(e.card.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>`;
+    if (b === "tags") return `<button class="pkb pktg" ${at} data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`;
+    if (b === "themes") return `<button class="pkb pktg" ${at} data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>`;
+    if (b === "price") { const p = priceOf(e); return `<button class="pkb pw" ${at} data-a="pkprice" aria-label="Prix moyen">₩${p ? `<small>${nf(p.avg)}</small>` : ""}</button>`; }
+    const { L, x } = pkProp(e), t = L[0]; if (!t && !PKED) return "";
+    const ic = t ? tagFace(t.name)[0] : "", lb = !t ? "Étiquette automatique" : (x ? "Remettre " : autoSend() ? "Ne pas poser " : "Poser ") + L.map(y => y.name).join(", ");
+    return `<button class="pkb pka${x ? " ex" : ""}" ${at} style="--c:${esc(t && t.color || "#888")}" data-a="${autoSend() || x ? "pkexcl" : "pkautook"}" aria-pressed="${!!t && !x}" aria-label="${esc(lb)}" title="${esc(lb)}">${!t || ic === "#" ? IC.tag : `<span>${esc(ic)}</span>`}${L.length > 1 ? `<small>+${L.length - 1}</small>` : ""}${x ? "" : `<i>✓</i>`}</button>`;
   }
-  /* repères lus sur la page du site (lecture seule) : flèche › de la révélation, bord du texte de la carte */
+  function pkHTML() {
+    const e = pkCard(); if (!e) return "";
+    const s = pkl(), ed = !!PKED, lf = UI.hand === "left", hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
+    const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
+    const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
+    const T = s.cols.length > 1 ? 2 : 1;
+    const cols = (ed ? ["r", "l"] : s.cols).map(c => {
+      const on = s.cols.includes(c), sd = side(c), tg = ed ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && T < 2 ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>` : "";
+      if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
+      return `<div class="pkbg${ed ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol" data-w="${sd}" ${ed ? "inert" : ""}>${ficheTags(e, prop, false, alt, t => !hid.has(t.id), T, c === "r" ? 0 : 1).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>${tg}`;
+    }).join("");
+    const cell = k => {
+      const b = s[k], at = `data-k="${k}"`; if (!ed) return b ? pkBtn(b, e, at) : "";
+      if (pkBusy(s, k)) return "";
+      if (!b) return `<button class="pkb pkv" ${at} data-a="pkadd" ${pkFree(s, k).length ? "" : "disabled"} aria-label="Ajouter un bouton ici">＋</button>`;
+      const on = PKED.sel === k;
+      return `<div class="eb pke${on ? " sel" : ""}" ${at} data-a="pksel" role="button" aria-pressed="${on}" aria-label="${PKB[b]}"><div class="ebi" inert>${pkBtn(b, e, "")}</div>${on ? pkPst(s, k) : ""}</div>`;
+    };
+    return cols + PKS.map(cell).join("")
+      + (ed && PKED.add ? `<div class="pks">${addSheet("Bouton du panneau de paquet", pkFree(s, PKED.add).map(b => [b, PKB[b]]), "pkput", "pkaddx")}</div>` : "")
+      + (PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : "") + (PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : "");
+  }
+  /* pastilles du bouton choisi, comme dans la fiche : déplacer, retirer */
+  const pkNext = (s, k, d) => { const L = PKS.filter(x => !pkBusy(s, x)); return L[L.indexOf(k) + d]; };
+  function pkPst(s, k) {
+    const lf = UI.hand === "left", m = (d, cl, ic, l) => pkNext(s, k, d) ? `<button class="pst ${cl}" data-a="pkmv" data-d="${d}" aria-label="${l}">${ic}</button>` : "", x = `<button class="pst px" data-a="pkdel" aria-label="Retirer">✕</button>`;
+    if (k === "up") return m(-1, lf ? "pr" : "pl", "↓", "Descendre") + x;
+    const up = pkNext(s, k, 1) === "up";
+    return m(-1, lf ? "pr" : "pl", lf ? "›" : "‹", lf ? "Vers la droite" : "Vers la gauche") + (up ? m(1, "pu", "↑", "Monter au bout de la colonne") : m(1, lf ? "pl" : "pr", lf ? "‹" : "›", lf ? "Vers la gauche" : "Vers la droite")) + x;
+  }
+  /* boutons à côté de ◈ WikiUI : crayon du panneau de paquet, ou vente à noter */
+  function fabX() {
+    const f = root && root.querySelector(".fabx"); if (!f) return;
+    const h = UI.off ? "" : PKP && PKP.seen && pkCard() ? penHTML(!!PKED, "pk", "le panneau de paquet") : sellBtn();
+    if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; }
+  }
+  /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : du haut au bas de la carte affichée, sans couvrir un bouton du site.
+     Boutons : sur la ligne de « Continuer / Encore N cartes » ; si la place manque ou qu'un bouton du site est là, ils montent au bout de la colonne. */
   function pkGeom() {
-    const p = root && root.querySelector(".pkp"); if (!p || !PKP) return; const W = innerWidth, H = innerHeight;
-    let arr = null; for (const b of document.querySelectorAll("button")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 30 || r.width > 100 || r.height < 30 || r.height > 100) continue; if (r.left > W * .55 && r.top > H * .55 && r.bottom < H - 40 && (!arr || r.top < arr.top)) arr = r; }
-    const y = arr ? arr.top + arr.height / 2 : null; p.style.setProperty("--pky", y ? (H - y - 24) + "px" : "");
-    let cb = null; for (const b of document.querySelectorAll("button,a")) { if (root.contains(b)) continue; const t = (b.textContent || "").trim(); if (!/^(Continuer|Encore \d+ cartes?)$/.test(t)) continue; const r = b.getBoundingClientRect(); if (r.width > 60 && r.height > 20) { cb = r; break; } }
-    if (cb) { const cy = H - (cb.top + cb.height / 2); p.style.setProperty("--cbl", cb.left + "px"); p.style.setProperty("--cbr", (W - cb.right) + "px"); p.style.setProperty("--cby", cy + "px"); }
-    const e = DB[PKP.ids[PKP.i]]; let lim = null;
-    if (e) { const t = e.card.wikipedia_title; for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) { if (root.contains(h) || h.children.length > 2 || (h.textContent || "").trim() !== t) continue; let n = h; while (n && n !== document.body) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { lim = r.right - 12; break; } n = n.parentElement; } if (lim) break; } }
-    p.style.setProperty("--pkx", lim ? Math.max(48, Math.min(170, W - 5 - lim)) + "px" : "48px");
-    const pw = p.querySelector(".pw"); if (pw) p.style.setProperty("--pwr", Math.max(6, 30 - pw.offsetWidth / 2) + "px"); // ₩ centré sur l'axe de la colonne (30 px du bord), sinon calé à 6 px
+    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, B = 44, X = 8;
+    const S = []; let cb = null, ct = null;
+    for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
+    // la carte : le bloc qui contient son titre ; à défaut, entre « Carte N / 5 » et le bouton du bas
+    const t = e.card.wikipedia_title; let cd = null;
+    for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) {
+      if (root.contains(h) || h.children.length > 2) continue; const x = (h.textContent || "").trim();
+      if (!ct && /^Carte\s*\d+\s*\/\s*\d+$/.test(x)) { const r = h.getBoundingClientRect(); if (r.height) ct = r; }
+      if (cd || x !== t) continue;
+      for (let n = h; n && n !== document.body; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { if (r.height < H * .8 && r.top > 30) cd = r; break; } }
+    }
+    const cy = cb ? cb.top + cb.height / 2 : H - 90; // sans repère, au-dessus de la barre du site
+    let top = cd ? cd.top : ct && ct.top < H * .4 ? ct.bottom + G : 96, bot = cd ? cd.bottom : (cb ? cb.top : cy - B / 2) - G;
+    top = Math.max(50, top); bot = Math.min(bot, H - 60);
+    const hit = (l, t0, r, b) => S.some(q => q.left < r + 4 && q.right > l - 4 && q.top < b + 4 && q.bottom > t0 - 4);
+    const lf = UI.hand === "left", sd = k => (k === "up" || k[0] === "r") !== lf ? "r" : "l", U = { l: 0, r: 0 }, R = { l: X, r: X };
+    // une place au bout de la colonne : au-dessus de la ligne, de plus en plus haut si c'est pris
+    const above = (c, w) => { for (;;) { const y = cy - (B + G) * ++U[c], l = c === "l" ? X : W - X - w; if (U[c] > 6 || !hit(l, y - B / 2, l + w, y + B / 2)) return [l, y - B / 2]; } };
+    const Q = [...p.querySelectorAll(":scope>[data-k]:not(.pst)")].sort((a, b) => (a.dataset.k[1] === "i") - (b.dataset.k[1] === "i")); // dehors avant dedans, le bout de la colonne garde la première place au-dessus
+    const upEl = Q.find(x => x.dataset.k === "up"), P = new Map(); if (upEl) P.set(upEl, above(sd("up"), upEl.offsetWidth));
+    for (const el of Q) {
+      if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, l = c === "l" ? R[c] : W - R[c] - w;
+      if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + G; }
+    }
+    for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
+    for (const c of ["l", "r"]) {
+      const L = p.querySelectorAll(`[data-w="${c}"]`); if (!L.length) continue;
+      let a = top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
+      for (const q of S) if (q.left < x1 && q.right > x0 && q.bottom > a && q.top < b) { if ((q.top + q.bottom) / 2 < mid) a = Math.max(a, q.bottom + 8); else b = Math.min(b, q.top - 8); }
+      for (const el of L) { if (el.classList.contains("pkc")) { el.style.top = Math.round((a + b) / 2 - 15) + "px"; continue; } el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
+    }
   }
   function pkRender() {
     if (!root) return; let p = root.querySelector(".pkp");
     if (PKP && PKP.tag && !tagSheet) { PKP.tag = false; ficheId = null; } // fenêtre d'étiquettes refermée
-    if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); return; }
+    if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); PKED = null; fabX(); return; }
     if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
-    const s = p.querySelector(".pkcol"), y = s ? s.scrollTop : 0; p.innerHTML = pkHTML(); const s2 = p.querySelector(".pkcol"); if (s2 && !PKP.jump) s2.scrollTop = y; PKP.jump = false; pkGeom();
+    const Y = {}; for (const c of p.querySelectorAll(".pkcol")) Y[c.dataset.w] = c.scrollTop;
+    p.innerHTML = pkHTML(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; pkGeom(); fabX();
   }
-

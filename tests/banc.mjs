@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright"); // NODE_PATH ou installation locale
 import fs from "node:fs";
 import path from "node:path";
-import { installMaquette, NOW } from "./maquette.mjs";
+import { installMaquette, NOW, TAGS } from "./maquette.mjs";
 
 const OUT = process.argv[2] || "tests/out/courant";
 const SCRIPT = fs.readFileSync(process.argv[3] || "wikicollector.user.js", "utf8");
@@ -44,6 +44,9 @@ const SCENES = {
   "fond-raye": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-a="vbg"][data-v="rayures"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p, 600); } },
   "paquet": { start: "/pulls", go: async p => { await pause(p, 1800); } },
   "paquet-auto": { start: "/pulls", ui: { themes: [{ id: "thp", name: "Paquets", emo: "📦", color: "#38bdf8", kw: ["paquet"], auto: "00000000-0000-4000-8000-0000000000a2" }, { id: "thq", name: "Autre", emo: "🧪", color: "#a3e635", kw: ["paquet"], auto: "00000000-0000-4000-8000-0000000000a3" }] }, go: async p => { await pause(p, 2500); } },
+  "paquet-edition": { start: "/pulls", go: async p => { await pause(p, 1800); await clic(p, '[data-a="pkdit"]'); await clic(p, '[data-a="pksel"][data-k="li"]'); await pause(p); } },
+  "paquet-deux-colonnes": { start: "/pulls", ui: { hand: "left", pkl: { cols: ["l", "r"], lo: "price", ri: "tags", ro: "themes", up: "art" } }, go: async p => { await pause(p, 1800); } },
+  "panneau-exclure": { ui: { themes: [{ id: "tha", name: "Imprimerie", emo: "🖨", color: "#38bdf8", kw: ["imprimerie", "gravure"] }] }, go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); for (const n of [0, 1, 2]) await p.locator("#wcx .row.tags .chip").nth(n).evaluate(e => e.click()); await clic(p, '[data-k="tagx"]'); await clic(p, '[data-k="th"]'); await pause(p); await voir(p, ".hrow"); await pause(p); } },
   "fiche-etiquettes-dessous": { ui: { fbv: [] }, go: async p => { await ouvrirFiche(p, 0); } },
   "paquet-gaucher": { start: "/pulls", ui: { hand: "left" }, go: async p => { await pause(p, 1800); } },
   "collection-groupee": { go: async p => { await ouvrirCollection(p); await clic(p, '[data-a="sheet"]'); await pause(p); await clic(p, '[data-k="group"][data-v="rarity"]'); await pause(p); await clic(p, '[data-a="sheetx"]'); await pause(p); await clic(p, '[data-a="fold"]'); await pause(p, 600); } },
@@ -70,8 +73,9 @@ for (const [nom, sc] of Object.entries(SCENES)) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   await installMaquette(ctx);
   const ui = Object.assign({ view: "tous", open: false }, sc.ui || {});
-  await ctx.addInitScript(u => { if (!sessionStorage.getItem("__init")) { localStorage.setItem("wcx:ui", JSON.stringify(u)); sessionStorage.setItem("__init", "1"); } }, ui);
+  await ctx.addInitScript(u => { if (!sessionStorage.getItem("__init")) { localStorage.setItem("wcx:ui", JSON.stringify(u.ui)); if (u.tags) localStorage.setItem("wcx:tags", JSON.stringify(u.tags)); sessionStorage.setItem("__init", "1"); } }, { ui, tags: nom.startsWith("paquet") ? TAGS : null });
   if (DESIGN || STYLES) await ctx.addInitScript(([d, c]) => { if (!localStorage.getItem("wcx:dreset09")) { localStorage.setItem("wcx:dreset09", "true"); if (d) localStorage.setItem("wcx:design", d); if (c) localStorage.setItem("wcx:cardstyle", c); } }, [DESIGN, STYLES]);
+  await ctx.addInitScript(() => { let s = 7; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; }); // carte d'exemple tirée au hasard : toujours la même au banc
   await ctx.addInitScript(SCRIPT);
   const p = await ctx.newPage();
   await p.clock.setFixedTime(NOW);

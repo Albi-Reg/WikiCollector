@@ -2,11 +2,15 @@
   /* ---------- montage ---------- */
   function mount() {
     if (document.getElementById("wcx")) return;
+    for (const x of document.querySelectorAll("#wcx-css,#wcx-design")) x.remove(); // remontage : sans ça, les anciens styles restent et l'emportent sur le design
     const st = document.createElement("style"); st.id = "wcx-css"; st.textContent = CSS; document.head.appendChild(st);
     const sd = document.createElement("style"); sd.id = "wcx-design"; document.head.appendChild(sd); applyDesign();
     root = document.createElement("div"); root.id = "wcx";
-    root.innerHTML = `<div class="fabs"><button class="fab" data-a="openprof">${LOGO} WikiUI</button><button class="ofb" data-a="ovtoggle" aria-label="Activer / couper la surcouche"></button></div><div class="app"></div><div class="toast"></div>`;
-    document.body.appendChild(root); logoFit(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(logoFit);
+    root.innerHTML = `<div class="fabs"><button class="fab" data-a="openprof">${LOGO} WikiUI</button><button class="ofb" data-a="ovtoggle" aria-label="Activer / couper la surcouche"></button><span class="fabx"></span></div><div class="app"></div><div class="toast"></div>`;
+    document.body.appendChild(root);
+    // ces boutons se touchent pendant qu'une fenêtre du site est ouverte : elle ne doit pas se croire touchée « à côté » et se fermer
+    for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) root.addEventListener(n, ev => { if (ev.target.closest && ev.target.closest(".fabx")) ev.stopPropagation(); }, { passive: true });
+    fabX();
     root.addEventListener("input", ev => {
       if (ev.target.dataset && ev.target.dataset.c === "pmin") { act("set", { dataset: { k: "pmin", v: ev.target.value } }); return; }
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
@@ -122,10 +126,11 @@
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
       if (old) { localStorage.removeItem(K + "cards"); idbSet("cards", DB); }
     } catch (e) { console.warn("[WikiUI] IndexedDB indisponible", e); }
-    dbReady = true; const mig = saleMigrate(); saveCards(); render();
+    dbReady = true; const mig = saleMigrate(); saleCap(); saveCards(); render();
     if (mig && UI.open && all().length) setTimeout(() => sync(false), 1500);
     if (UI.open && !all().length) sync(true);
   })();
+  setInterval(sellWatch, 700); // fenêtre « Mettre aux enchères » du site : lecture seule
   // le site est une application d'une seule page : si son code retire notre bloc, on le remet
   setInterval(() => { if (document.body && !document.getElementById("wcx")) { root = null; mount(); } }, 2000);
 })();

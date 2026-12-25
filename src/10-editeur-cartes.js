@@ -119,9 +119,13 @@
     if (SAMPLE === "short") Object.assign(c, { wikipedia_title: "Ré", category: "" });
     return Object.assign({}, b, { id: "sample-" + SAMPLE, card: c, starred: SAMPLE !== "short", count: SAMPLE === "max" ? 3 : 1, tags: SAMPLE === "short" ? [] : SAMPLE === "long" ? tg : tg.slice(0, 2), _price: SAMPLE === "max" ? 12918 : SAMPLE === "short" ? 0 : 509 });
   }
+  /* carte tirée au hasard dans la collection, une par rareté, gardée tant que le Profil reste ouvert ; de préférence avec image et prix connu */
+  let SMP = {};
   function sampleBase(r) {
-    const L = all().filter(e => rarOf(e) === r); const withImg = L.find(hasImg);
-    return withImg || L[0] || { id: "demo", count: 1, starred: true, tags: [{ id: "x", name: "Exemple", color: "#38bdf8" }], card: { id: "demo", atk: 8421, def: 6120, rarity: r, q_score: 64, pageviews: 12000, category: "exemple de catégorie", image_url: null, wikipedia_title: "Carte d'exemple" } };
+    const s = SMP[r] && DB[SMP[r]]; if (s && rarOf(s) === r) return s;
+    const L = all().filter(e => rarOf(e) === r), I = L.filter(hasImg), P = I.filter(priceOf), G = P.length ? P : I.length ? I : L, x = G[Math.floor(Math.random() * G.length)];
+    if (x) SMP[r] = x.id;
+    return x || { id: "demo", count: 1, starred: true, tags: [{ id: "x", name: "Exemple", color: "#38bdf8" }], card: { id: "demo", atk: 8421, def: 6120, rarity: r, q_score: 64, pageviews: 12000, category: "exemple de catégorie", image_url: null, wikipedia_title: "Carte d'exemple" } };
   }
   function badgeDevHTML() {
     const cs = all().map(e => e.card), out = [];

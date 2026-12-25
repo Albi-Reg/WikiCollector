@@ -26,7 +26,7 @@
     return f;
   }
   const flSave = f => { UI.fl = f; saveUI(); };
-  const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // bouton du panneau de paquet : le premier des deux
+  const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // panneau de paquet : bouton proposé au départ
   const feGroup = (f, k) => f.order.filter(x => !f.hide.includes(x) && f.col.includes(x) === f.col.includes(k)); // barres voisines : même orientation
   const feCanDel = (f, k, b) => f[k].length > 1 && !(k === "acts" && b === "tags" && f.hide.includes("tags"));
 
@@ -82,10 +82,10 @@
     const L = f[k], i = L.indexOf(b), lf = UI.hand === "left" && !stack, m = (d, cl, ic, l) => L[i + d] ? `<button class="pst ${cl}" data-a="femv" data-d="${d}" aria-label="${l}">${ic}</button>` : "";
     return m(lf ? 1 : -1, stack ? "pu" : "pl", stack ? "↑" : "‹", stack ? "Monter" : "Vers la gauche") + m(lf ? -1 : 1, stack ? "pd" : "pr", stack ? "↓" : "›", stack ? "Descendre" : "Vers la droite") + (feCanDel(f, k, b) ? `<button class="pst px${stack ? " pc" : ""}" data-a="fedel" aria-label="Retirer">✕</button>` : "");
   }
-  function feAddHTML() {
-    const k = FED.add, f = fl(), L = Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b));
-    return `<div class="scrim" data-a="feaddx"></div><div class="sheet float"><h4>Ajouter · ${FLK[k]}</h4><div class="row">${L.map(([b, l]) => `<button class="chip" data-a="feput" data-b="${b}">＋ ${l}</button>`).join("")}</div></div>`;
-  }
+  /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
+  const addSheet = (t, L, put, x) => `<div class="scrim" data-a="${x}"></div><div class="sheet float"><h4>Ajouter · ${t}</h4><div class="row">${L.map(([b, l]) => `<button class="chip" data-a="${put}" data-b="${b}">＋ ${l}</button>`).join("")}</div></div>`;
+  const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
+  const penHTML = (ed, w, nom) => ed ? `<button class="mt on" data-a="${w}dok" aria-label="Terminer la personnalisation" title="Terminer">${FEI.ok}</button><button class="mt" data-a="${w}reset" aria-label="Agencement d'origine" title="Agencement d'origine">${FEI.res}</button>` : `<button class="mt" data-a="${w}dit" aria-label="Personnaliser ${nom}" title="Personnaliser ${nom}">${IC.edit}</button>`;
   function ficheHTML() {
     const e = DB[ficheId]; if (!e) return "";
     const c = e.card, r = rarOf(e), L = ficheList(), i = L.findIndex(x => x.id === ficheId), last = i >= L.length - 1;
@@ -117,7 +117,7 @@
     const show = f.order.filter(k => !f.hide.includes(k)), vs = show.filter(k => f.col.includes(k));
     const bar = (k, v) => !ed ? B[k](v) : `<section class="fe ${v ? "c" : "h"}${FED.sel && FED.sel.split("|")[0] === k ? " act" : ""}" aria-label="${FLK[k]}">${fePst(f, k)}${inert[k] ? `<div class="ebi" inert>${B[k](v)}</div>` : B[k](v)}</section>`;
     const off = k => `<section class="fe h off"><button class="pst" data-a="fehide" data-k="${k}" aria-label="Afficher (${FLK[k].toLowerCase()})">${IC.v}</button><span>${FLK[k]} : masquée</span></section>`;
-    const pen = ed ? `<div class="fpen"><button class="ic on" data-a="fedok" aria-label="Terminer la personnalisation" title="Terminer">${FEI.ok}</button><button class="ic" data-a="fereset" aria-label="Agencement d'origine" title="Agencement d'origine">${FEI.res}</button></div>` : `<div class="fpen"><button class="ic" data-a="fedit" aria-label="Personnaliser la fiche" title="Personnaliser la fiche">${IC.edit}</button></div>`;
+    const pen = `<div class="fpen">${penHTML(ed, "fe", "la fiche")}</div>`;
     const main = `<div class="fmain"><div class="fcard"><div class="fcw">${card(e, false)}</div>${pen}</div>${vs.map(k => bar(k, true)).join("")}</div>` + (ed ? f.order.filter(k => !vs.includes(k)).map(k => f.hide.includes(k) ? off(k) : bar(k)) : show.filter(k => !vs.includes(k)).map(k => bar(k))).join("");
     return `<div class="fiche${qMode ? " qm" : ""}${ed ? " ed" : ""}">
       ${pm ? `<div class="qbar pk"><b>Pack${PACK.n > 1 ? " " + PACK.n : ""}</b><span>carte ${i + 1} / ${L.length}${PACK.left != null ? ` · ${PACK.left} pack${PACK.left > 1 ? "s" : ""} restant${PACK.left > 1 ? "s" : ""}` : ""}</span><button class="chip" data-a="packquit">Terminer</button></div>` : ""}
