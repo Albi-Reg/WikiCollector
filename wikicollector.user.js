@@ -2239,12 +2239,21 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     el.setAttribute("data-wcs-card", "");
   }
   const siteMark = (el, v) => { if (el && el.getAttribute("data-wcs-el") !== v) el.setAttribute("data-wcs-el", v); };
+  /* « Sélectionner » flottant en bas à droite. position:fixed suivrait la page (bloc du site en will-change) : le bouton est « collant » (sticky), et --wcs-fb corrige sa hauteur d'après sa vraie place,
+     juste au-dessus de la barre du bas du site, ou de sa barre de sélection quand elle est là */
+  function siteFloat(z, b, bar) {
+    if (innerWidth >= 500 || z.scrollTop > z.scrollHeight - z.clientHeight - 160) return; // tout en bas, il s'arrête avec la page
+    const nav = [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect();
+    const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, z.getBoundingClientRect().bottom) - 10, o = parseFloat(z.style.getPropertyValue("--wcs-fb")) || 0, d = Math.round(b.getBoundingClientRect().bottom - y);
+    if (Math.abs(d) > 1) z.style.setProperty("--wcs-fb", o + d + "px");
+  }
   /* repères de la page : seulement des attributs, sur les éléments reconnus */
   function markSite(k, z) {
     if (k === "collection") {
       for (const b of z.querySelectorAll('button[class*="rounded-full"]')) if (/^(C|PC|R|SR|UR|L)$/.test(b.textContent.trim())) b.setAttribute("data-wcs-r", b.textContent.trim());
       const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
-      for (const b of z.querySelectorAll("button")) { const t = b.textContent.trim(); if (t === "← Précédent" || t === "Suivant →") { siteMark(b, t[0] === "←" ? "prev" : "next"); siteMark(b.parentNode, "pager"); } } // seulement si le texte est exactement celui-là : on le remplace par une flèche
+      for (const b of z.querySelectorAll("button")) { const t = b.textContent.trim(); if (t === "← Précédent" || t === "Suivant →") { siteMark(b, t[0] === "←" ? "prev" : "next"); siteMark(b.parentNode, b.parentNode.nextElementSibling ? "pager" : "pagerb"); } } // seulement si le texte est exactement celui-là : on le remplace par une flèche
+      const H1 = z.querySelector("h1"), T1 = H1 && H1.parentNode, sb = T1 && T1.children.length === 2 && T1.querySelector(":scope>button"); if (sb && sb.querySelector("svg") && /^(Sélectionner|Quitter la sélection)$/.test(sb.textContent.trim())) { siteMark(T1, "titre"); siteMark(sb, "sel"); siteFloat(z, sb, s); }
       return;
     }
     siteMark(z, "panel");
@@ -2268,6 +2277,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (de.getAttribute("data-wcs") !== k) de.setAttribute("data-wcs", k);
     WCS = { k, z: Z[1] };
     if (de.style.getPropertyValue("--wcs-n") !== String(siteCols(k))) de.style.setProperty("--wcs-n", siteCols(k));
+    de.toggleAttribute("data-wcs-g", UI.hand === "left");
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
     markSite(k, Z[1]);
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
@@ -2287,7 +2297,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!WCS) return; WCS = null;
     for (const x of document.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.remove(); }
     for (const a of ["data-wcs-card", "data-wcs-el", "data-wcs-r"]) for (const x of document.querySelectorAll(`[${a}]`)) { x.removeAttribute(a); x.style.removeProperty("--wcs-pt"); }
-    document.documentElement.removeAttribute("data-wcs"); document.documentElement.style.removeProperty("--wcs-n"); fabX();
+    for (const m of document.querySelectorAll("main")) m.style.removeProperty("--wcs-fb");
+    document.documentElement.removeAttribute("data-wcs"); document.documentElement.removeAttribute("data-wcs-g"); document.documentElement.style.removeProperty("--wcs-n"); fabX();
   }
   /* les styles des cartes, recopiés pour nos vignettes posées dans la page : même force que dans WikiUI (:is garde le poids de #wcx) */
   function siteStyle() {
@@ -3485,14 +3496,26 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs=collection] main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *){border-radius:var(--w-r-btn)}
   html[data-wcs=collection] main button[aria-haspopup=listbox]:not([data-wcs-el]):not([data-wcs-card] *){border-radius:99px;min-height:38px;padding-left:14px;padding-right:10px;box-shadow:none}
   /* changement de page : deux flèches et « Page 1 / 202 » sur une ligne basse, comme dans WikiUI (le texte du bouton reste lu à voix haute) */
-  html[data-wcs] [data-wcs-el=pager]{justify-content:space-between;padding:0;height:34px}
+  html[data-wcs] [data-wcs-el^=pager]{justify-content:space-between;padding:0;height:34px}
   html[data-wcs=collection] main [data-wcs-el=prev],html[data-wcs=collection] main [data-wcs-el=next]{position:relative;flex:none;display:grid;place-items:center;width:52px;height:34px;padding:0;border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-or);font-size:0}
   html[data-wcs] [data-wcs-el=prev]::before,html[data-wcs] [data-wcs-el=next]::before{content:"‹";position:absolute;inset:0;font:600 22px/30px Inter,sans-serif;text-align:center}
   html[data-wcs=collection] main [data-wcs-el=prev]:disabled,html[data-wcs=collection] main [data-wcs-el=next]:disabled{opacity:.3}
   html[data-wcs] [data-wcs-el=next]::before{content:"›"}
   html[data-wcs] [data-wcs-el=prev]::after,html[data-wcs] [data-wcs-el=next]::after{content:"";position:absolute;inset:-5px 0}
-  html[data-wcs] [data-wcs-el=pager]>button:not([data-wcs-el]){font-size:13px;color:var(--w-doux);text-decoration:none}
-  @media (max-width:499px){html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:12px}}
+  html[data-wcs] [data-wcs-el^=pager]>button:not([data-wcs-el]){font-size:13px;color:var(--w-doux);text-decoration:none}
+  @media (max-width:499px){
+    html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:10px}
+    /* titre réduit, « Sélectionner » flottant (icône seule, le texte reste lu à voix haute) */
+    html[data-wcs=collection] :has(>[data-wcs-el=titre]){padding-top:2px}
+    html[data-wcs=collection] [data-wcs-el=titre]{display:contents}
+    html[data-wcs=collection] [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
+    html[data-wcs=collection] [data-wcs-el=titre]+*{margin-top:10px}
+    html[data-wcs=collection] main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
+    html[data-wcs=collection][data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
+    html[data-wcs=collection] [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
+    html[data-wcs] [data-wcs-el=pagerb]{padding-right:58px} /* place du bouton flottant en bas de page */
+    html[data-wcs][data-wcs-g] [data-wcs-el=pagerb]{padding:0 0 0 58px}
+  }
   html[data-wcs] main input,html[data-wcs] [data-wcs-el=panel] input{border-radius:var(--w-r-btn)}
   /* !important : le site écrit ces couleurs dans l'attribut style */
   html[data-wcs] [data-wcs-r]{flex:1;padding:6px 0;opacity:1;text-align:center;font-weight:800;color:var(--w-texte2)!important;background:var(--w-panneau)!important;box-shadow:inset 0 0 0 1.5px var(--rc)}

@@ -871,14 +871,26 @@
   html[data-wcs=collection] main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *){border-radius:var(--w-r-btn)}
   html[data-wcs=collection] main button[aria-haspopup=listbox]:not([data-wcs-el]):not([data-wcs-card] *){border-radius:99px;min-height:38px;padding-left:14px;padding-right:10px;box-shadow:none}
   /* changement de page : deux flèches et « Page 1 / 202 » sur une ligne basse, comme dans WikiUI (le texte du bouton reste lu à voix haute) */
-  html[data-wcs] [data-wcs-el=pager]{justify-content:space-between;padding:0;height:34px}
+  html[data-wcs] [data-wcs-el^=pager]{justify-content:space-between;padding:0;height:34px}
   html[data-wcs=collection] main [data-wcs-el=prev],html[data-wcs=collection] main [data-wcs-el=next]{position:relative;flex:none;display:grid;place-items:center;width:52px;height:34px;padding:0;border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-or);font-size:0}
   html[data-wcs] [data-wcs-el=prev]::before,html[data-wcs] [data-wcs-el=next]::before{content:"‹";position:absolute;inset:0;font:600 22px/30px Inter,sans-serif;text-align:center}
   html[data-wcs=collection] main [data-wcs-el=prev]:disabled,html[data-wcs=collection] main [data-wcs-el=next]:disabled{opacity:.3}
   html[data-wcs] [data-wcs-el=next]::before{content:"›"}
   html[data-wcs] [data-wcs-el=prev]::after,html[data-wcs] [data-wcs-el=next]::after{content:"";position:absolute;inset:-5px 0}
-  html[data-wcs] [data-wcs-el=pager]>button:not([data-wcs-el]){font-size:13px;color:var(--w-doux);text-decoration:none}
-  @media (max-width:499px){html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:12px}}
+  html[data-wcs] [data-wcs-el^=pager]>button:not([data-wcs-el]){font-size:13px;color:var(--w-doux);text-decoration:none}
+  @media (max-width:499px){
+    html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:10px}
+    /* titre réduit, « Sélectionner » flottant (icône seule, le texte reste lu à voix haute) */
+    html[data-wcs=collection] :has(>[data-wcs-el=titre]){padding-top:2px}
+    html[data-wcs=collection] [data-wcs-el=titre]{display:contents}
+    html[data-wcs=collection] [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
+    html[data-wcs=collection] [data-wcs-el=titre]+*{margin-top:10px}
+    html[data-wcs=collection] main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
+    html[data-wcs=collection][data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
+    html[data-wcs=collection] [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
+    html[data-wcs] [data-wcs-el=pagerb]{padding-right:58px} /* place du bouton flottant en bas de page */
+    html[data-wcs][data-wcs-g] [data-wcs-el=pagerb]{padding:0 0 0 58px}
+  }
   html[data-wcs] main input,html[data-wcs] [data-wcs-el=panel] input{border-radius:var(--w-r-btn)}
   /* !important : le site écrit ces couleurs dans l'attribut style */
   html[data-wcs] [data-wcs-r]{flex:1;padding:6px 0;opacity:1;text-align:center;font-weight:800;color:var(--w-texte2)!important;background:var(--w-panneau)!important;box-shadow:inset 0 0 0 1.5px var(--rc)}
