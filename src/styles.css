@@ -1,5 +1,6 @@
   /* couleurs communes (à réutiliser pour les fonds de vue, les finitions…) : --w-or doré (accent) · --w-fond fond de l'interface · --w-panneau fond des panneaux et blocs · --w-bouton fond des boutons · --w-trait bordures · --w-texte texte principal · --w-texte2 texte secondaire clair · --w-doux texte atténué · --w-pale texte discret, légendes · --w-rouge alerte, suppression · --w-vert succès */
-  #wcx{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-texte2:#E6E2DA;--w-doux:#B9B4AA;--w-pale:#8E8A82;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
+  #wcx,html[data-wcs]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-texte2:#E6E2DA;--w-doux:#B9B4AA;--w-pale:#8E8A82;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px}
+  #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:99px;background:rgba(17,19,22,.92);color:var(--w-or);font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px #F5B54455;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #wcx .fabs{pointer-events:none;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:var(--w-ec);z-index:2147483645}
@@ -835,4 +836,63 @@
   #wcx .sbody>.sec:first-child{margin-top:0;border-top:0}
   #wcx .sec>span>small{margin-left:10px;font:500 12px Inter,sans-serif;color:var(--w-pale)}
   #wcx .sheet .rl+.tiers{margin-top:var(--w-ec)}
+  /* ---------- 0.41 : habillage des pages de WikiMasters (13-site.js) : [data-wcs] sur <html>, [data-wcs-el] sur les éléments reconnus ---------- */
+  /* les couleurs du site deviennent celles de WikiUI, seulement dans les zones habillées */
+  html[data-wcs=collection] main,html[data-wcs] [data-wcs-el=panel],html[data-wcs] [data-wcs-el=selbar]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond);--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
+  html[data-wcs=collection] main{background:var(--w-fond);color:var(--w-texte)}
+  /* cartes : notre vignette au-dessus, celle du site invisible dessous mais toujours touchable */
+  .wcx-in,.wcx-in *{pointer-events:none}
+  .wcx-in>.tile{display:block;width:100%;height:100%;content-visibility:visible}
+  html[data-wcs] [data-wcs-card]{isolation:isolate;border-radius:var(--wcs-rad);background:none;box-shadow:none}
+  html[data-wcs] [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in){opacity:0}
+  html[data-wcs] [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){opacity:1;z-index:42;top:2px;right:2px}
+  html[data-wcs] [data-wcs-card] button{padding:4px;color:var(--w-or)}
+  html[data-wcs] [data-wcs-card] button svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1.5px rgba(0,0,0,.75))}
+  html[data-wcs] [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:26px} /* place du vrai bouton favori */
+  .wcx-in>.wlb{position:absolute;left:8%;right:8%;top:42%;padding:3px 5px;border-radius:7px;background:var(--w-or);color:var(--w-fond);font:700 10px/1.2 Inter,sans-serif;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  html[data-wcs] [data-wcs-el=case]>:not([data-wcs-card]):not([class*=size-]){border-radius:var(--wcs-rad)}
+  html[data-wcs] [data-wcs-el=case]>[class*=ring-4],html[data-wcs=echange] [data-wcs-el=case]>[data-wcs-card]~*{box-shadow:0 0 0 2px var(--w-fond),0 0 0 5px var(--w-or)}
+  html[data-wcs=echange] [data-wcs-el=case]{border-width:0;border-radius:var(--wcs-rad);overflow:visible;box-shadow:none}
+  @media (max-width:499px){
+    html[data-wcs] [data-wcs-el=grid]{display:grid;grid-template-columns:repeat(var(--wcs-n,4),minmax(0,1fr));gap:6px}
+    html[data-wcs=collection] [data-wcs-el=grid]{margin:0 -6px}
+    html[data-wcs=collection] [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
+    html[data-wcs] [data-wcs-el=picked]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:5px} /* « Sélectionnées » : toujours 4 de large */
+  }
+  @media (max-width:499px){
+    /* 4 de large : favori et case à cocher du site réduits */
+    html[data-wcs][style*="--wcs-n: 4"] .wcx-in>.wlb{top:30%;font-size:8.5px}
+    html[data-wcs][style*="--wcs-n: 4"] [data-wcs-card] button svg{width:15px;height:15px}
+    html[data-wcs][style*="--wcs-n: 4"] [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:20px}
+    html[data-wcs=collection][style*="--wcs-n: 4"] [data-wcs-el=case]>[class*=size-6]{width:19px;height:19px;top:4px;right:4px}
+  }
+  /* commandes : pilules = options, rectangles arrondis = actions */
+  html[data-wcs=collection] main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *){border-radius:var(--w-r-btn)}
+  html[data-wcs=collection] main button[aria-haspopup=listbox]:not([data-wcs-el]):not([data-wcs-card] *){border-radius:99px;min-height:38px;padding-left:14px;padding-right:10px;box-shadow:none}
+  html[data-wcs] main input,html[data-wcs] [data-wcs-el=panel] input{border-radius:var(--w-r-btn)}
+  /* !important : le site écrit ces couleurs dans l'attribut style */
+  html[data-wcs] [data-wcs-r]{flex:1;padding:6px 0;opacity:1;text-align:center;font-weight:800;color:var(--w-texte2)!important;background:var(--w-panneau)!important;box-shadow:inset 0 0 0 1.5px var(--rc)}
+  html[data-wcs] [data-wcs-r]:not([class*=opacity-50]){color:var(--rt)!important;background:var(--rg)!important;box-shadow:none}
+  html[data-wcs] [data-wcs-el=selbar]{border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait);box-shadow:var(--w-ombre)}
+  html[data-wcs] [data-wcs-el=selbar] button{border-radius:var(--w-r-btn)}
+  /* fenêtre « Échanger avec… » */
+  html[data-wcs] [data-wcs-el=panel]{background:var(--w-fond);border-color:var(--w-trait)}
+  html[data-wcs] [data-wcs-el=head]{padding:calc(10px + var(--wcs-pt,0px)) 12px 10px;border:0}
+  html[data-wcs] [data-wcs-el=head]>button{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:var(--w-r-btn);background:#3A1E22;color:#FFB4B8}
+  html[data-wcs] [data-wcs-el=recap]{display:none}
+  html[data-wcs] [data-wcs-el="recap+"]{background:none;border:0;padding-top:0}
+  html[data-wcs] [data-wcs-el=tabs]{gap:8px;padding:0 12px 10px;border:0}
+  html[data-wcs] [data-wcs-el=tabs]>button{height:34px;padding:0 12px;border:0;border-radius:99px;background:var(--w-panneau);color:var(--w-doux);font-size:13px;font-weight:600}
+  html[data-wcs] [data-wcs-el=tabs]>button[class*=border-b-2]{--color-accent:var(--w-fond);--color-accent-foreground:var(--w-or);background:var(--w-or);color:var(--w-fond)}
+  html[data-wcs] [data-wcs-el=filters]{justify-content:flex-start}
+  html[data-wcs] [data-wcs-el=filters]>div:first-of-type{margin-left:auto}
+  html[data-wcs] [data-wcs-el=filters] button:not([role=option]){height:32px;padding:0 12px;border-radius:99px;font-weight:600}
+  html[data-wcs] [data-wcs-el=filters]>button{border-style:solid;border-color:var(--w-or);color:var(--w-or)}
+  html[data-wcs] [data-wcs-el=filters] button:has([aria-label="Retirer le filtre"]){background:var(--w-or);border-color:var(--w-or);color:var(--w-fond)}
+  html[data-wcs] [data-wcs-el=wb]{border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
+  html[data-wcs] [data-wcs-el=wb] button{border-radius:var(--w-r-btn)}
+  html[data-wcs] [data-wcs-el=body]>div{padding-left:12px;padding-right:12px}
+  html[data-wcs] [data-wcs-el=foot]{padding:10px 12px;border:0;border-radius:0 0 15px 15px;background:var(--w-panneau)}
+  html[data-wcs] [data-wcs-el=foot] button{height:44px;padding:0;border-radius:var(--w-r-btn)}
+  html[data-wcs] [data-wcs-el=foot] button:first-child{background:#2B3038;border-color:transparent}
   /* --- END 0.26 --- */

@@ -1,0 +1,119 @@
+  /* ---------- habillage des pages de WikiMasters ----------
+     WikiUI pose ses vignettes PAR-DESSUS les cartes du site et change l'apparence de la page ; elle ne déplace, ne touche et n'envoie rien.
+     Nos vignettes ne captent aucun toucher : le doigt arrive toujours sur la vraie carte du site.
+     Page ou carte non reconnue = laissée telle quelle. ✕ (UI.off) remet la page d'origine.
+     Repères posés par markSite() : data-wcs sur <html> (page) et data-wcs-… sur les éléments ; les styles sont à la fin de styles.css. */
+  const SITEP = { collection: "la collection", echange: "le choix des cartes" };
+  const siteCols = k => (UI.site && UI.site[k]) === 2 ? 2 : 4; // cartes de large sur téléphone, un choix par page
+  let WCS = null, WCSobs = null, WCSraf = 0, WCSix = null;
+  /* fenêtre « Échanger avec X » : reconnue à son champ de recherche et à son bouton « Envoyer… » */
+  function sitePanel() {
+    for (const p of document.querySelectorAll(".sheet-panel")) if (p.querySelector('input[placeholder^="Rechercher"]') && [...p.lastElementChild.querySelectorAll("button")].some(b => /^Envoyer/.test(b.textContent.trim()))) return p;
+    return null;
+  }
+  function siteZone() {
+    if (UI.off || !document.body) return null;
+    if (/^\/collection\/?$/.test(location.pathname)) { const m = document.querySelector("main"); return m ? ["collection", m] : null; }
+    if (/^\/trades(\/|$)/.test(location.pathname)) { const p = sitePanel(); return p ? ["echange", p] : null; }
+    return null;
+  }
+  const sNum = t => +String(t).replace(/\D/g, "");
+  const sKey = (t, r, a, d) => [t, r, a, d].join("\u0001");
+  /* ce que montre une carte du site ; null si elle n'est pas reconnue */
+  function siteRead(el) {
+    const q = s => [...el.querySelectorAll(s)].find(x => !x.closest(".wcx-in")), h = q("h3"), st = [...el.querySelectorAll("svg.lucide-swords,svg.lucide-shield")].filter(x => !x.closest(".wcx-in"));
+    if (!h || st.length !== 2) return null;
+    const rb = [...el.children].find(x => /^(C|PC|R|SR|UR|L)$/.test(x.textContent.trim())); if (!rb) return null;
+    const t = h.textContent.trim(), im = [...el.querySelectorAll("img[alt]")].find(x => x.alt === t && !x.closest(".wcx-in")), p = h.nextElementSibling;
+    const fav = q('button[aria-label*="favoris"]'), lb = [...el.querySelectorAll('[class*="bg-amber"]')].find(x => !x.closest(".wcx-in") && x.textContent.trim()), lt = lb ? lb.textContent.trim() : "";
+    return { t, r: rb.textContent.trim(), a: sNum(st[0].parentNode.textContent), d: sNum(st[1].parentNode.textContent), cat: p && p.tagName === "P" ? p.textContent.trim() : "",
+      tags: [...el.querySelectorAll('span[class*="rounded-full"]')].filter(x => !x.closest(".wcx-in") && x.style.borderColor).map(x => ({ name: x.textContent.trim(), c: x.style.borderColor })),
+      im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
+  }
+  function siteIndex() {
+    const by = new Map(), ti = new Map();
+    for (const e of all()) { const c = e.card, k = sKey(c.wikipedia_title, rarOf(e), c.atk, c.def); (by.get(k) || by.set(k, []).get(k)).push(e); if (!ti.has(c.wikipedia_title)) ti.set(c.wikipedia_title, c); }
+    return { by, ti };
+  }
+  const hexOf = s => { const m = String(s).match(/[\d.]+/g); return m && m.length > 2 ? "#" + m.slice(0, 3).map(x => Math.round(+x).toString(16).padStart(2, "0")).join("") : "#888888"; };
+  /* l'exemplaire du joueur (à égalité : mêmes étiquettes et même favori que sur la page), sinon une carte dessinée avec ce que montre le site */
+  function siteEntry(s) {
+    const L = (WCSix || (WCSix = siteIndex())).by.get(sKey(s.t, s.r, s.a, s.d));
+    if (L) {
+      const sc = e => (s.star == null || !!e.starred === s.star ? 2 : 0) + (s.tags.every(t => /^\+\d+$/.test(t.name) || (e.tags || []).some(x => x.name === t.name)) ? 1 : 0);
+      const e = L.length > 1 ? L.reduce((x, y) => sc(y) > sc(x) ? y : x) : L[0];
+      return s.star == null || !!e.starred === s.star ? e : Object.assign({}, e, { starred: s.star });
+    }
+    const k = WCSix.ti.get(s.t) || {}; // même article déjà dans la collection : qualité, popularité et prix connus
+    return { id: "", count: 1, starred: !!s.star, snapshot_rarity: s.r, tags: s.tags.filter(t => !/^\+\d+$/.test(t.name)).map(t => ({ id: "", name: t.name, color: hexOf(t.c) })),
+      card: Object.assign({}, k, { id: k.id || "", wikipedia_title: s.t, category: s.cat, rarity: s.r, atk: s.a, def: s.d, image_url: s.src || null, hide_image: false }) };
+  }
+  function siteDress(el, full) {
+    const o = el._wcs || (el._wcs = {}), ours = el.querySelector(":scope>.wcx-in"), s = siteRead(el);
+    if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
+    const k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.tags, !!s.src]);
+    if (ours && o.k === k && !full) return;
+    let h = `<div class="tile">${card(siteEntry(s), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}`;
+    if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
+    o.k = k; if (ours && o.h === h) return; o.h = h;
+    const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
+    if (!ours) el.appendChild(d);
+    el.setAttribute("data-wcs-card", "");
+  }
+  const siteMark = (el, v) => { if (el && el.getAttribute("data-wcs-el") !== v) el.setAttribute("data-wcs-el", v); };
+  /* repères de la page : seulement des attributs, sur les éléments reconnus */
+  function markSite(k, z) {
+    if (k === "collection") {
+      for (const b of z.querySelectorAll('button[class*="rounded-full"]')) if (/^(C|PC|R|SR|UR|L)$/.test(b.textContent.trim())) b.setAttribute("data-wcs-r", b.textContent.trim());
+      const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
+      return;
+    }
+    siteMark(z, "panel");
+    const inp = z.querySelector('input[placeholder^="Rechercher"]'), row = inp.parentNode, H = z.querySelector("h2"); siteMark(row, "search"); siteMark([...row.children].find(x => x !== inp && x.querySelector("button")), "filters");
+    siteMark(z.lastElementChild, "foot");
+    for (const c of z.children) {
+      if (H && c.contains(H)) siteMark(c, "head");
+      else if (c.children.length === 2 && [...c.children].every(x => x.tagName === "BUTTON") && c !== z.lastElementChild) siteMark(c, "tabs");
+      else if (c.querySelector("svg.lucide-arrow-left-right") && !c.querySelector("button,input")) siteMark(c, [...c.querySelectorAll("span")].every(x => /^[^:]+ : \d+ cartes?$/.test(x.textContent.trim())) ? "recap" : "recap+"); // recap+ : contient autre chose (des wikibidous), il reste affiché
+      else if (c.contains(inp)) siteMark(c, "body");
+    }
+    const wb = [...z.querySelectorAll("span,p,label,h3,h4")].find(x => !x.closest(".wcx-in") && /^Wikibidous que /.test(x.textContent.trim())); if (wb) siteMark(wb.closest('[class*="border"]'), "wb");
+    // téléphone : la fenêtre commence tout en haut, son titre passe sous la rangée ◈ WikiUI
+    const f = root && root.querySelector(".fabs"), T = z.querySelector('[data-wcs-el="head"]');
+    if (f && T && H) { const p = parseFloat(z.style.getPropertyValue("--wcs-pt")) || 0, y = Math.round(f.getBoundingClientRect().bottom - 2 - T.getBoundingClientRect().top), n = Math.max(0, Math.min(90, y)); if (Math.abs(n - p) > 1 && z.getAnimations({ subtree: false }).length === 0) z.style.setProperty("--wcs-pt", n + "px"); }
+  }
+  function siteScan(full) {
+    const Z = siteZone(), k = Z ? Z[0] : "", de = document.documentElement;
+    if (!Z || (WCS && WCS.z !== Z[1])) siteOff(); if (!Z) return;
+    if (!document.getElementById("wcx-site")) siteStyle();
+    if (de.getAttribute("data-wcs") !== k) de.setAttribute("data-wcs", k);
+    WCS = { k, z: Z[1] };
+    if (de.style.getPropertyValue("--wcs-n") !== String(siteCols(k))) de.style.setProperty("--wcs-n", siteCols(k));
+    if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
+    markSite(k, Z[1]);
+    const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
+    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (!p || (k === "echange" ? p.tagName !== "BUTTON" : !p.classList.contains("group"))) continue; S.add(el); { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } siteMark(p, "case"); }
+    for (const el of S) try { siteDress(el, full); } catch (e) { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); }
+    fabX();
+  }
+  /* surveille la page tant qu'on est sur une page habillée : l'habillage est posé avant que le site n'affiche ses nouvelles cartes */
+  const sitePath = () => !UI.off && /^\/(collection|trades)(\/|$)/.test(location.pathname);
+  function siteWatch() {
+    if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
+    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => m.target.closest && m.target.closest("#wcx,.wcx-in"))) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
+  }
+  function siteOff() {
+    if (!WCS) return; WCS = null;
+    for (const x of document.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.remove(); }
+    for (const a of ["data-wcs-card", "data-wcs-el", "data-wcs-r"]) for (const x of document.querySelectorAll(`[${a}]`)) { x.removeAttribute(a); x.style.removeProperty("--wcs-pt"); }
+    document.documentElement.removeAttribute("data-wcs"); document.documentElement.style.removeProperty("--wcs-n"); fabX();
+  }
+  /* les styles des cartes, recopiés pour nos vignettes posées dans la page : même force que dans WikiUI (:is garde le poids de #wcx) */
+  function siteStyle() {
+    let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
+    const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}html[data-wcs]{--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+  }
+  const siteBtn = () => WCS && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>` : "";
+  let WCSdirty = false; const siteDirty = () => { WCSdirty = true; }; // collection, prix, réglages ou design changés
+  setInterval(() => { if (!root || !dbReady || document.hidden) return; if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);
