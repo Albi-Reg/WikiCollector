@@ -112,7 +112,6 @@
   @keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   #wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:var(--w-r-bande);background:#2A2414;color:var(--w-or);font:600 12px/1.4 Inter,sans-serif}
-  #wcx .tile .kp.lk{background:#2A2414;color:var(--w-or);position:absolute;left:8%;right:8%;top:40%;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.5)}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}
   #wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
   #wcx .tnew{display:flex;gap:var(--w-ec);margin-top:0}
@@ -417,7 +416,6 @@
   #wcx .cd.i-full .nm{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);margin-top:auto}
   #wcx .cd::before,#wcx .cd::after{border-radius:inherit}
   #wcx .pp,#wcx .sh{-webkit-mask-image:-webkit-radial-gradient(white,black);isolation:isolate}
-  #wcx .tile .kp.lk{margin:0}
   /* fiche : tuiles */
   #wcx .fmore .pmx{position:relative}
   #wcx .fmore .pmx em{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:600 22px Inter,sans-serif;font-style:normal;color:#5A5F68}
@@ -579,7 +577,10 @@
   #wcx .cd .scr.s2{background:linear-gradient(rgba(0,0,0,.28),transparent 18%,transparent 32%,rgba(0,0,0,.6) 52%,rgba(0,0,0,.88))}
   #wcx .cd.i-full:not(.sc-0) .nm{text-shadow:0 1px .25em rgba(0,0,0,.75)}
   #wcx .cd.i-full:not(.sc-0) .ca{color:#fff;text-shadow:0 1px .2em rgba(0,0,0,.8)}
-  #wcx .cd.i-full:not(.sc-0) .tg i{background:color-mix(in srgb,var(--c) 34%,rgba(17,19,22,.62));color:#fff}
+  /* étiquettes sur fond sombre (full art, papier foncé : .dk) : pilule claire, texte et emoji foncés restent lisibles */
+  #wcx .cd.i-full:not(.sc-0) .tg i.more{color:#fff}
+  #wcx .cd.i-full:not(.sc-0) .tg i:not(.more):not(.dt):not(.ei),#wcx .cd.dk .tg i:not(.more):not(.dt):not(.ei){background:color-mix(in srgb,var(--c) 28%,#F4F1EA);color:#1B1A17;text-shadow:none}
+  #wcx .cd.i-full:not(.sc-0) .tg i.ei,#wcx .cd.dk .tg i.ei{background:#F4F1EA;border-radius:50%;padding:.12em}
   #wcx .cd.i-full:not(.sc-0) .tg b,#wcx .cd.i-full:not(.sc-0) .tg span{text-shadow:0 1px .2em rgba(0,0,0,.7)}
   /* pilule booster aux couleurs de « ◈ WikiUI » */
   #wcx .views .chip.bst{background:rgba(17,19,22,.92);color:var(--w-or);border-color:transparent;box-shadow:inset 0 0 0 1px #F5B54488,0 2px 8px rgba(0,0,0,.35)}
@@ -780,4 +781,17 @@
   #wcx .ced .thpr{margin-top:var(--w-ec);align-items:center}
   #wcx .finn .ic{flex:none}
   #wcx .fstyle .chip.fp small{opacity:.7;font-size:10px}
+  /* titres : jambages (g, y, q) jamais rognés ; titre réduit sur 2 lignes : interligne au pixel, sinon une 3e ligne dépasse */
+  #wcx .cd .nm{padding-bottom:.14em;margin-bottom:-.14em}
+  #wcx .cd .nm.ns{line-height:1.2;line-height:round(up,1.12em,1px);padding-bottom:0;margin-bottom:0}
+  /* fenêtre « En vente » */
+  #wcx .sheet.sls{display:flex;flex-direction:column;overflow:hidden}
+  #wcx .slb{overflow-y:auto;display:flex;flex-direction:column;gap:var(--w-ec);padding:2px}
+  #wcx .slr{display:flex;align-items:center;gap:12px;flex:none}
+  #wcx .slr .tile{flex:none;width:64px}
+  #wcx .slt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font:13px/1.35 Inter,sans-serif;color:var(--w-texte2)}
+  #wcx .slt b{color:var(--w-texte);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #wcx .slt span{color:var(--w-or)}
+  #wcx .slt small{color:var(--w-doux);font-size:12px}
+  #wcx .slr .btn{flex:none}
   /* --- END 0.26 --- */

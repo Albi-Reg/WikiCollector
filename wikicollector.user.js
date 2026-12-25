@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.37.0
+// @version      0.38.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -284,8 +284,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function absorbCollection(json, replaceAll) {
     const list = (json && json.collection) || [];
     if (replaceAll) DB = {};
-    for (const e of list) if (e && e.id && e.card) DB[e.id] = slim(e);
-    saveCards();
+    for (const e of list) if (e && e.id && e.card) putCard(e);
+    saveCards(); saveAside();
     return list.length;
   }
   function pickAvg(o) {
@@ -348,19 +348,17 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const u = uid(); if (!u) return;
     try { const t = await rest("GET", `tags?select=*&user_id=eq.${u}&order=name.asc`, null, "return=representation"); if (Array.isArray(t)) { TAGS = t; store("tags", TAGS); } } catch (e) {}
   }
-  /* exemplaires que le serveur refuse de modifier (403) : en vente aux enchères, d'après Gabriel (13/12) */
-  let LOCKED = load("locked", {}), TUSE = load("tuse", {}); // TUSE : dernière pose de chaque étiquette depuis WikiUI
-  const isLocked = id => !!LOCKED[id];
+  let TUSE = load("tuse", {}); // TUSE : dernière pose de chaque étiquette depuis WikiUI
+  /* exemplaire que le serveur refuse de modifier (403) : en vente aux enchères, d'après Gabriel (13/12) → mis dans la réserve (06-vente.js) */
   function lockGuard(ids, err) {
     if (err && err.status === 403) {
-      if (ids.length === 1) { LOCKED[ids[0]] = Date.now(); store("locked", LOCKED); return new Error("🔒 Exemplaire verrouillé par WikiMasters, sans doute en vente aux enchères : impossible de le modifier pour l'instant."); }
+      if (ids.length === 1 && !onSale(ids[0]) && saleStart(ids[0], null)) return new Error("🔒 Refusé par WikiMasters : sans doute en vente. " + (DB[ids[0]] ? "Notée dans « En vente »." : "Rangée dans « En vente »."));
       return new Error("🔒 WikiMasters a refusé : au moins un des exemplaires choisis est verrouillé (en vente aux enchères ?).");
     }
     return err;
   }
-  function unlock(ids) { let ch = false; for (const id of ids) if (LOCKED[id]) { delete LOCKED[id]; ch = true; } if (ch) store("locked", LOCKED); }
   async function setTag(ucIds, tag, on) {
-    try { await setTag0(ucIds, tag, on); unlock(ucIds); } catch (e) { throw lockGuard(ucIds, e); }
+    try { await setTag0(ucIds, tag, on); } catch (e) { throw lockGuard(ucIds, e); }
   }
   async function setTag0(ucIds, tag, on) {
     if (on) { TUSE[tag.id] = Date.now(); store("tuse", TUSE); }
@@ -393,7 +391,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return j;
   }
   async function setStar(id, on) {
-    try { await rest("PATCH", `user_cards?id=eq.${id}`, { starred: on }); unlock([id]); } catch (e) { throw lockGuard([id], e); }
+    try { await rest("PATCH", `user_cards?id=eq.${id}`, { starred: on }); } catch (e) { throw lockGuard([id], e); }
     if (DB[id]) { DB[id].starred = on; saveCards(); }
   }
 
@@ -551,7 +549,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (price == null) { const m = msg.match(/(\d[\d\s\u202f\u00a0]*)\s*wikibidou/i); if (m) price = +m[1].replace(/\D/g, ""); }
       MKT[key] = { t, cid: d.card_id || n.card_id || d.user_card_id || null, price: price == null ? null : +price, at, ti: d.card_title || d.title || null };
       ch = true;
-      if (/auction_unsold/.test(t)) { const cid = MKT[key].cid; let u = false; for (const id of Object.keys(LOCKED)) { const e = DB[id]; if (id === cid || e && e.card.id === cid) { delete LOCKED[id]; u = true; } } if (u) store("locked", LOCKED); } // carte rendue : plus en vente
+      if (/auction_unsold/.test(t)) { const cid = MKT[key].cid; let u = false; for (const [id, x] of sales()) if ((id === cid || x.e.card.id === cid) && at > x.at) { saleBack(id); u = true; } if (u) { saveCards(); saveAside(); } } // carte rendue : de retour dans la collection
     }
     if (!ch) return;
     const ks = Object.keys(MKT).sort((a, b) => MKT[b].at - MKT[a].at); for (const k of ks.slice(400)) delete MKT[k]; // les 400 plus récentes
@@ -588,12 +586,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
-      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); } }).catch(() => {});
+      if (/\/api\/marketplace\/mine(\?|$)/.test(url)) p.then(r => r.clone().json()).then(j => { if (j && j.maxConcurrentAuctions != null) { ACC = ACC || {}; ACC.auc = { n: j.sellingCount || 0, max: j.maxConcurrentAuctions, at: Date.now() }; store("acct", ACC); if (!ACC.auc.n) { let u = false; for (const [, x] of sales()) if (Date.now() - x.at > 6e4 && saleEnd(x) > Date.now()) { x.fin = Date.now() - SALEPAD - 1; u = true; } if (u) saveAside(); } } }).catch(() => {}); // aucune enchère en cours : les ventes notées sont terminées
       if (/\/api\/notifications(\?|$)/.test(url)) p.then(r => r.clone().json()).then(absorbNotifs).catch(() => {});
       { const ms = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/sales(?:\?.*rarity=([A-Z]+))?/); if (ms) p.then(r => r.clone().json()).then(j => { absorbSales(ms[1], ms[2], j); if (UI.open) render(); }).catch(() => {}); }
       if (/\/api\/marketplace(\?|$)/.test(url) && String((init && init.method) || (input && input.method) || "GET").toUpperCase() === "POST") { // mise aux enchères faite sur le site : exemplaire verrouillé tout de suite
-        let cid = null; try { cid = JSON.parse(init && init.body || "{}").card_id; } catch (e) {}
-        p.then(r => { if (r.ok && cid) { LOCKED[cid] = Date.now(); store("locked", LOCKED); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } toast("🔒 Mise en vente notée dans WikiUI"); if (UI.open) render(); } }).catch(() => {});
+        let cid = null, dur = 0; try { const b = JSON.parse(init && init.body || "{}"); cid = b.card_id; dur = +b.duration_minutes || 0; } catch (e) {}
+        p.then(r => { if (r.ok && cid) { const ok = saleStart(cid, dur ? Date.now() + dur * 6e4 : null); if (ACC && ACC.auc) { ACC.auc.n++; store("acct", ACC); } if (ok) toast("🔒 Rangée dans « En vente »" + (dur ? "\n" + saleTime(ASIDE[cid]) : "")); if (UI.open) render(); } }).catch(() => {});
       }
       if (/\/api\/packs\/open(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(absorbPack).catch(() => {});
@@ -609,6 +607,73 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return p;
   };
 
+  /* ---------- cartes en vente ou parties (0.38) ----------
+     Une carte en vente ou partie n'est plus dans DB (la collection) : elle attend dans la RÉSERVE, avec ses étiquettes.
+     ASIDE[id] = { e, at, k, fin, part } : k « sale » (en vente, fin = heure de fin ou null si inconnue) ou « gone » (partie, gardée 30 jours au cas où elle reviendrait).
+     part = un exemplaire parmi plusieurs : la carte reste aussi dans la collection.
+     La liste de WikiMasters fait foi : settle() range chaque carte après une synchro. Aucune requête en plus. */
+  let ASIDE = load("aside", {}), saleSheet = false;
+  const SALEPAD = 10 * 60e3; // le site met un moment à conclure une enchère
+  const saleEnd = x => (x.fin || x.at + 864e5) + SALEPAD; // fin inconnue : 24 h au plus
+  const onSale = id => { const x = ASIDE[id]; return !!x && x.k === "sale" && !x.part && Date.now() < saleEnd(x); };
+  const sales = () => Object.entries(ASIDE).filter(([, x]) => x.k === "sale").sort((a, b) => saleEnd(a[1]) - saleEnd(b[1]));
+  const saleDue = () => sales().some(([, x]) => saleEnd(x) < Date.now() && saleEnd(x) > (META.syncedAt || 0)); // une enchère s'est terminée depuis la dernière synchro
+  function saveAside() {
+    const G = Object.keys(ASIDE).filter(id => ASIDE[id].k === "gone").sort((a, b) => ASIDE[b].at - ASIDE[a].at);
+    G.forEach((id, i) => { if (i >= 400 || Date.now() - ASIDE[id].at > 30 * 864e5) delete ASIDE[id]; });
+    store("aside", ASIDE);
+  }
+  /* carte lue sur WikiMasters : dans la collection, sauf si elle est en vente */
+  function putCard(e) {
+    const s = slim(e); if (onSale(s.id)) { ASIDE[s.id].e = s; return false; }
+    if (ASIDE[s.id] && !ASIDE[s.id].part) delete ASIDE[s.id];
+    DB[s.id] = s; return true;
+  }
+  function saleStart(id, fin) {
+    const e = DB[id] || (ASIDE[id] && ASIDE[id].e); if (!e) return false;
+    const part = (e.count || 1) > 1; ASIDE[id] = { e, at: Date.now(), k: "sale", fin: fin || null }; if (part) ASIDE[id].part = true; else delete DB[id];
+    saveCards(); saveAside(); return true;
+  }
+  function saleBack(id) {
+    const x = ASIDE[id]; if (!x) return; delete ASIDE[id]; if (x.part || DB[id]) return;
+    if (TAGS.length) x.e.tags = (x.e.tags || []).filter(t => TAGS.some(g => g.id === t.id)); // étiquettes supprimées entre-temps
+    DB[id] = x.e;
+  }
+  /* have : identifiants que WikiMasters dit être à toi */
+  function settle(have) {
+    const now = Date.now(), r = { gone: 0, sold: 0, back: 0 };
+    for (const id of Object.keys(DB)) if (!have.has(id)) { ASIDE[id] = { e: DB[id], at: now, k: "gone" }; delete DB[id]; r.gone++; }
+    for (const [id, x] of Object.entries(ASIDE)) {
+      if (x.k === "sale" && now < saleEnd(x)) continue;
+      if (x.part) delete ASIDE[id];
+      else if (have.has(id)) { saleBack(id); r.back++; }
+      else if (x.k === "sale") { x.k = "gone"; x.at = now; r.sold++; }
+    }
+    saveAside(); return r;
+  }
+  const saleTime = x => {
+    const t = x.fin || 0; if (saleEnd(x) < Date.now()) return "Terminée, à vérifier";
+    if (!t) return "Fin inconnue";
+    const d = new Date(t), h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return t < Date.now() ? "Se termine" : "Fin " + (d.toDateString() === new Date().toDateString() ? "" : `le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} `) + "à " + h;
+  };
+  function saleSheetHTML() {
+    const L = sales();
+    return `<div class="scrim" data-a="salesx"></div><div class="sheet float sls"><div class="grab"></div><h4>En vente · ${L.length}</h4>
+      <div class="slb">${L.map(([id, x]) => { const p = priceOf(x.e); return `<div class="slr"><div class="tile">${card(x.e, true)}</div><div class="slt"><b>${esc(x.e.card.wikipedia_title)}</b><span>${saleTime(x)}</span><small>${p ? `prix moyen ${nf(p.avg)} W` : "prix moyen inconnu"}${x.part ? " · un exemplaire sur " + x.e.count : ""}</small></div><button class="btn ghost" data-a="saleback" data-id="${id}">${x.part ? "Retirer" : "Remettre"}</button></div>`; }).join("")}</div>
+      <p class="sm">Vendue, une carte disparaît à la synchro. Invendue, elle revient dans ta collection avec ses étiquettes. « ${L.every(([, x]) => x.part) ? "Retirer" : "Remettre"} » sert si WikiUI s'est trompée.</p>
+      <div class="row end"><button class="btn ghost" data-a="salesx">Fermer</button><button class="btn" data-a="sync">Vérifier maintenant</button></div></div>`;
+  }
+  /* cadenas d'avant la 0.38 : les récents vont dans la réserve, les autres sont triés à la première synchro */
+  function saleMigrate() {
+    const old = load("locked", null); if (!old) return false;
+    let n = 0; for (const [id, at] of Object.entries(old)) { n++; if (Date.now() - at < 864e5 && saleStart(id, null)) ASIDE[id].at = at; }
+    saveAside(); try { localStorage.removeItem(K + "locked"); } catch (e) {}
+    if (n) { META.syncedAt = 0; saveMeta(); } return n > 0;
+  }
+  /* file de prix : les cartes parties en sortent d'elles-mêmes */
+  function qClean() { if (!dbReady || !QUEUE.length || !all().length) return; const Q = QUEUE.filter(id => DB[id]); if (Q.length !== QUEUE.length) { QUEUE = Q; saveQ(); } }
+
   /* ---------- synchronisation : mêmes pages que le site, une à une, à ta demande ---------- */
   let syncing = null;
   /* pendant la synchro, seul le bandeau d'état est mis à jour : on ne recrée pas les zones qui défilent (sinon Safari iPhone les fige) */
@@ -621,44 +686,28 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* synchro rapide : s'arrête dès que deux pages d'affilée ne contiennent rien de nouveau.
      synchro complète : relit tout, et retire les cartes vendues ou recyclées. */
   const sig = e => [e.count, e.starred, (e.tags || []).map(t => t.id).sort().join(",")].join("|");
-  /* cartes achetées aux enchères : WikiMasters leur donne un nouvel identifiant ; l'ancienne entrée restait en double.
-     Après une synchro rapide, les « jumelles » non relues (même carte, même rareté qu'une carte relue) sont vérifiées
-     en une seule requête et retirées si elles ne t'appartiennent plus. */
-  async function staleTwins(seen) {
-    const key = e => e.card.id + "|" + rarOf(e), seenKeys = new Set([...seen].map(id => DB[id]).filter(Boolean).map(key));
-    const sus = all().filter(e => !seen.has(e.id) && seenKeys.has(key(e))).map(e => e.id);
-    if (!sus.length) return 0;
-    try {
-      const me = uid(), keep = new Set();
-      for (const part of chunks(sus, 80)) { const r = await rest("GET", `user_cards?select=id,user_id&id=in.(${part.join(",")})`, null, "return=representation"); for (const x of r || []) if (!me || x.user_id === me) keep.add(x.id); }
-      let n = 0; for (const id of sus) if (!keep.has(id)) { delete DB[id]; n++; }
-      return n;
-    } catch (e) { return 0; }
-  }
   /* cartes vendues, recyclées ou parties : la synchro rapide ne lit que les cartes récentes et ne voit pas les départs.
-     On relit la liste des identifiants de TES cartes (colonne id seulement, 1000 par page) et on retire celles qui n'y sont plus.
-     Rien n'est retiré si une page échoue ou si la liste paraît incomplète. */
-  const onSale = id => LOCKED[id] && Date.now() - LOCKED[id] < 7 * 864e5; // mis en vente il y a moins de 7 jours : gardé avec 🔒
+     On relit la liste des identifiants de TES cartes (colonne id seulement, 1000 par page) et settle() (06-vente.js) range celles qui n'y sont plus.
+     Rien ne bouge si une page échoue ou si la liste paraît incomplète : le message de fin le dit. */
   async function sweepGone(seen) {
-    const me = uid(); if (!me) return 0;
+    const me = uid(); if (!me) throw new Error("compte pas encore reconnu.");
     const have = new Set(seen);
-    for (let off = 0; off < 100000; off += 1000) {
-      if (syncing) { syncing.page = "vérif. " + (off / 1000 + 1); syncUI(); }
+    for (let off = 0, first = 0, n = 1; off < 100000; n++) { // on avance du nombre reçu : le serveur peut en donner moins de 1000 par page
+      if (syncing) { syncing.page = "vérif. " + n; syncUI(); }
       const r = await rest("GET", `user_cards?select=id&user_id=eq.${me}&order=id&limit=1000&offset=${off}`, null, "return=representation");
-      if (!Array.isArray(r)) return 0;
+      if (!Array.isArray(r)) throw new Error("réponse illisible.");
       for (const x of r) have.add(x.id);
-      if (r.length < 1000) break;
+      first = first || r.length; off += r.length; if (!r.length || r.length < first) break;
       await new Promise(res => setTimeout(res, 300));
     }
-    const ids = Object.keys(DB), gone = ids.filter(id => !have.has(id) && !onSale(id));
-    if (!have.size || gone.length > ids.length * 0.3) return 0; // garde-fou : réponse anormale, on ne touche à rien
-    for (const id of gone) delete DB[id];
-    return gone.length;
+    const ids = Object.keys(DB), gone = ids.filter(id => !have.has(id)).length;
+    if (!have.size || gone > ids.length * 0.3) throw new Error("liste incomplète."); // garde-fou : réponse anormale
+    return settle(have);
   }
   async function sync(full) {
     if (syncing || !dbReady) return;
     full = full || !Object.keys(DB).length;
-    syncing = { page: 0, n: 0, full }; render();
+    syncing = { page: 0, n: 0, full }; saleSheet = false; render();
     const fresh = full ? {} : null, seen = new Set(); let calm = 0, changed = 0;
     try {
       for (let page = 0; page < 300; page++) {
@@ -670,19 +719,22 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         let news = 0;
         for (const e of list) {
           if (!e || !e.id || !e.card) continue;
-          const s2 = slim(e); if (!DB[e.id] || sig(DB[e.id]) !== sig(s2)) news++;
-          seen.add(e.id); if (full) fresh[e.id] = s2; else DB[e.id] = s2;
+          seen.add(e.id); if (full) { fresh[e.id] = e; continue; }
+          const o = DB[e.id]; if (putCard(e) && (!o || sig(o) !== sig(DB[e.id]))) news++;
         }
         changed += news; syncing.n += list.length;
         if (list.length < 50) break;
         if (!full) { calm = news ? 0 : calm + 1; if (calm >= 2) break; }
         await new Promise(res => setTimeout(res, 900)); // rythme d'un humain qui fait défiler
       }
-      if (full) { for (const id of Object.keys(DB)) if (!fresh[id] && onSale(id)) fresh[id] = DB[id]; DB = fresh; }
-      else { let gone = 0; try { gone = await sweepGone(seen); } catch (e) { gone = await staleTwins(seen); } if (gone) { changed += gone; } }
-      saveCards();
+      let R = null, bad = "";
+      if (full) { for (const e of Object.values(fresh)) putCard(e); R = settle(seen); }
+      else { try { R = await sweepGone(seen); } catch (e) { bad = e.message || "erreur réseau."; } }
+      saveCards(); saveAside();
       META.syncedAt = Date.now(); if (full) META.fullAt = Date.now(); META.total = Object.keys(DB).length; saveMeta();
-      toast(full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour");
+      const nb = (n, a) => `${nf(n)} ${a.replace(/~/g, n > 1 ? "s" : "")}`, X = R ? [R.sold && nb(R.sold, "vendue~"), R.gone && nb(R.gone, "partie~"), R.back && nb(R.back, "de retour")].filter(Boolean).join(" · ") : "";
+      if (bad) toast("✕ Cartes vendues pas vérifiées : " + bad + "\nRecharge la page WikiMasters puis relance la synchro.", 7000);
+      else toast((full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour") + (X ? "\n" + X : ""), X ? 4000 : 0);
     } catch (e) { toast(`✕ ${full ? "Synchro complète" : "Synchro"} interrompue page ${syncing.page} : ${e.message || "erreur réseau."}${full ? " Ta collection n'a pas été remplacée : relance-la (appui long sur ⟳)." : ""}`, 7000); }
     syncing = null; render();
   }
@@ -964,7 +1016,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* doublons : exemplaires en trop d'une même carte (on garde le meilleur) + exemplaires ×2 et plus */
   const dkey = e => e.card.id + "|" + rarOf(e); // doublon = même carte ET même rareté
   function dupInfo() {
-    const by = new Map(); for (const e of all()) { if (isLocked(e.id)) continue; const k = dkey(e); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+    const by = new Map(); for (const e of all()) { const k = dkey(e); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
     const extra = new Set(), multi = new Set(), keep = new Set(), members = new Set(), rank = e => [e.starred ? 1 : 0, RAR.indexOf(rarOf(e)), e.is_shiny ? 1 : 0, -(Date.parse(e.obtained_at) || 0)];
     for (const g of by.values()) { if (g.length > 1) { g.sort((a, b) => { const A = rank(a), B = rank(b); for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) return B[i] - A[i]; return 0; }); g.slice(1).forEach(e => extra.add(e.id)); keep.add(g[0].id); g.forEach(e => members.add(e.id)); } }
     for (const e of all()) if ((e.count || 1) > 1) multi.add(e.id);
@@ -1053,9 +1105,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? lk.big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
     const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
-    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
+    return `<div class="cd r-${r} f-${fin}${lum(lk.fond.ink) > 0.5 ? " dk" : ""}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
       ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
-      ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
+      ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm${LY.ns !== 1 ? " ns" : ""}"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini, z.tstyle)}
       ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em>${LOGO}</em></i>` : ""}</div>`}
@@ -1069,7 +1121,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
     for (const t of TAGS) used.set(t.id, Object.assign({}, used.get(t.id), t));
     const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const has = t => ids.length && ids.every(id => (DB[id].tags || []).some(x => x.id === t.id));
+    const has = t => ids.length && ids.every(id => ((DB[id] || {}).tags || []).some(x => x.id === t.id));
     const f = (tagSheet.q || "").toLowerCase();
     return `<div class="scrim" data-a="tagx"></div><div class="sheet tsh${ficheId ? "" : " float"}"><div class="grab"></div>
       <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
@@ -1124,8 +1176,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     }
     if (actSheet.mode === "recycle") {
       const dv = cur().dup, KP = dv ? dupInfo().keep : null, multi = dv ? sel.filter(e => !e.starred && (e.count || 1) > 1).length : 0, kept = KP ? sel.filter(e => !e.starred && KP.has(e.id)).length : 0;
-      const lk = sel.filter(e => !e.starred && isLocked(e.id)).length;
-      const ok = sel.filter(e => !e.starred && !isLocked(e.id) && !(dv && (e.count || 1) > 1) && !(KP && KP.has(e.id))), fav = sel.filter(e => e.starred).length, by = {};
+      const ok = sel.filter(e => !e.starred && !(dv && (e.count || 1) > 1) && !(KP && KP.has(e.id))), fav = sel.filter(e => e.starred).length, by = {};
       ok.forEach(e => { const r = rarOf(e); by[r] = (by[r] || 0) + 1; });
       const all0 = ok.length; ok.splice(RMAX); for (const r in by) delete by[r]; ok.forEach(e => { const r = rarOf(e); by[r] = (by[r] || 0) + 1; }); // WikiMasters : 100 exemplaires au plus par envoi
       const hi = (by.L || 0) + (by.UR || 0) + (by.SR || 0);
@@ -1133,7 +1184,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         <p class="big"><b>${ok.length}</b> carte${ok.length > 1 ? "s" : ""} seront recyclées${all0 > ok.length ? ` (sur ${all0})` : ""}${fav ? `, ${fav} en favori exclue${fav > 1 ? "s" : ""}` : ""}.</p>
         ${all0 > ok.length ? `<p class="sm">WikiMasters accepte ${RMAX} cartes par envoi : les ${all0 - ok.length} autres restent sélectionnées, touche à nouveau « Recycler » pour elles.</p>` : ""}
         <div class="row">${RAR.filter(r => by[r]).reverse().map(r => `<span class="chip">${RN[r]} : ${by[r]}</span>`).join("")}</div>
-        ${lk ? `<p class="sm">🔒 ${lk} exemplaire${lk > 1 ? "s" : ""} verrouillé${lk > 1 ? "s" : ""} (en vente ?) exclu${lk > 1 ? "s" : ""}.</p>` : ""}
         ${kept ? `<p class="sm">${kept} exemplaire${kept > 1 ? "s" : ""} « Gardé » exclu${kept > 1 ? "s" : ""} : il en reste toujours un de chaque carte.</p>` : ""}
         ${multi ? `<p class="warn">${multi} carte${multi > 1 ? "s" : ""} en plusieurs exemplaires (×2 et plus) ignorée${multi > 1 ? "s" : ""} : on ne sait pas encore si le recyclage en retire un seul ou tous. Recycle-les à la main sur WikiMasters.</p>` : ""}
         ${hi ? `<p class="warn">Attention : ${hi} carte${hi > 1 ? "s" : ""} Super rare, Ultra rare ou Légendaire dans le lot.</p>` : ""}
@@ -1164,7 +1214,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.37.0";
+  const APPV = "0.38.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1197,7 +1247,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const ic = viewIcon(x), mode = x.disp || UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
     return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
   }
-  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${isLocked(e.id) ? `<i class="kp lk">🔒 En vente ?</i>` : ""}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
+  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
   // en vue regroupée, la sélection « tout » ne prend que les cartes des groupes dépliés
   function openOnly(v, arr) { if (v.group === "none") return arr; const ids = new Set(), out = []; for (const [t, a, k] of groupsFor(v, arr)) if (!t || (v.open || []).includes(k)) for (const e of a) if (!ids.has(e.id)) { ids.add(e.id); out.push(e); } return out; }
   function selPatch(id) {
@@ -1218,7 +1268,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return "";
   }
   let lastFiche = null;
-  const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${thSheet ? thSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}${ficheId && FED && FED.add ? feAddHTML() : ""}`;
+  const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${thSheet ? thSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}${saleSheet ? saleSheetHTML() : ""}${ficheId && FED && FED.add ? feAddHTML() : ""}`;
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
   let locked = null;
   function lockPage(on) {
@@ -1235,6 +1285,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function restoreScroll(list, skipLay) { for (const [sel, i, l, t, lay] of list) { if (lay && skipLay) continue; let x; try { x = document.querySelectorAll(sel)[i]; } catch (e) {} if (x && (x.scrollLeft !== l || x.scrollTop !== t)) { x.scrollLeft = l; x.scrollTop = t; } } }
   function render() {
     if (!root) return;
+    qClean(); if (qMode && !QUEUE.length) qMode = false;
+    if (dbReady && UI.open && ficheId && !DB[ficheId]) { ficheId = (qMode && QUEUE[0]) || null; tagSheet = thSheet = null; } // carte partie pendant que sa fiche était ouverte
+    if (saleSheet && !sales().length) saleSheet = false;
     if (!ficheId) FED = null; // l'édition de la fiche s'arrête quand on la quitte
     edSync();
     const SNAP = UI.open ? snapScroll() : [];
@@ -1273,7 +1326,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
         <button class="ic xr" data-a="close" aria-label="Revenir à WikiMasters">✕</button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div></div>
+      <div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${(n => n ? `<button class="chip qchip" data-a="sales">🔒 En vente · ${n}</button>` : "")(sales().length)}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div></div>
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         G.map(([t, arr, k, shown, gp, gps], gi) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `${virt ? vGrid(gi, v) : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>`}${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
       ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
@@ -1645,7 +1698,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return `<div class="fiche${qMode ? " qm" : ""}${ed ? " ed" : ""}">
       ${pm ? `<div class="qbar pk"><b>Pack${PACK.n > 1 ? " " + PACK.n : ""}</b><span>carte ${i + 1} / ${L.length}${PACK.left != null ? ` · ${PACK.left} pack${PACK.left > 1 ? "s" : ""} restant${PACK.left > 1 ? "s" : ""}` : ""}</span><button class="chip" data-a="packquit">Terminer</button></div>` : ""}
       ${qMode ? `<div class="qbar"><b>₩ File de prix</b><span>${i + 1} / ${QUEUE.length}${p._checked ? " · déjà vérifiée " + ago(p._checked) : ""}</span><button class="chip" data-a="qskip">Passer</button><button class="chip" data-a="qquit">Quitter</button></div>` : ""}
-      ${isLocked(e.id) ? `<div class="lkb">🔒 Verrouillée par WikiMasters, sans doute en vente aux enchères : étiquettes, favori et recyclage refusés pour l'instant.</div>` : ""}
+      ${ASIDE[e.id] && ASIDE[e.id].part ? `<div class="lkb">🔒 Un de tes ${e.count} exemplaires est en vente. ${saleTime(ASIDE[e.id])}.</div>` : ""}
       ${ed ? `<div class="fscr">${main}<p class="sm fhelp">Touche un bouton ou une info pour le déplacer ou le retirer.</p></div>` : main}
       <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
         <button class="back" data-a="${pm ? "packquit" : "fichex"}">${pm ? "Collection" : qMode ? "Quitter la file" : "Retour"} <small>${i + 1}/${L.length}</small></button>
@@ -1973,7 +2026,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     else { const d = el && el.dataset || {}; let q = `[data-a="${a}"]`; if (d.v) q += `[data-v="${CSS.escape(d.v)}"]`; if (d.k) q += `[data-k="${CSS.escape(d.k)}"]`; const b = root.querySelector(q); if (b && b.getAttribute("aria-expanded") !== "false" && !b.classList.contains("f")) t = b.nextElementSibling; }
     if (t && !t.matches(".sec,.gh,.finfo")) { t.classList.remove("wan"); void t.offsetWidth; t.classList.add("wan"); }
   }
-  const SWAP = ["selacts", "tagsheet", "thsheet", "actmode", "actback", "feadd"]; // actions qui ouvrent une fenêtre, parfois à la place d'une autre
+  const SWAP = ["selacts", "tagsheet", "thsheet", "actmode", "actback", "feadd", "sales"]; // actions qui ouvrent une fenêtre, parfois à la place d'une autre
   function act(a, el) {
     const old = SWAP.includes(a) && root ? root.querySelector(".lay>.sheet") : null, r = act0(a, el);
     try {
@@ -1985,10 +2038,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function act0(a, el) {
     let v = cur();
     switch (a) {
-      case "open": UI.open = true; saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && Date.now() - (META.syncedAt || 0) > 15 * 60e3) setTimeout(() => sync(false), 600); break;
-      case "close": UI.open = false; ficheId = null; sheet = null; actSheet = null; designOpen = false; saveUI(); break;
+      case "open": UI.open = true; saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && (saleDue() || Date.now() - (META.syncedAt || 0) > 15 * 60e3)) setTimeout(() => sync(false), 600); break;
+      case "close": UI.open = false; ficheId = null; sheet = null; actSheet = null; saleSheet = false; designOpen = false; saveUI(); break;
       case "sync": hintOnce("sync"); sync(false); return;
       case "fullsync": sheet = null; sync(true); return;
+      case "sales": saleSheet = true; break;
+      case "salesx": saleSheet = false; break;
+      case "saleback": saleBack(el.dataset.id); saveCards(); saveAside(); break;
       case "sheet": hintOnce("sheet"); sheet = true; break;
       case "sheetx": sheet = null; break;
       case "view": UI.view = el.dataset.id; SELALL = false; DRAFT = null; saveUI(); break;
@@ -2056,9 +2112,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       }
       case "packresume": if (!PACK) return; ficheId = PACK.ids[0]; qMode = false; break;
       case "nav": { const L = ficheList(), i = L.findIndex(x => x.id === ficheId), j = i + +el.dataset.d; if (L[j]) ficheId = L[j].id; break; }
-      case "qskip": { const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0]; break; }
+      case "qskip": { qClean(); const i = QUEUE.indexOf(ficheId); if (i > -1) { QUEUE.splice(i, 1); QUEUE.push(ficheId); saveQ(); } ficheId = QUEUE[0] || null; break; }
       case "qquit": qMode = false; ficheId = null; break;
-      case "qopen": if (!QUEUE.length) return; qMode = true; ficheId = QUEUE.find(id => DB[id]) || null; if (!ficheId) { QUEUE = []; saveQ(); qMode = false; } break;
+      case "qopen": qClean(); if (!QUEUE.length) break; qMode = true; ficheId = QUEUE[0]; break;
       case "qdel": { const n0 = QUEUE.length; QUEUE = QUEUE.filter(id => !SEL.has(id)); saveQ(); toast(`✓ ${n0 - QUEUE.length} carte(s) retirée(s) de la file de prix`); actSheet = null; SEL = null; break; }
       case "qclear": if (!confirm("Vider la file de prix ?")) return; QUEUE = []; saveQ(); break;
       case "qadd": { const n0 = QUEUE.length; for (const id of SEL) if (!QUEUE.includes(id)) QUEUE.push(id); saveQ(); toast(`₩ ${QUEUE.length - n0} carte(s) ajoutée(s) à la file de prix`); actSheet = null; SEL = null; break; }
@@ -2075,7 +2131,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "price": {
         if (busy) return; busy = true; el.classList.add("wait");
         const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
-        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(mTheme).join(" ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(mTheme).join(" ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); qClean(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }
@@ -2092,8 +2148,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         bulkStar(ids, on).then(() => toast(`${ids.length} carte${ids.length > 1 ? "s" : ""} ${on ? "ajoutée(s) aux" : "retirée(s) des"} favoris`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; actSheet = null; render(); }); return; }
       case "untag": { if (busy) return; const tid = el.dataset.id, ids = [...SEL].filter(id => (DB[id].tags || []).some(t => t.id === tid)); busy = true; render();
         bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
-      case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id) && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))).slice(0, RMAX); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
-        recycle(ids).then(j => { ids.forEach(id => { if (!DB[id]) SEL.delete(id); }); const left = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id)).length; toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}${left ? `\n${left} encore sélectionnée${left > 1 ? "s" : ""}` : ""}`); if (!left) { SEL = new Set(); actSheet = null; } }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+      case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))).slice(0, RMAX); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
+        recycle(ids).then(j => { ids.forEach(id => { if (!DB[id]) SEL.delete(id); }); const left = [...SEL].filter(id => DB[id] && !DB[id].starred).length; toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}${left ? `\n${left} encore sélectionnée${left > 1 ? "s" : ""}` : ""}`); if (!left) { SEL = new Set(); actSheet = null; } }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); vFill(); return; }
       case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; vFill(); } return;
       case "design": designOpen = "profile"; break;
@@ -2133,7 +2189,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (busy || !A) return;
         if (TSRC !== "merge") { // dupliquer (cartes d'une autre étiquette) ou créer à partir d'un thème : la source n'est pas modifiée
           const th = TSRC === "theme" && (UI.themes || []).find(x => x.id === to); if (TSRC === "theme" ? !th : !B) { toast(TSRC === "theme" ? "Choisis d'abord un thème." : "Choisis d'abord l'étiquette à copier."); return; }
-          const ids = (th ? themeCards(th) : all().filter(e => (e.tags || []).some(g => g.id === B.id))).filter(e => !isLocked(e.id) && !(e.tags || []).some(g => g.id === A.id)).map(e => e.id);
+          const ids = (th ? themeCards(th) : all().filter(e => (e.tags || []).some(g => g.id === B.id))).filter(e => !(e.tags || []).some(g => g.id === A.id)).map(e => e.id);
           if (!ids.length) { toast("Aucune carte à ajouter : elles ont déjà cette étiquette."); return; }
           if (!confirm(`Poser « ${A.name} » sur ${ids.length} carte(s) ${th ? `du thème « ${th.name} »` : `de « ${B.name} »`} ?\n\n${th ? "Le thème" : `« ${B.name} »`} ne change pas.`)) return; busy = true; toast("Étiquetage en cours…");
           tagSpread(ids, A).then(() => toast(`✓ ${mTag(A)} posée sur ${nf(ids.length)} carte${ids.length > 1 ? "s" : ""}\n${th ? "du thème " + mTheme(th) : "de " + mTag(B)}`, 3200)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return;
@@ -2153,7 +2209,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "th2tag": { const s0 = root.querySelector(".nthsel"), t = (UI.themes || []).find(x => x.id === (s0 && s0.value)); if (busy) return; if (!t) { toast("Choisis d'abord un thème."); return; }
         const typed = ((root.querySelector(".ntag") || {}).value || "").trim().slice(0, 48), name = typed || ((t.emo ? t.emo + " " : "") + t.name).slice(0, 48), same = x => x.trim().toLowerCase();
         const ex = allTagsUse().find(x => same(x.name) === same(name) || (!typed && same(x.name) === same(t.name)));
-        const ids = themeCards(t).filter(e => !isLocked(e.id) && !(ex && (e.tags || []).some(g => g.id === ex.id))).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter dans ce thème."); return; }
+        const ids = themeCards(t).filter(e => !(ex && (e.tags || []).some(g => g.id === ex.id))).map(e => e.id); if (!ids.length) { toast("Aucune carte à étiqueter dans ce thème."); return; }
         if (!confirm(`${ex ? "Poser l'étiquette existante" : "Créer l'étiquette"} « ${ex ? ex.name : name} » ${ex ? "" : "et la poser "}sur les ${ids.length} carte(s) du thème « ${t.name} » ?`)) return; busy = true; toast("Étiquetage en cours…");
         (async () => { const tag = ex || await createTag(name, t.color); if (!tag) throw new Error("Étiquette non créée."); if (!ex) { UI.tagmine = [...(UI.tagmine || []), tag.id]; saveUI(); } await tagSpread(ids, tag); return tag; })()
           .then(tag => toast(`✓ ${mTag(tag)} posée sur ${nf(ids.length)} carte${ids.length > 1 ? "s" : ""}`, 3200)).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
@@ -2364,7 +2420,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   @keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   #wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:var(--w-r-bande);background:#2A2414;color:var(--w-or);font:600 12px/1.4 Inter,sans-serif}
-  #wcx .tile .kp.lk{background:#2A2414;color:var(--w-or);position:absolute;left:8%;right:8%;top:40%;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.5)}
   #wcx .im.ta{background:repeating-radial-gradient(circle at 72% 38%,color-mix(in srgb,var(--tc) 22%,transparent) 0 .08em,transparent .08em .65em),var(--stat);color:color-mix(in srgb,var(--tc) 80%,var(--ink))}
   #wcx .im.ta svg{width:42%;height:42%;filter:drop-shadow(0 .05em .08em rgba(0,0,0,.08))}
   #wcx .tnew{display:flex;gap:var(--w-ec);margin-top:0}
@@ -2669,7 +2724,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .cd.i-full .nm{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);margin-top:auto}
   #wcx .cd::before,#wcx .cd::after{border-radius:inherit}
   #wcx .pp,#wcx .sh{-webkit-mask-image:-webkit-radial-gradient(white,black);isolation:isolate}
-  #wcx .tile .kp.lk{margin:0}
   /* fiche : tuiles */
   #wcx .fmore .pmx{position:relative}
   #wcx .fmore .pmx em{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:600 22px Inter,sans-serif;font-style:normal;color:#5A5F68}
@@ -2831,7 +2885,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .cd .scr.s2{background:linear-gradient(rgba(0,0,0,.28),transparent 18%,transparent 32%,rgba(0,0,0,.6) 52%,rgba(0,0,0,.88))}
   #wcx .cd.i-full:not(.sc-0) .nm{text-shadow:0 1px .25em rgba(0,0,0,.75)}
   #wcx .cd.i-full:not(.sc-0) .ca{color:#fff;text-shadow:0 1px .2em rgba(0,0,0,.8)}
-  #wcx .cd.i-full:not(.sc-0) .tg i{background:color-mix(in srgb,var(--c) 34%,rgba(17,19,22,.62));color:#fff}
+  /* étiquettes sur fond sombre (full art, papier foncé : .dk) : pilule claire, texte et emoji foncés restent lisibles */
+  #wcx .cd.i-full:not(.sc-0) .tg i.more{color:#fff}
+  #wcx .cd.i-full:not(.sc-0) .tg i:not(.more):not(.dt):not(.ei),#wcx .cd.dk .tg i:not(.more):not(.dt):not(.ei){background:color-mix(in srgb,var(--c) 28%,#F4F1EA);color:#1B1A17;text-shadow:none}
+  #wcx .cd.i-full:not(.sc-0) .tg i.ei,#wcx .cd.dk .tg i.ei{background:#F4F1EA;border-radius:50%;padding:.12em}
   #wcx .cd.i-full:not(.sc-0) .tg b,#wcx .cd.i-full:not(.sc-0) .tg span{text-shadow:0 1px .2em rgba(0,0,0,.7)}
   /* pilule booster aux couleurs de « ◈ WikiUI » */
   #wcx .views .chip.bst{background:rgba(17,19,22,.92);color:var(--w-or);border-color:transparent;box-shadow:inset 0 0 0 1px #F5B54488,0 2px 8px rgba(0,0,0,.35)}
@@ -3032,6 +3089,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ced .thpr{margin-top:var(--w-ec);align-items:center}
   #wcx .finn .ic{flex:none}
   #wcx .fstyle .chip.fp small{opacity:.7;font-size:10px}
+  /* titres : jambages (g, y, q) jamais rognés ; titre réduit sur 2 lignes : interligne au pixel, sinon une 3e ligne dépasse */
+  #wcx .cd .nm{padding-bottom:.14em;margin-bottom:-.14em}
+  #wcx .cd .nm.ns{line-height:1.2;line-height:round(up,1.12em,1px);padding-bottom:0;margin-bottom:0}
+  /* fenêtre « En vente » */
+  #wcx .sheet.sls{display:flex;flex-direction:column;overflow:hidden}
+  #wcx .slb{overflow-y:auto;display:flex;flex-direction:column;gap:var(--w-ec);padding:2px}
+  #wcx .slr{display:flex;align-items:center;gap:12px;flex:none}
+  #wcx .slr .tile{flex:none;width:64px}
+  #wcx .slt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font:13px/1.35 Inter,sans-serif;color:var(--w-texte2)}
+  #wcx .slt b{color:var(--w-texte);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #wcx .slt span{color:var(--w-or)}
+  #wcx .slt small{color:var(--w-doux);font-size:12px}
+  #wcx .slr .btn{flex:none}
   /* --- END 0.26 --- */
   `;
 
@@ -3158,7 +3228,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
       if (old) { localStorage.removeItem(K + "cards"); idbSet("cards", DB); }
     } catch (e) { console.warn("[WikiUI] IndexedDB indisponible", e); }
-    dbReady = true; saveCards(); render();
+    dbReady = true; const mig = saleMigrate(); saveCards(); render();
+    if (mig && UI.open && all().length) setTimeout(() => sync(false), 1500);
     if (UI.open && !all().length) sync(true);
   })();
   // le site est une application d'une seule page : si son code retire notre bloc, on le remet

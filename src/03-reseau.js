@@ -3,8 +3,8 @@
   function absorbCollection(json, replaceAll) {
     const list = (json && json.collection) || [];
     if (replaceAll) DB = {};
-    for (const e of list) if (e && e.id && e.card) DB[e.id] = slim(e);
-    saveCards();
+    for (const e of list) if (e && e.id && e.card) putCard(e);
+    saveCards(); saveAside();
     return list.length;
   }
   function pickAvg(o) {
@@ -67,19 +67,17 @@
     const u = uid(); if (!u) return;
     try { const t = await rest("GET", `tags?select=*&user_id=eq.${u}&order=name.asc`, null, "return=representation"); if (Array.isArray(t)) { TAGS = t; store("tags", TAGS); } } catch (e) {}
   }
-  /* exemplaires que le serveur refuse de modifier (403) : en vente aux enchères, d'après Gabriel (13/12) */
-  let LOCKED = load("locked", {}), TUSE = load("tuse", {}); // TUSE : dernière pose de chaque étiquette depuis WikiUI
-  const isLocked = id => !!LOCKED[id];
+  let TUSE = load("tuse", {}); // TUSE : dernière pose de chaque étiquette depuis WikiUI
+  /* exemplaire que le serveur refuse de modifier (403) : en vente aux enchères, d'après Gabriel (13/12) → mis dans la réserve (06-vente.js) */
   function lockGuard(ids, err) {
     if (err && err.status === 403) {
-      if (ids.length === 1) { LOCKED[ids[0]] = Date.now(); store("locked", LOCKED); return new Error("🔒 Exemplaire verrouillé par WikiMasters, sans doute en vente aux enchères : impossible de le modifier pour l'instant."); }
+      if (ids.length === 1 && !onSale(ids[0]) && saleStart(ids[0], null)) return new Error("🔒 Refusé par WikiMasters : sans doute en vente. " + (DB[ids[0]] ? "Notée dans « En vente »." : "Rangée dans « En vente »."));
       return new Error("🔒 WikiMasters a refusé : au moins un des exemplaires choisis est verrouillé (en vente aux enchères ?).");
     }
     return err;
   }
-  function unlock(ids) { let ch = false; for (const id of ids) if (LOCKED[id]) { delete LOCKED[id]; ch = true; } if (ch) store("locked", LOCKED); }
   async function setTag(ucIds, tag, on) {
-    try { await setTag0(ucIds, tag, on); unlock(ucIds); } catch (e) { throw lockGuard(ucIds, e); }
+    try { await setTag0(ucIds, tag, on); } catch (e) { throw lockGuard(ucIds, e); }
   }
   async function setTag0(ucIds, tag, on) {
     if (on) { TUSE[tag.id] = Date.now(); store("tuse", TUSE); }
@@ -112,7 +110,7 @@
     return j;
   }
   async function setStar(id, on) {
-    try { await rest("PATCH", `user_cards?id=eq.${id}`, { starred: on }); unlock([id]); } catch (e) { throw lockGuard([id], e); }
+    try { await rest("PATCH", `user_cards?id=eq.${id}`, { starred: on }); } catch (e) { throw lockGuard([id], e); }
     if (DB[id]) { DB[id].starred = on; saveCards(); }
   }
 

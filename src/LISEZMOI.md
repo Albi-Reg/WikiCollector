@@ -13,6 +13,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 04-journal.js | journal réseau du mode développeur |
 | 05-paquets.js | panneau de paquet, étiquettes auto |
 | 06-marche.js | notifications, ventes, origine des cartes |
+| 06-vente.js | cartes en vente ou parties : réserve, tri après synchro, fenêtre « En vente » |
 | 07-synchro.js | synchronisation, prix ₩ |
 | 08-donnees.js | vues, filtres, tris, thèmes, doublons |
 | 09-liste.js | liste virtuelle : vignettes proches de l'écran seulement |

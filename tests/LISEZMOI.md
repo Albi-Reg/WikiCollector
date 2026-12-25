@@ -12,3 +12,4 @@ Pour chaque écran : une capture PNG et les styles calculés de tous les éléme
 Limites : Chromium seulement (pas Safari) ; le rebond, le clavier et la barre de Safari restent à vérifier sur iPhone. `tests/out/` n'est pas versionné.
 
 Autres tests : `CARTES=2500 node tests/liste.mjs [script] [référence]` (liste virtuelle : positions, sélection, groupes, fluidité) et `node tests/finitions.mjs` (finitions : réglages, liens, priorité). Les deux finissent par TOUT EST BON.
+`node tests/vente.mjs` : cartes en vente, vendues, invendues, et file de prix.

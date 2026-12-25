@@ -122,7 +122,8 @@
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
       if (old) { localStorage.removeItem(K + "cards"); idbSet("cards", DB); }
     } catch (e) { console.warn("[WikiUI] IndexedDB indisponible", e); }
-    dbReady = true; saveCards(); render();
+    dbReady = true; const mig = saleMigrate(); saveCards(); render();
+    if (mig && UI.open && all().length) setTimeout(() => sync(false), 1500);
     if (UI.open && !all().length) sync(true);
   })();
   // le site est une application d'une seule page : si son code retire notre bloc, on le remet

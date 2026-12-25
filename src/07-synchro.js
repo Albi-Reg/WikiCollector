@@ -10,44 +10,28 @@
   /* synchro rapide : s'arrête dès que deux pages d'affilée ne contiennent rien de nouveau.
      synchro complète : relit tout, et retire les cartes vendues ou recyclées. */
   const sig = e => [e.count, e.starred, (e.tags || []).map(t => t.id).sort().join(",")].join("|");
-  /* cartes achetées aux enchères : WikiMasters leur donne un nouvel identifiant ; l'ancienne entrée restait en double.
-     Après une synchro rapide, les « jumelles » non relues (même carte, même rareté qu'une carte relue) sont vérifiées
-     en une seule requête et retirées si elles ne t'appartiennent plus. */
-  async function staleTwins(seen) {
-    const key = e => e.card.id + "|" + rarOf(e), seenKeys = new Set([...seen].map(id => DB[id]).filter(Boolean).map(key));
-    const sus = all().filter(e => !seen.has(e.id) && seenKeys.has(key(e))).map(e => e.id);
-    if (!sus.length) return 0;
-    try {
-      const me = uid(), keep = new Set();
-      for (const part of chunks(sus, 80)) { const r = await rest("GET", `user_cards?select=id,user_id&id=in.(${part.join(",")})`, null, "return=representation"); for (const x of r || []) if (!me || x.user_id === me) keep.add(x.id); }
-      let n = 0; for (const id of sus) if (!keep.has(id)) { delete DB[id]; n++; }
-      return n;
-    } catch (e) { return 0; }
-  }
   /* cartes vendues, recyclées ou parties : la synchro rapide ne lit que les cartes récentes et ne voit pas les départs.
-     On relit la liste des identifiants de TES cartes (colonne id seulement, 1000 par page) et on retire celles qui n'y sont plus.
-     Rien n'est retiré si une page échoue ou si la liste paraît incomplète. */
-  const onSale = id => LOCKED[id] && Date.now() - LOCKED[id] < 7 * 864e5; // mis en vente il y a moins de 7 jours : gardé avec 🔒
+     On relit la liste des identifiants de TES cartes (colonne id seulement, 1000 par page) et settle() (06-vente.js) range celles qui n'y sont plus.
+     Rien ne bouge si une page échoue ou si la liste paraît incomplète : le message de fin le dit. */
   async function sweepGone(seen) {
-    const me = uid(); if (!me) return 0;
+    const me = uid(); if (!me) throw new Error("compte pas encore reconnu.");
     const have = new Set(seen);
-    for (let off = 0; off < 100000; off += 1000) {
-      if (syncing) { syncing.page = "vérif. " + (off / 1000 + 1); syncUI(); }
+    for (let off = 0, first = 0, n = 1; off < 100000; n++) { // on avance du nombre reçu : le serveur peut en donner moins de 1000 par page
+      if (syncing) { syncing.page = "vérif. " + n; syncUI(); }
       const r = await rest("GET", `user_cards?select=id&user_id=eq.${me}&order=id&limit=1000&offset=${off}`, null, "return=representation");
-      if (!Array.isArray(r)) return 0;
+      if (!Array.isArray(r)) throw new Error("réponse illisible.");
       for (const x of r) have.add(x.id);
-      if (r.length < 1000) break;
+      first = first || r.length; off += r.length; if (!r.length || r.length < first) break;
       await new Promise(res => setTimeout(res, 300));
     }
-    const ids = Object.keys(DB), gone = ids.filter(id => !have.has(id) && !onSale(id));
-    if (!have.size || gone.length > ids.length * 0.3) return 0; // garde-fou : réponse anormale, on ne touche à rien
-    for (const id of gone) delete DB[id];
-    return gone.length;
+    const ids = Object.keys(DB), gone = ids.filter(id => !have.has(id)).length;
+    if (!have.size || gone > ids.length * 0.3) throw new Error("liste incomplète."); // garde-fou : réponse anormale
+    return settle(have);
   }
   async function sync(full) {
     if (syncing || !dbReady) return;
     full = full || !Object.keys(DB).length;
-    syncing = { page: 0, n: 0, full }; render();
+    syncing = { page: 0, n: 0, full }; saleSheet = false; render();
     const fresh = full ? {} : null, seen = new Set(); let calm = 0, changed = 0;
     try {
       for (let page = 0; page < 300; page++) {
@@ -59,19 +43,22 @@
         let news = 0;
         for (const e of list) {
           if (!e || !e.id || !e.card) continue;
-          const s2 = slim(e); if (!DB[e.id] || sig(DB[e.id]) !== sig(s2)) news++;
-          seen.add(e.id); if (full) fresh[e.id] = s2; else DB[e.id] = s2;
+          seen.add(e.id); if (full) { fresh[e.id] = e; continue; }
+          const o = DB[e.id]; if (putCard(e) && (!o || sig(o) !== sig(DB[e.id]))) news++;
         }
         changed += news; syncing.n += list.length;
         if (list.length < 50) break;
         if (!full) { calm = news ? 0 : calm + 1; if (calm >= 2) break; }
         await new Promise(res => setTimeout(res, 900)); // rythme d'un humain qui fait défiler
       }
-      if (full) { for (const id of Object.keys(DB)) if (!fresh[id] && onSale(id)) fresh[id] = DB[id]; DB = fresh; }
-      else { let gone = 0; try { gone = await sweepGone(seen); } catch (e) { gone = await staleTwins(seen); } if (gone) { changed += gone; } }
-      saveCards();
+      let R = null, bad = "";
+      if (full) { for (const e of Object.values(fresh)) putCard(e); R = settle(seen); }
+      else { try { R = await sweepGone(seen); } catch (e) { bad = e.message || "erreur réseau."; } }
+      saveCards(); saveAside();
       META.syncedAt = Date.now(); if (full) META.fullAt = Date.now(); META.total = Object.keys(DB).length; saveMeta();
-      toast(full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour");
+      const nb = (n, a) => `${nf(n)} ${a.replace(/~/g, n > 1 ? "s" : "")}`, X = R ? [R.sold && nb(R.sold, "vendue~"), R.gone && nb(R.gone, "partie~"), R.back && nb(R.back, "de retour")].filter(Boolean).join(" · ") : "";
+      if (bad) toast("✕ Cartes vendues pas vérifiées : " + bad + "\nRecharge la page WikiMasters puis relance la synchro.", 7000);
+      else toast((full ? `${META.total} cartes synchronisées` : changed ? `${changed} carte${changed > 1 ? "s" : ""} mise${changed > 1 ? "s" : ""} à jour` : "Collection à jour") + (X ? "\n" + X : ""), X ? 4000 : 0);
     } catch (e) { toast(`✕ ${full ? "Synchro complète" : "Synchro"} interrompue page ${syncing.page} : ${e.message || "erreur réseau."}${full ? " Ta collection n'a pas été remplacée : relance-la (appui long sur ⟳)." : ""}`, 7000); }
     syncing = null; render();
   }
