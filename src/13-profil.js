@@ -1,6 +1,6 @@
   /* ---------- mini page Profil ---------- */
   const avatarHTML = () => { const a = ACC || {}; return a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : `<span>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</span>`; };
-  const SYNCI = () => `<svg class="sy${syncing ? " spin" : ""}" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const SYNCI = () => syncing ? `<i class="los"></i>` : `<svg class="sy" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   let PSTAT = null; // bloc de stats déplié (appui long)
   const PBLK_DEF = ["w", "c", "p", "d"];
   const pblkSlots = () => { const v = UI.pblk; return Array.isArray(v) && v.length === 4 ? v : PBLK_DEF.slice(); };
