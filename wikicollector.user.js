@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.39.0
+// @version      0.39.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -549,11 +549,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const s = pkl(), ed = !!PKED, lf = UI.hand === "left", hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
     const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
-    const T = s.cols.length > 1 ? 2 : 1;
+    const main = s.cols.includes("r") ? "r" : "l"; // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
     const cols = (ed ? ["r", "l"] : s.cols).map(c => {
-      const on = s.cols.includes(c), sd = side(c), tg = ed ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && T < 2 ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>` : "";
+      const on = s.cols.includes(c), sd = side(c), tg = ed ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && s.cols.length < 2 ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>` : "";
       if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
-      return `<div class="pkbg${ed ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol" data-w="${sd}" ${ed ? "inert" : ""}>${ficheTags(e, prop, false, alt, t => !hid.has(t.id), T, c === "r" ? 0 : 1).replace(/data-a="ftag"/g, 'data-a="pktag"')}</div>${tg}`;
+      return `<div class="pkbg${ed ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main ? " main" : ""}" data-w="${sd}" ${ed ? "inert" : ""}>${c === main ? ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
     }).join("");
     const cell = k => {
       const b = s[k], at = `data-k="${k}"`; if (!ed) return b ? pkBtn(b, e, at) : "";
@@ -580,7 +580,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const h = UI.off ? "" : PKP && PKP.seen && pkCard() ? penHTML(!!PKED, "pk", "le panneau de paquet") : sellBtn();
     if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; }
   }
-  /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : du haut au bas de la carte affichée, sans couvrir un bouton du site.
+  /* deux colonnes : la première se remplit sans défiler, la suite passe en haut de l'autre, qui défile. Refait seulement si la hauteur ou le contenu change */
+  function pkSplit(p) {
+    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A || !B) return;
+    const L = [...A.children, ...B.children], k = A.clientHeight + "|" + L.length; if (A.dataset.h === k) return; A.dataset.h = k;
+    const y = B.scrollTop; A.append(...L); while (A.lastElementChild && A.scrollHeight > A.clientHeight + 1) B.prepend(A.lastElementChild); B.scrollTop = y;
+    const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
+  }
+  /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
      Boutons : sur la ligne de « Continuer / Encore N cartes » ; si la place manque ou qu'un bouton du site est là, ils montent au bout de la colonne. */
   function pkGeom() {
     const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, B = 44, X = 8;
@@ -588,16 +595,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
     // la carte : le bloc qui contient son titre ; à défaut, entre « Carte N / 5 » et le bouton du bas
     const t = e.card.wikipedia_title; let cd = null;
+    // le premier bloc assez grand peut n'être que le texte, sous l'image : on remonte tant que la largeur reste la même et qu'on n'englobe ni le compteur ni un bouton placé plus bas
+    const whole = (n, r) => { for (let m = n.parentElement; m && m !== document.body; m = m.parentElement) { const q = m.getBoundingClientRect(); if (Math.abs(q.width - r.width) > 12 || q.height > H * .8 || q.top < 30 || /Carte\s*\d+\s*\/\s*\d+/.test(m.textContent) || S.some(b => b.top >= r.bottom - 4 && b.bottom <= q.bottom + 4 && b.left >= q.left - 4 && b.right <= q.right + 4)) break; r = q; } return r; };
     for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) {
       if (root.contains(h) || h.children.length > 2) continue; const x = (h.textContent || "").trim();
       if (!ct && /^Carte\s*\d+\s*\/\s*\d+$/.test(x)) { const r = h.getBoundingClientRect(); if (r.height) ct = r; }
       if (cd || x !== t) continue;
-      for (let n = h; n && n !== document.body; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { if (r.height < H * .8 && r.top > 30) cd = r; break; } }
+      for (let n = h; n && n !== document.body; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { if (r.height < H * .8 && r.top > 30 && r.left > -9 && r.right < W + 9) cd = whole(n, r); break; } }
     }
     const cy = cb ? cb.top + cb.height / 2 : H - 90; // sans repère, au-dessus de la barre du site
     let top = cd ? cd.top : ct && ct.top < H * .4 ? ct.bottom + G : 96, bot = cd ? cd.bottom : (cb ? cb.top : cy - B / 2) - G;
     top = Math.max(50, top); bot = Math.min(bot, H - 60);
     const hit = (l, t0, r, b) => S.some(q => q.left < r + 4 && q.right > l - 4 && q.top < b + 4 && q.bottom > t0 - 4);
+    const fb = root.querySelector(".fabs").getBoundingClientRect().bottom; // bas de la rangée ◈ WikiUI
     const lf = UI.hand === "left", sd = k => (k === "up" || k[0] === "r") !== lf ? "r" : "l", U = { l: 0, r: 0 }, R = { l: X, r: X };
     // une place au bout de la colonne : au-dessus de la ligne, de plus en plus haut si c'est pris
     const above = (c, w) => { for (;;) { const y = cy - (B + G) * ++U[c], l = c === "l" ? X : W - X - w; if (U[c] > 6 || !hit(l, y - B / 2, l + w, y + B / 2)) return [l, y - B / 2]; } };
@@ -610,10 +620,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
     for (const c of ["l", "r"]) {
       const L = p.querySelectorAll(`[data-w="${c}"]`); if (!L.length) continue;
-      let a = top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
+      let a = c === "l" ? Math.max(50, fb + G) : top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
       for (const q of S) if (q.left < x1 && q.right > x0 && q.bottom > a && q.top < b) { if ((q.top + q.bottom) / 2 < mid) a = Math.max(a, q.bottom + 8); else b = Math.min(b, q.top - 8); }
       for (const el of L) { if (el.classList.contains("pkc")) { el.style.top = Math.round((a + b) / 2 - 15) + "px"; continue; } el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
+    pkSplit(p);
   }
   function pkRender() {
     if (!root) return; let p = root.querySelector(".pkp");
@@ -621,7 +632,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); PKED = null; fabX(); return; }
     if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
     const Y = {}; for (const c of p.querySelectorAll(".pkcol")) Y[c.dataset.w] = c.scrollTop;
-    p.innerHTML = pkHTML(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; pkGeom(); fabX();
+    p.innerHTML = pkHTML(); pkGeom(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; fabX();
   }
   /* ---------- marché : notifications, dernières ventes, origine des cartes (0.26) ----------
      Tout est capté au passage dans les réponses que le site charge déjà : aucune requête en plus. */
@@ -1336,7 +1347,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.39.0";
+  const APPV = "0.39.1";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1535,14 +1546,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   function autoRefuse(e, tagId) { if (themesOf(e.card).some(t => t.auto === tagId)) { THX[e.id + "|" + tagId] = 1; store("thx", THX); } }
   const tcol = c => { const k = c || "#888888"; return `--c:${esc(k)}${/^#[0-9a-f]{6}$/i.test(k) && lum(k) < 0.32 ? ";--ct:var(--w-texte)" : ""}`; }; // couleur d'une étiquette ou d'un thème, et texte clair si elle est foncée
-  function ficheTags(e, prop, round, alt, keep, step, from) { // keep : filtre ; step / from : une étiquette sur deux (deux colonnes)
+  function ficheTags(e, prop, round, alt, keep) { // keep : filtre
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
     let list = tagOrder([...use.values()], on);
     const pr = new Set((prop || []).map(t => t.id)), al = new Set((alt || []).map(t => t.id));
     if (pr.size) list.sort((a, b) => pr.has(b.id) - pr.has(a.id)); // propositions automatiques en tête
-    if (keep) list = list.filter(keep).filter((t, i) => i % step === from);
+    if (keep) list = list.filter(keep);
     return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : al.has(t.id) ? " prop alt" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="${tcol(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
   }
   /* historique des prix : courbe en fond du bandeau d'infos (semaines sans vente = trou) */
