@@ -3,7 +3,7 @@
      Nos vignettes ne captent aucun toucher : le doigt arrive toujours sur la vraie carte du site.
      Page ou carte non reconnue = laissée telle quelle. ✕ (UI.off) remet la page d'origine.
      Repères posés par markSite() : data-wcs sur <html> (page) et data-wcs-… sur les éléments ; les styles sont à la fin de styles.css. */
-  const SITEP = { collection: "la collection", echange: "le choix des cartes" };
+  const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange" };
   const siteCols = k => (UI.site && UI.site[k]) === 2 ? 2 : 4; // cartes de large sur téléphone, un choix par page
   let WCS = null, WCSobs = null, WCSraf = 0, WCSix = null;
   /* fenêtre « Échanger avec X » : reconnue à son champ de recherche et à son bouton « Envoyer… » */
@@ -14,7 +14,7 @@
   function siteZone() {
     if (UI.off || !document.body) return null;
     if (/^\/collection\/?$/.test(location.pathname)) { const m = document.querySelector("main"); return m ? ["collection", m] : null; }
-    if (/^\/trades(\/|$)/.test(location.pathname)) { const p = sitePanel(); return p ? ["echange", p] : null; }
+    if (/^\/trades(\/|$)/.test(location.pathname)) { const p = sitePanel(); if (p) return ["echange", p]; const d = [...document.querySelectorAll(".sheet-panel")].find(x => { const h = x.querySelector("h2"); return h && /^Détail de l.échange$/.test(h.textContent.trim()); }); return d ? ["detail", d] : null; }
     return null;
   }
   const sNum = t => +String(t).replace(/\D/g, "");
@@ -79,6 +79,7 @@
       return;
     }
     siteMark(z, "panel");
+    if (k === "detail") { const H = z.querySelector("h2"), c = [...z.children].find(x => x.contains(H)); siteMark(c, "head"); siteTop(z, c); return; }
     const inp = z.querySelector('input[placeholder^="Rechercher"]'), row = inp.parentNode, H = z.querySelector("h2"); siteMark(row, "search"); siteMark([...row.children].find(x => x !== inp && x.querySelector("button")), "filters");
     siteMark(z.lastElementChild, "foot");
     for (const c of z.children) {
@@ -89,10 +90,13 @@
     }
     const wb = [...z.querySelectorAll("span,p,label,h3,h4")].find(x => !x.closest(".wcx-in") && /^Wikibidous que /.test(x.textContent.trim())); if (wb) siteMark(wb.closest('[class*="border"]'), "wb");
     // téléphone : la fenêtre commence tout en haut, son titre passe sous la rangée ◈ WikiUI
-    const f = root && root.querySelector(".fabs"), T = z.querySelector('[data-wcs-el="head"]');
-    if (f && T && H) { const p = parseFloat(z.style.getPropertyValue("--wcs-pt")) || 0, y = Math.round(f.getBoundingClientRect().bottom - 2 - T.getBoundingClientRect().top), n = Math.max(0, Math.min(90, y)); if (Math.abs(n - p) > 1 && z.getAnimations({ subtree: false }).length === 0) z.style.setProperty("--wcs-pt", n + "px"); }
+    if (H) siteTop(z, z.querySelector('[data-wcs-el="head"]'));
+  }
+  function siteTop(z, T) {
+    const f = root && root.querySelector(".fabs"); if (f && T) { const p = parseFloat(z.style.getPropertyValue("--wcs-pt")) || 0, y = Math.round(f.getBoundingClientRect().bottom - 2 - T.getBoundingClientRect().top), n = Math.max(0, Math.min(90, y)); if (Math.abs(n - p) > 1 && z.getAnimations({ subtree: false }).length === 0) z.style.setProperty("--wcs-pt", n + "px"); }
   }
   function siteScan(full) {
+    sitePage();
     const Z = siteZone(), k = Z ? Z[0] : "", de = document.documentElement;
     if (!Z || (WCS && WCS.z !== Z[1])) siteOff(); if (!Z) return;
     if (!document.getElementById("wcx-site")) siteStyle();
@@ -103,12 +107,48 @@
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
     markSite(k, Z[1]);
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
-    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (!p || (k === "echange" ? p.tagName !== "BUTTON" : !p.classList.contains("group"))) continue; S.add(el); { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } siteMark(p, "case"); }
+    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : !p.classList.contains("group"))) continue; S.add(el); { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } siteMark(p, "case"); }
     for (const el of S) try { siteDress(el, full); } catch (e) { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); }
     fabX();
   }
+  /* ---------- pages Échanges et Marché (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
+     data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["marche", /^\/marketplace\/?$/, "Marché"]];
+  let WCSP = ""; const RTXT = /^(C|PC|R|SR|UR|L)$/;
+  function pageMarks(k, m, h1) {
+    const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
+    const sub = h1.nextElementSibling || h1.parentNode.nextElementSibling; set(h1, "h1"); if (sub && sub.tagName === "P") set(sub, "sub");
+    const TX = k === "trades" ? /^(Reçues|Envoyées|Historique)/ : /^(Parcourir|Mes ventes|Mes enchères)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
+    if (T) { set(T, "tabs"); tb.forEach((b, i) => set(b, "tab" + i)); }
+    if (k === "trades") {
+      for (const b of m.querySelectorAll('button[aria-label^="Voir le détail"]')) {
+        const F = b.closest(".card-frame"), L = b.children[1], mg = b.nextElementSibling; if (!F || b.children.length !== 2 || L.children.length !== 3 || !L.children[1].querySelector("svg")) continue; // structure inconnue : bloc laissé tel quel
+        set(F, "tr"); set(b, "trb"); set(b.children[0], "trh"); set(L, "trl"); set(L.children[0], "trc"); set(L.children[1], "trx"); set(L.children[2], "trc");
+        if (mg && /^Message/.test(mg.getAttribute("aria-label") || "")) set(mg, "msg");
+        for (const s of L.querySelectorAll("span[title]")) { const x = txt(s).match(/^(C|PC|R|SR|UR|L) · /); if (x) { set(s, "cd"); if (s.getAttribute("data-wcs-rr") !== x[1]) s.setAttribute("data-wcs-rr", x[1]); } }
+        const A = [...F.querySelectorAll("button")].filter(x => x !== b && x !== mg), R = { Accepter: "ok", "Contre-offre": "back", Refuser: "no" };
+        if (A.length && A.every(x => R[txt(x)] && x.querySelector("svg") && x.parentNode === A[0].parentNode)) { set(A[0].parentNode, "acts"); for (const x of A) set(x, R[txt(x)]); }
+      }
+    } else {
+      const inp = m.querySelector('input[placeholder^="Rechercher"]'), go = [...m.querySelectorAll("button")].find(b => txt(b) === "Rechercher" && b.querySelector("svg"));
+      if (inp && go) { // champ et bouton « Rechercher » sur la même ligne : seulement si le bloc commun les tient dans deux enfants différents
+        let P = inp.parentNode; while (P !== m && !P.contains(go)) P = P.parentNode; const a = [...P.children].find(x => x.contains(inp)), b = [...P.children].find(x => x.contains(go));
+        if (P !== m && a && b && a !== b && a !== inp && P.children.length < 6) { set(P, "sch"); set(a, "sch1"); set(go, "go"); set(b, "sch2"); }
+      }
+      const R = [...m.querySelectorAll("button")].filter(b => RTXT.test(txt(b)));
+      if (R.length === 6 && R.every(b => b.parentNode === R[0].parentNode) && R.some(b => /opacity-50/.test(b.className))) { set(R[0].parentNode, "rars"); for (const b of R) set(b, "rar"); for (const b of R) if (b.getAttribute("data-wcs-rr") !== txt(b)) b.setAttribute("data-wcs-rr", txt(b)); }
+    }
+    for (const x of document.querySelectorAll("[data-wcs-t]")) if (!M.has(x)) { x.removeAttribute("data-wcs-t"); x.removeAttribute("data-wcs-rr"); }
+    for (const [x, v] of M) if (x.getAttribute("data-wcs-t") !== v) x.setAttribute("data-wcs-t", v);
+  }
+  function sitePage() {
+    const g = !UI.off && SITEPG.find(x => x[1].test(location.pathname)), m = g && document.querySelector("main"), h1 = m && [...m.querySelectorAll("h1")].find(x => x.textContent.trim() === g[2]), de = document.documentElement;
+    if (!h1) { if (WCSP) { WCSP = ""; de.removeAttribute("data-wcs-p"); if (!WCS) de.removeAttribute("data-wcs-g"); for (const x of document.querySelectorAll("[data-wcs-t]")) { x.removeAttribute("data-wcs-t"); x.removeAttribute("data-wcs-rr"); } } return; }
+    if (!document.getElementById("wcx-site")) siteStyle();
+    WCSP = g[0]; if (de.getAttribute("data-wcs-p") !== WCSP) de.setAttribute("data-wcs-p", WCSP); de.toggleAttribute("data-wcs-g", UI.hand === "left"); pageMarks(WCSP, m, h1);
+  }
   /* surveille la page tant qu'on est sur une page habillée : l'habillage est posé avant que le site n'affiche ses nouvelles cartes */
-  const sitePath = () => !UI.off && /^\/(collection|trades)(\/|$)/.test(location.pathname);
+  const sitePath = () => !UI.off && /^\/(collection|trades|marketplace)(\/|$)/.test(location.pathname);
   function siteWatch() {
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
     if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => m.target.closest && m.target.closest("#wcx,.wcx-in"))) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
@@ -120,14 +160,14 @@
     for (const x of document.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.remove(); }
     for (const a of ["data-wcs-card", "data-wcs-el", "data-wcs-r"]) for (const x of document.querySelectorAll(`[${a}]`)) { x.removeAttribute(a); x.style.removeProperty("--wcs-pt"); }
     for (const m of document.querySelectorAll("main")) m.style.removeProperty("--wcs-fb");
-    document.documentElement.removeAttribute("data-wcs"); document.documentElement.removeAttribute("data-wcs-g"); document.documentElement.style.removeProperty("--wcs-n"); fabX();
+    document.documentElement.removeAttribute("data-wcs"); if (!WCSP) document.documentElement.removeAttribute("data-wcs-g"); document.documentElement.style.removeProperty("--wcs-n"); fabX();
   }
   /* les styles des cartes, recopiés pour nos vignettes posées dans la page : même force que dans WikiUI (:is garde le poids de #wcx) */
   function siteStyle() {
     let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
     const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
-    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}html[data-wcs]{--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}html[data-wcs]{--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
   }
   const siteBtn = () => WCS && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>` : "";
   let WCSdirty = false; const siteDirty = () => { WCSdirty = true; }; // collection, prix, réglages ou design changés
-  setInterval(() => { if (!root || !dbReady || document.hidden) return; siteGold(); if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);
+  setInterval(() => { if (!root || !dbReady || document.hidden) return; siteGold(); if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !WCSP && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);

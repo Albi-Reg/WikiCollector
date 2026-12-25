@@ -75,7 +75,7 @@
       if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
       if (f.size > 2.5e6) { toast("Police trop lourde (2 Mo max)."); return; }
-      f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); fontLooks("Ma police"); edit(L => { L.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); }); toast(`✓ Police « ${FONT} » installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
+      f.arrayBuffer().then(buf => installFont(f.name.replace(/\.[^.]+$/, ""), buf).then(() => { idbSet("font", { name: FONT, buf }).catch(() => {}); fontLooks("Ma police"); edit(L => { L.typo = Object.assign({ preset: "Ma police" }, TPRE["Ma police"]); }); toast(`Police ${mB(FONT)} installée`); render(); })).catch(() => toast("✕ Ce fichier n'est pas une police lisible."));
     });
     let hT = null, hFired = false;
     root.addEventListener("pointerdown", ev => { const b = ev.target.closest("[data-hint]"); if (!b || b.dataset.long) return; hFired = false; hT = setTimeout(() => { hFired = true; toast(HINTS[b.dataset.hint], 4200); }, 550); });

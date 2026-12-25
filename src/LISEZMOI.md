@@ -23,7 +23,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 11-reglages.js | rubriques des réglages |
 | 12-themes.js | Réglages > Thèmes |
 | 13-profil.js | page Profil |
-| 13-site.js | habillage des pages de WikiMasters : Collection, choix des cartes d'un échange |
+| 13-site.js | habillage des pages de WikiMasters : Collection, Échanges, Marché, fenêtres d'échange |
 | 14-interactions.js | act / act0 (toutes les actions) |
 | 15-montage.js | mount(), écouteurs, chargement, fermeture de la fonction |
 | styles.css | tous les styles (#wcx …) |

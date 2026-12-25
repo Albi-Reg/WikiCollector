@@ -78,7 +78,8 @@
       absorbPrice(cardId, await r.json());
       const x = (PRICES[cardId] || {})[rar];
       const px = x ? nf(x.avg) + " W" : "aucune vente récente";
-      if (qe) { const t = qe.card.wikipedia_title; toast(`✓ « ${t.length > 34 ? t.slice(0, 33).trim() + "…" : t} »\n${px} · ${themesOf(qe.card).map(mTheme).join(" ") || "aucun thème"}`, 3200); } else toast("✓ Prix actualisé : " + px);
+      const pm = x ? mW(x.avg) : px;
+      if (qe) { const T = themesOf(qe.card), ok1 = t => t.auto && tagById(t.auto) && ((qe.tags || []).some(x => x.id === t.auto) || autoOk(qe, t.auto)); toast(`${mCard(qe)}\n${pm} · ${T.map(t => ok1(t) ? mTheme(t, tagById(t.auto), !(qe.tags || []).some(x => x.id === t.auto)) : mTheme(t)).join(" ") || "aucun thème"}`, 3200); } else toast("Prix actualisé : " + pm);
       ok = true;
     } catch (e) { toast("✕ Prix indisponible pour le moment."); }
     return ok;
