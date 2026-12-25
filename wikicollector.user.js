@@ -2178,7 +2178,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      Nos vignettes ne captent aucun toucher : le doigt arrive toujours sur la vraie carte du site.
      Page ou carte non reconnue = laissée telle quelle. ✕ (UI.off) remet la page d'origine.
      Repères posés par markSite() : data-wcs sur <html> (page) et data-wcs-… sur les éléments ; les styles sont à la fin de styles.css. */
-  const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange" };
+  const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange", marche: "le marché" };
   const siteCols = k => (UI.site && UI.site[k]) === 2 ? 2 : 4; // cartes de large sur téléphone, un choix par page
   let WCS = null, WCSobs = null, WCSraf = 0, WCSix = null;
   /* fenêtre « Échanger avec X » : reconnue à son champ de recherche et à son bouton « Envoyer… » */
@@ -2189,6 +2189,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function siteZone() {
     if (UI.off || !document.body) return null;
     if (/^\/collection\/?$/.test(location.pathname)) { const m = document.querySelector("main"); return m ? ["collection", m] : null; }
+    if (/^\/marketplace\/?$/.test(location.pathname)) { const m = document.querySelector("main"), h = m && m.querySelector("h1"); return h && h.textContent.trim() === "Marché" ? ["marche", m] : null; } // la page d'une enchère (/marketplace/…) reste celle du site
     if (/^\/trades(\/|$)/.test(location.pathname)) { const p = sitePanel(); if (p) return ["echange", p]; const d = [...document.querySelectorAll(".sheet-panel")].find(x => { const h = x.querySelector("h2"); return h && /^Détail de l.échange$/.test(h.textContent.trim()); }); return d ? ["detail", d] : null; }
     return null;
   }
@@ -2203,7 +2204,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const fav = q('button[aria-label*="favoris"]'), lb = [...el.querySelectorAll('[class*="bg-amber"]')].find(x => !x.closest(".wcx-in") && x.textContent.trim()), lt = lb ? lb.textContent.trim() : "";
     return { t, r: rb.textContent.trim(), a: sNum(st[0].parentNode.textContent), d: sNum(st[1].parentNode.textContent), cat: p && p.tagName === "P" ? p.textContent.trim() : "",
       tags: [...el.querySelectorAll('span[class*="rounded-full"]')].filter(x => !x.closest(".wcx-in") && x.style.borderColor).map(x => ({ name: x.textContent.trim(), c: x.style.borderColor })),
-      im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
+      own: !!q('[title="Dans ta collection"]'), im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
   }
   function siteIndex() {
     const by = new Map(), ti = new Map();
@@ -2212,8 +2213,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const hexOf = s => { const m = String(s).match(/[\d.]+/g); return m && m.length > 2 ? "#" + m.slice(0, 3).map(x => Math.round(+x).toString(16).padStart(2, "0")).join("") : "#888888"; };
   /* l'exemplaire du joueur (à égalité : mêmes étiquettes et même favori que sur la page), sinon une carte dessinée avec ce que montre le site */
-  function siteEntry(s) {
-    const L = (WCSix || (WCSix = siteIndex())).by.get(sKey(s.t, s.r, s.a, s.d));
+  function siteEntry(s, other) { // other : carte d'un autre joueur (Marché), jamais l'exemplaire du joueur, ses étiquettes ni son favori
+    if (!WCSix) WCSix = siteIndex();
+    const L = other ? null : WCSix.by.get(sKey(s.t, s.r, s.a, s.d));
     if (L) {
       const sc = e => (s.star == null || !!e.starred === s.star ? 2 : 0) + (s.tags.every(t => /^\+\d+$/.test(t.name) || (e.tags || []).some(x => x.name === t.name)) ? 1 : 0);
       const e = L.length > 1 ? L.reduce((x, y) => sc(y) > sc(x) ? y : x) : L[0];
@@ -2223,12 +2225,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return { id: "", count: 1, starred: !!s.star, snapshot_rarity: s.r, tags: s.tags.filter(t => !/^\+\d+$/.test(t.name)).map(t => ({ id: "", name: t.name, color: hexOf(t.c) })),
       card: Object.assign({}, k, { id: k.id || "", wikipedia_title: s.t, category: s.cat, rarity: s.r, atk: s.a, def: s.d, image_url: s.src || null, hide_image: false }) };
   }
+  const OWNI = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function siteDress(el, full) {
     const o = el._wcs || (el._wcs = {}), ours = el.querySelector(":scope>.wcx-in"), s = siteRead(el);
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
-    const k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.tags, !!s.src]);
+    const mk = WCS && WCS.k === "marche", k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.own, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
-    let h = `<div class="tile">${card(siteEntry(s), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}`;
+    let h = `<div class="tile">${card(siteEntry(s, mk), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && s.own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
@@ -2239,13 +2242,35 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* « Sélectionner » flottant en bas à droite. position:fixed suivrait la page (bloc du site en will-change) : le bouton est « collant » (sticky), et --wcs-fb corrige sa hauteur d'après sa vraie place,
      juste au-dessus de la barre du bas du site, ou de sa barre de sélection quand elle est là */
   function siteFloat(z, b, bar) {
-    if (innerWidth >= 500 || z.scrollTop > z.scrollHeight - z.clientHeight - 160) return; // tout en bas, il s'arrête avec la page
+    const mx = z.scrollHeight - z.clientHeight; if (innerWidth >= 500 || (mx > 160 && z.scrollTop > mx - 160)) return; // tout en bas, il s'arrête avec la page
     const nav = [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect();
     const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, z.getBoundingClientRect().bottom) - 10, o = parseFloat(z.style.getPropertyValue("--wcs-fb")) || 0, d = Math.round(b.getBoundingClientRect().bottom - y);
-    if (Math.abs(d) > 1) z.style.setProperty("--wcs-fb", o + d + "px");
+    if (Math.abs(d) > 1) z.style.setProperty("--wcs-fb", Math.max(0, o + d) + "px");
+  }
+  /* Marché : haut de page, et sous chaque carte la mise et le temps restant */
+  function markMarket(z) {
+    for (const b of z.querySelectorAll('button[class*="rounded-full"]')) { const t = b.textContent.trim(); if (/^(C|PC|R|SR|UR|L)$/.test(t)) { b.setAttribute("data-wcs-r", t); siteMark(b.parentNode, "rars"); } }
+    const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
+    const H = z.querySelector("h1"), B = H.parentNode, T = B.parentNode, sb = T.children.length === 2 && T.querySelector(":scope>button");
+    if (B.children.length === 2 && sb && sb.querySelector("svg") && /^(Sélectionner|Quitter la sélection)$/.test(sb.textContent.trim())) { siteMark(T, "titre"); siteMark(B, "titre2"); siteMark(sb, "sel"); siteFloat(z, sb, s); }
+    const tb = T.nextElementSibling; if (tb && tb.children.length > 1 && [...tb.children].every(x => x.tagName === "BUTTON") && tb.firstElementChild.textContent.trim() === "Parcourir") siteMark(tb, "tabs");
+    const inp = z.querySelector('input[placeholder^="Rechercher"]'), row = inp && inp.parentNode.parentNode, go = row && row.querySelector(":scope>button");
+    if (go && row.children.length === 3 && row.lastElementChild.tagName === "SELECT" && go.textContent.trim() === "Rechercher" && go.querySelector("svg")) { siteMark(row, "msearch"); siteMark(go, "go"); }
+    for (const a of z.querySelectorAll('a[href*="/marketplace/"]')) {
+      const c = a.querySelector('[class*="glow-"]'), w = c && c.parentNode, f = w && w.parentNode, i = w && w.nextElementSibling; if (!i || !a.parentNode.parentNode) continue;
+      siteMark(a, "vente"); siteMark(f, "vbloc"); siteMark(w, "case"); siteMark(a.parentNode.parentNode, "grid");
+      if (w.previousElementSibling && w.previousElementSibling.tagName === "SPAN") siteMark(w.previousElementSibling, "etat");
+      if (i.children.length === 2 && [...i.children].every(x => x.children.length === 2)) {
+        const l = x => x.firstElementChild.textContent.trim(); siteMark(i, "vinfo");
+        if (/^Mise /.test(l(i.children[0]))) siteMark(i.children[0], l(i.children[0]) === "Mise de départ" ? "mise0" : "mise"); // mise0 : personne n'a encore enchéri
+        if (l(i.children[1]) === "Durée") siteMark(i.children[1], "fin");
+      }
+      if (i.nextElementSibling && /^Vendu par /.test(i.nextElementSibling.textContent.trim())) siteMark(i.nextElementSibling, "vendeur");
+    }
   }
   /* repères de la page : seulement des attributs, sur les éléments reconnus */
   function markSite(k, z) {
+    if (k === "marche") return markMarket(z);
     if (k === "collection") {
       for (const b of z.querySelectorAll('button[class*="rounded-full"]')) if (/^(C|PC|R|SR|UR|L)$/.test(b.textContent.trim())) b.setAttribute("data-wcs-r", b.textContent.trim());
       const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
@@ -2282,18 +2307,18 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
     markSite(k, Z[1]);
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
-    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : !p.classList.contains("group"))) continue; S.add(el); { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } siteMark(p, "case"); }
+    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : k === "marche" ? p.getAttribute("data-wcs-el") !== "case" : !p.classList.contains("group"))) continue; S.add(el); if (k !== "marche") { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } if (k !== "marche") siteMark(p, "case"); }
     for (const el of S) try { siteDress(el, full); } catch (e) { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); }
     fabX();
   }
-  /* ---------- pages Échanges et Marché (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
+  /* ---------- page Échanges (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
      data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
-  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["marche", /^\/marketplace\/?$/, "Marché"]];
-  let WCSP = ""; const RTXT = /^(C|PC|R|SR|UR|L)$/;
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"]];
+  let WCSP = "";
   function pageMarks(k, m, h1) {
     const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
     const sub = h1.nextElementSibling || h1.parentNode.nextElementSibling; set(h1, "h1"); if (sub && sub.tagName === "P") set(sub, "sub");
-    const TX = k === "trades" ? /^(Reçues|Envoyées|Historique)/ : /^(Parcourir|Mes ventes|Mes enchères)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
+    const TX = /^(Reçues|Envoyées|Historique)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
     if (T) { set(T, "tabs"); tb.forEach((b, i) => set(b, "tab" + i)); }
     if (k === "trades") {
       for (const b of m.querySelectorAll('button[aria-label^="Voir le détail"]')) {
@@ -2304,14 +2329,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         const A = [...F.querySelectorAll("button")].filter(x => x !== b && x !== mg), R = { Accepter: "ok", "Contre-offre": "back", Refuser: "no" };
         if (A.length && A.every(x => R[txt(x)] && x.querySelector("svg") && x.parentNode === A[0].parentNode)) { set(A[0].parentNode, "acts"); for (const x of A) set(x, R[txt(x)]); }
       }
-    } else {
-      const inp = m.querySelector('input[placeholder^="Rechercher"]'), go = [...m.querySelectorAll("button")].find(b => txt(b) === "Rechercher" && b.querySelector("svg"));
-      if (inp && go) { // champ et bouton « Rechercher » sur la même ligne : seulement si le bloc commun les tient dans deux enfants différents
-        let P = inp.parentNode; while (P !== m && !P.contains(go)) P = P.parentNode; const a = [...P.children].find(x => x.contains(inp)), b = [...P.children].find(x => x.contains(go));
-        if (P !== m && a && b && a !== b && a !== inp && P.children.length < 6) { set(P, "sch"); set(a, "sch1"); set(go, "go"); set(b, "sch2"); }
-      }
-      const R = [...m.querySelectorAll("button")].filter(b => RTXT.test(txt(b)));
-      if (R.length === 6 && R.every(b => b.parentNode === R[0].parentNode) && R.some(b => /opacity-50/.test(b.className))) { set(R[0].parentNode, "rars"); for (const b of R) set(b, "rar"); for (const b of R) if (b.getAttribute("data-wcs-rr") !== txt(b)) b.setAttribute("data-wcs-rr", txt(b)); }
     }
     for (const x of document.querySelectorAll("[data-wcs-t]")) if (!M.has(x)) { x.removeAttribute("data-wcs-t"); x.removeAttribute("data-wcs-rr"); }
     for (const [x, v] of M) if (x.getAttribute("data-wcs-t") !== v) x.setAttribute("data-wcs-t", v);
@@ -2326,7 +2343,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const sitePath = () => !UI.off && /^\/(collection|trades|marketplace)(\/|$)/.test(location.pathname);
   function siteWatch() {
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
-    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => m.target.closest && m.target.closest("#wcx,.wcx-in"))) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
+    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => { const x = m.target.closest ? m.target : m.target.parentNode; return x && x.closest && x.closest('#wcx,.wcx-in,[data-wcs-el="fin"]'); })) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
   }
   /* doré de WikiUI à la place du vert de WikiMasters, sur toutes les pages du site (la variable --color-accent du site) ; ✕ rend le vert */
   const siteGold = () => document.documentElement.toggleAttribute("data-wcs-or", !UI.off);
@@ -3507,8 +3524,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* ---------- 0.41 : habillage des pages de WikiMasters (13-site.js) : [data-wcs] sur <html>, [data-wcs-el] sur les éléments reconnus ---------- */
   /* les couleurs du site deviennent celles de WikiUI, seulement dans les zones habillées */
   html[data-wcs-or]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond)}
-  html[data-wcs=collection] main,html[data-wcs] [data-wcs-el=panel],html[data-wcs] [data-wcs-el=selbar]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond);--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
-  html[data-wcs=collection] main{background:var(--w-fond);color:var(--w-texte)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main,html[data-wcs] [data-wcs-el=panel],html[data-wcs] [data-wcs-el=selbar]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond);--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main{background:var(--w-fond);color:var(--w-texte)}
   /* cartes : notre vignette au-dessus, celle du site invisible dessous mais toujours touchable */
   .wcx-in,.wcx-in *{pointer-events:none}
   .wcx-in>.tile{display:block;width:100%;height:100%;content-visibility:visible}
@@ -3524,8 +3541,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs=echange] [data-wcs-el=case]{border-width:0;border-radius:var(--wcs-rad);overflow:visible;box-shadow:none}
   @media (max-width:499px){
     html[data-wcs] [data-wcs-el=grid]{display:grid;grid-template-columns:repeat(var(--wcs-n,4),minmax(0,1fr));gap:6px}
-    html[data-wcs=collection] [data-wcs-el=grid]{margin:0 -6px}
-    html[data-wcs=collection] [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=grid]{margin:0 -6px}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
     html[data-wcs] [data-wcs-el=picked]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:5px} /* « Sélectionnées » : toujours 4 de large */
   }
   @media (max-width:499px){
@@ -3536,7 +3553,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs=collection][style*="--wcs-n: 4"] [data-wcs-el=case]>[class*=size-6]{width:19px;height:19px;top:4px;right:4px}
   }
   /* commandes : pilules = options, rectangles arrondis = actions */
-  html[data-wcs=collection] main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *){border-radius:var(--w-r-btn)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *):not([data-wcs-el=tabs]>*){border-radius:var(--w-r-btn)}
   html[data-wcs=collection] main button[aria-haspopup=listbox]:not([data-wcs-el]):not([data-wcs-card] *){border-radius:99px;min-height:38px;padding-left:14px;padding-right:10px;box-shadow:none}
   /* changement de page : deux flèches et « Page 1 / 202 » sur une ligne basse, comme dans WikiUI (le texte du bouton reste lu à voix haute) */
   html[data-wcs] [data-wcs-el^=pager]{justify-content:space-between;padding:0;height:34px}
@@ -3549,13 +3566,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   @media (max-width:499px){
     html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:10px}
     /* titre réduit, « Sélectionner » flottant (icône seule, le texte reste lu à voix haute) */
-    html[data-wcs=collection] :has(>[data-wcs-el=titre]){padding-top:2px}
-    html[data-wcs=collection] [data-wcs-el=titre]{display:contents}
-    html[data-wcs=collection] [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
-    html[data-wcs=collection] [data-wcs-el=titre]+*{margin-top:10px}
-    html[data-wcs=collection] main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
-    html[data-wcs=collection][data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
-    html[data-wcs=collection] [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
+    html:is([data-wcs=collection],[data-wcs=marche]) :has(>[data-wcs-el=titre]){padding-top:2px;min-height:calc(100dvh - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))} /* page courte : le bouton flottant reste en bas */
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]{display:contents}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]+*{margin-top:10px}
+    html:is([data-wcs=collection],[data-wcs=marche]) main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
+    html:is([data-wcs=collection],[data-wcs=marche])[data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
     html[data-wcs] [data-wcs-el=pagerb]{padding-right:58px} /* place du bouton flottant en bas de page */
     html[data-wcs][data-wcs-g] [data-wcs-el=pagerb]{padding:0 0 0 58px}
   }
@@ -3577,7 +3594,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs] [data-wcs-el=filters]{justify-content:flex-start}
   html[data-wcs] [data-wcs-el=filters]>div:first-of-type{margin-left:auto}
   html[data-wcs] [data-wcs-el=filters] button:not([role=option]){height:32px;padding:0 12px;border-radius:99px;font-weight:600}
-  html[data-wcs] [data-wcs-el=filters]>button{border-style:solid;border-color:var(--w-or);color:var(--w-or)}
+  html[data-wcs] [data-wcs-el=filters]>button{border-style:dashed;border-color:var(--w-or);color:var(--w-or)}
   html[data-wcs] [data-wcs-el=filters] button:has([aria-label="Retirer le filtre"]){background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
   html[data-wcs] [data-wcs-el=wb]{border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
   html[data-wcs] [data-wcs-el=wb] button{border-radius:var(--w-r-btn)}
@@ -3587,8 +3604,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs] [data-wcs-el=foot] button:first-child{background:var(--w-bouton);border-color:transparent}
   /* fenêtre « Détail de l'échange » */
   @media (max-width:499px){html[data-wcs=detail] [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}}
-  /* ---------- 0.42 : pages Échanges et Marché (data-wcs-p, data-wcs-t) ---------- */
-  html[data-wcs-p]{--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
+  /* ---------- 0.42 : page Échanges (data-wcs-p, data-wcs-t) ---------- */
+  html:is([data-wcs-p],[data-wcs=marche]){--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
   html[data-wcs-p] main{background:var(--w-fond);color:var(--w-texte)}
   html[data-wcs-p] [data-wcs-t=h1]{font-size:18px;line-height:24px}
   html[data-wcs-p] [data-wcs-t=sub]{display:none}
@@ -3626,22 +3643,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-p][data-wcs-g] [data-wcs-t=no]{margin:0 0 0 auto}
   html[data-wcs-p] [data-wcs-t=ok]{color:var(--w-vert)}
   html[data-wcs-p] [data-wcs-t=back]{color:var(--w-or)}
-  @media (max-width:499px){
-    /* Marché : champ et loupe sur une ligne, raretés en pilules sur toute la largeur */
-    html[data-wcs-p] [data-wcs-t=sch]{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]{grid-template-columns:44px minmax(0,1fr)}
-    html[data-wcs-p] [data-wcs-t=sch]>*{grid-column:1/-1;margin:0;width:auto;max-width:none}
-    html[data-wcs-p] [data-wcs-t=sch]>[data-wcs-t=sch1]{grid-column:1;grid-row:1;min-width:0}
-    html[data-wcs-p] [data-wcs-t=sch]>:is([data-wcs-t=sch2],[data-wcs-t=go]){grid-column:2;grid-row:1}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]>[data-wcs-t=sch1]{grid-column:2}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]>:is([data-wcs-t=sch2],[data-wcs-t=go]){grid-column:1}
-    html[data-wcs-p] [data-wcs-t=go]{display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;gap:0;border-radius:var(--w-r-btn);font-size:0}
-    html[data-wcs-p] [data-wcs-t=go] svg{width:20px;height:20px;margin:0}
-    html[data-wcs-p] [data-wcs-t=sch1] input{height:44px;border-radius:var(--w-r-btn)}
-    html[data-wcs-p] [data-wcs-t=rars]{display:flex;flex-wrap:nowrap;gap:6px}
-  }
-  html[data-wcs-p] [data-wcs-t=rar]{flex:1;min-width:0;padding:6px 0;opacity:1;border-radius:99px;text-align:center;font-weight:800;color:var(--w-texte)!important;background:var(--w-panneau)!important;box-shadow:inset 0 0 0 1.5px var(--rc)}
-  html[data-wcs-p] [data-wcs-t=rar]:not([class*=opacity-50]){color:var(--rt)!important;background:var(--rg)!important;box-shadow:none}
   /* boutons du site en dégradé émeraude (page Paquets) : dorés eux aussi */
   html[data-wcs-or] main :is(a,button):is([class*="from-emerald-"],[class*="from-green-"]){background:var(--w-or);color:var(--w-fond)}
   /* ---------- 0.42 : le losange et le doré signent l'interface ---------- */
@@ -3649,6 +3650,51 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sec .si{color:var(--w-or)}
   #wcx.lefty .fstyle:not(.fv){flex-direction:row-reverse}
   @media (prefers-reduced-motion:reduce){#wcx#wcx#wcx *:not(.spin),#wcx#wcx#wcx *::before,#wcx#wcx#wcx *::after,.wcx-in *{animation:none;transition:none}}
+  /* ---------- 0.43 : page Marché ---------- */
+  .wcx-in>.wown{position:absolute;right:6%;top:12%;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:99px;background:var(--w-vert);color:var(--w-fond);font:700 10px/14px Inter,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+  html[data-wcs=marche] [data-wcs-el=tabs]{padding:0;scrollbar-width:none}
+  html[data-wcs=marche] [data-wcs-el=tabs]>button{flex:none}
+  html[data-wcs=marche] main select{border-radius:var(--w-r-btn)}
+  html[data-wcs=marche] [data-wcs-el=vente]{position:relative;border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
+  html[data-wcs=marche] [data-wcs-el=case]{overflow:visible;border-radius:var(--wcs-rad)}
+  html[data-wcs=marche] [data-wcs-el=mise0]>:last-child{color:var(--w-texte)} /* mise de départ : personne n'a enchéri ; doré = enchère en cours */
+  @media (max-width:499px){
+    html[data-wcs=marche] [data-wcs-el=titre2]{display:contents}
+    html[data-wcs=marche] [data-wcs-el=titre2]>p{display:none}
+    html[data-wcs=marche] [data-wcs-el=titre2]>h1{font-size:15px;line-height:20px}
+    html[data-wcs=marche] [data-wcs-el=titre2]>h1>svg{width:16px;height:16px}
+    html[data-wcs=marche] [data-wcs-el=tabs]{margin-left:-16px;margin-right:-16px;padding:0 16px}
+    html[data-wcs=marche] [data-wcs-el=tabs]~*{margin-top:12px}
+    /* recherche et loupe sur une ligne, puis le tri, puis les raretés */
+    html[data-wcs=marche] [data-wcs-el=msearch]{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
+    html[data-wcs=marche] [data-wcs-el=msearch]>:is(div,button){height:44px}
+    html[data-wcs=marche] [data-wcs-el=msearch] input{height:100%}
+    html[data-wcs=marche] [data-wcs-el=msearch]>select{grid-column:1/-1;height:40px;padding-top:0;padding-bottom:0}
+    html[data-wcs=marche] main [data-wcs-el=go]{display:grid;place-items:center;padding:0;border-radius:var(--w-r-btn);font-size:0}
+    html[data-wcs=marche] [data-wcs-el=go]>span{gap:0}
+    html[data-wcs=marche] [data-wcs-el=go] svg{width:20px;height:20px}
+    html[data-wcs=marche][data-wcs-g] [data-wcs-el=msearch]{grid-template-columns:44px minmax(0,1fr)}
+    html[data-wcs=marche][data-wcs-g] [data-wcs-el=go]{order:-1}
+    html[data-wcs=marche] [data-wcs-el=rars]{flex-wrap:nowrap;gap:6px}
+    /* cartes : 2 ou 4 de large */
+    html[data-wcs=marche] [data-wcs-el=grid]{gap:10px 6px}
+    html[data-wcs=marche] [data-wcs-el=vente]{width:auto;padding:8px}
+    html[data-wcs=marche] [data-wcs-el=vbloc]{gap:6px}
+    html[data-wcs=marche] [data-wcs-el=case]{width:100%}
+    html[data-wcs=marche] [data-wcs-el=etat]{position:absolute;z-index:1;left:14px;right:14px;top:34%;width:auto;background:var(--w-fond);box-shadow:0 0 0 1px currentColor}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vente]{padding:0;border:0;border-radius:var(--wcs-rad);background:none}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vbloc]{gap:4px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=etat]{left:4px;right:4px;top:28%;padding:2px 0;border-radius:7px;font-size:9px;letter-spacing:0}
+    html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown{padding:2px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown>span{display:none}
+    /* sous la carte, une seule ligne : la mise, puis le temps restant (libellés masqués, toujours lus à voix haute) */
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vinfo]{flex-wrap:wrap;gap:0 2px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:first-child{font-size:0;line-height:0}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin]) svg{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:last-child{font-size:11px;line-height:15px;white-space:nowrap}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el^=mise]>:last-child{font-weight:700}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vendeur]{display:none}
+  }
   /* --- END 0.26 --- */
   `;
 

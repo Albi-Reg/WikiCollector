@@ -3,7 +3,7 @@
      Nos vignettes ne captent aucun toucher : le doigt arrive toujours sur la vraie carte du site.
      Page ou carte non reconnue = laissée telle quelle. ✕ (UI.off) remet la page d'origine.
      Repères posés par markSite() : data-wcs sur <html> (page) et data-wcs-… sur les éléments ; les styles sont à la fin de styles.css. */
-  const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange" };
+  const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange", marche: "le marché" };
   const siteCols = k => (UI.site && UI.site[k]) === 2 ? 2 : 4; // cartes de large sur téléphone, un choix par page
   let WCS = null, WCSobs = null, WCSraf = 0, WCSix = null;
   /* fenêtre « Échanger avec X » : reconnue à son champ de recherche et à son bouton « Envoyer… » */
@@ -14,6 +14,7 @@
   function siteZone() {
     if (UI.off || !document.body) return null;
     if (/^\/collection\/?$/.test(location.pathname)) { const m = document.querySelector("main"); return m ? ["collection", m] : null; }
+    if (/^\/marketplace\/?$/.test(location.pathname)) { const m = document.querySelector("main"), h = m && m.querySelector("h1"); return h && h.textContent.trim() === "Marché" ? ["marche", m] : null; } // la page d'une enchère (/marketplace/…) reste celle du site
     if (/^\/trades(\/|$)/.test(location.pathname)) { const p = sitePanel(); if (p) return ["echange", p]; const d = [...document.querySelectorAll(".sheet-panel")].find(x => { const h = x.querySelector("h2"); return h && /^Détail de l.échange$/.test(h.textContent.trim()); }); return d ? ["detail", d] : null; }
     return null;
   }
@@ -28,7 +29,7 @@
     const fav = q('button[aria-label*="favoris"]'), lb = [...el.querySelectorAll('[class*="bg-amber"]')].find(x => !x.closest(".wcx-in") && x.textContent.trim()), lt = lb ? lb.textContent.trim() : "";
     return { t, r: rb.textContent.trim(), a: sNum(st[0].parentNode.textContent), d: sNum(st[1].parentNode.textContent), cat: p && p.tagName === "P" ? p.textContent.trim() : "",
       tags: [...el.querySelectorAll('span[class*="rounded-full"]')].filter(x => !x.closest(".wcx-in") && x.style.borderColor).map(x => ({ name: x.textContent.trim(), c: x.style.borderColor })),
-      im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
+      own: !!q('[title="Dans ta collection"]'), im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
   }
   function siteIndex() {
     const by = new Map(), ti = new Map();
@@ -37,8 +38,9 @@
   }
   const hexOf = s => { const m = String(s).match(/[\d.]+/g); return m && m.length > 2 ? "#" + m.slice(0, 3).map(x => Math.round(+x).toString(16).padStart(2, "0")).join("") : "#888888"; };
   /* l'exemplaire du joueur (à égalité : mêmes étiquettes et même favori que sur la page), sinon une carte dessinée avec ce que montre le site */
-  function siteEntry(s) {
-    const L = (WCSix || (WCSix = siteIndex())).by.get(sKey(s.t, s.r, s.a, s.d));
+  function siteEntry(s, other) { // other : carte d'un autre joueur (Marché), jamais l'exemplaire du joueur, ses étiquettes ni son favori
+    if (!WCSix) WCSix = siteIndex();
+    const L = other ? null : WCSix.by.get(sKey(s.t, s.r, s.a, s.d));
     if (L) {
       const sc = e => (s.star == null || !!e.starred === s.star ? 2 : 0) + (s.tags.every(t => /^\+\d+$/.test(t.name) || (e.tags || []).some(x => x.name === t.name)) ? 1 : 0);
       const e = L.length > 1 ? L.reduce((x, y) => sc(y) > sc(x) ? y : x) : L[0];
@@ -48,12 +50,13 @@
     return { id: "", count: 1, starred: !!s.star, snapshot_rarity: s.r, tags: s.tags.filter(t => !/^\+\d+$/.test(t.name)).map(t => ({ id: "", name: t.name, color: hexOf(t.c) })),
       card: Object.assign({}, k, { id: k.id || "", wikipedia_title: s.t, category: s.cat, rarity: s.r, atk: s.a, def: s.d, image_url: s.src || null, hide_image: false }) };
   }
+  const OWNI = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function siteDress(el, full) {
     const o = el._wcs || (el._wcs = {}), ours = el.querySelector(":scope>.wcx-in"), s = siteRead(el);
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
-    const k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.tags, !!s.src]);
+    const mk = WCS && WCS.k === "marche", k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.own, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
-    let h = `<div class="tile">${card(siteEntry(s), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}`;
+    let h = `<div class="tile">${card(siteEntry(s, mk), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && s.own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
@@ -64,13 +67,35 @@
   /* « Sélectionner » flottant en bas à droite. position:fixed suivrait la page (bloc du site en will-change) : le bouton est « collant » (sticky), et --wcs-fb corrige sa hauteur d'après sa vraie place,
      juste au-dessus de la barre du bas du site, ou de sa barre de sélection quand elle est là */
   function siteFloat(z, b, bar) {
-    if (innerWidth >= 500 || z.scrollTop > z.scrollHeight - z.clientHeight - 160) return; // tout en bas, il s'arrête avec la page
+    const mx = z.scrollHeight - z.clientHeight; if (innerWidth >= 500 || (mx > 160 && z.scrollTop > mx - 160)) return; // tout en bas, il s'arrête avec la page
     const nav = [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect();
     const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, z.getBoundingClientRect().bottom) - 10, o = parseFloat(z.style.getPropertyValue("--wcs-fb")) || 0, d = Math.round(b.getBoundingClientRect().bottom - y);
-    if (Math.abs(d) > 1) z.style.setProperty("--wcs-fb", o + d + "px");
+    if (Math.abs(d) > 1) z.style.setProperty("--wcs-fb", Math.max(0, o + d) + "px");
+  }
+  /* Marché : haut de page, et sous chaque carte la mise et le temps restant */
+  function markMarket(z) {
+    for (const b of z.querySelectorAll('button[class*="rounded-full"]')) { const t = b.textContent.trim(); if (/^(C|PC|R|SR|UR|L)$/.test(t)) { b.setAttribute("data-wcs-r", t); siteMark(b.parentNode, "rars"); } }
+    const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
+    const H = z.querySelector("h1"), B = H.parentNode, T = B.parentNode, sb = T.children.length === 2 && T.querySelector(":scope>button");
+    if (B.children.length === 2 && sb && sb.querySelector("svg") && /^(Sélectionner|Quitter la sélection)$/.test(sb.textContent.trim())) { siteMark(T, "titre"); siteMark(B, "titre2"); siteMark(sb, "sel"); siteFloat(z, sb, s); }
+    const tb = T.nextElementSibling; if (tb && tb.children.length > 1 && [...tb.children].every(x => x.tagName === "BUTTON") && tb.firstElementChild.textContent.trim() === "Parcourir") siteMark(tb, "tabs");
+    const inp = z.querySelector('input[placeholder^="Rechercher"]'), row = inp && inp.parentNode.parentNode, go = row && row.querySelector(":scope>button");
+    if (go && row.children.length === 3 && row.lastElementChild.tagName === "SELECT" && go.textContent.trim() === "Rechercher" && go.querySelector("svg")) { siteMark(row, "msearch"); siteMark(go, "go"); }
+    for (const a of z.querySelectorAll('a[href*="/marketplace/"]')) {
+      const c = a.querySelector('[class*="glow-"]'), w = c && c.parentNode, f = w && w.parentNode, i = w && w.nextElementSibling; if (!i || !a.parentNode.parentNode) continue;
+      siteMark(a, "vente"); siteMark(f, "vbloc"); siteMark(w, "case"); siteMark(a.parentNode.parentNode, "grid");
+      if (w.previousElementSibling && w.previousElementSibling.tagName === "SPAN") siteMark(w.previousElementSibling, "etat");
+      if (i.children.length === 2 && [...i.children].every(x => x.children.length === 2)) {
+        const l = x => x.firstElementChild.textContent.trim(); siteMark(i, "vinfo");
+        if (/^Mise /.test(l(i.children[0]))) siteMark(i.children[0], l(i.children[0]) === "Mise de départ" ? "mise0" : "mise"); // mise0 : personne n'a encore enchéri
+        if (l(i.children[1]) === "Durée") siteMark(i.children[1], "fin");
+      }
+      if (i.nextElementSibling && /^Vendu par /.test(i.nextElementSibling.textContent.trim())) siteMark(i.nextElementSibling, "vendeur");
+    }
   }
   /* repères de la page : seulement des attributs, sur les éléments reconnus */
   function markSite(k, z) {
+    if (k === "marche") return markMarket(z);
     if (k === "collection") {
       for (const b of z.querySelectorAll('button[class*="rounded-full"]')) if (/^(C|PC|R|SR|UR|L)$/.test(b.textContent.trim())) b.setAttribute("data-wcs-r", b.textContent.trim());
       const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
@@ -107,18 +132,18 @@
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
     markSite(k, Z[1]);
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
-    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : !p.classList.contains("group"))) continue; S.add(el); { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } siteMark(p, "case"); }
+    for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : k === "marche" ? p.getAttribute("data-wcs-el") !== "case" : !p.classList.contains("group"))) continue; S.add(el); if (k !== "marche") { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } if (k !== "marche") siteMark(p, "case"); }
     for (const el of S) try { siteDress(el, full); } catch (e) { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); }
     fabX();
   }
-  /* ---------- pages Échanges et Marché (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
+  /* ---------- page Échanges (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
      data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
-  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["marche", /^\/marketplace\/?$/, "Marché"]];
-  let WCSP = ""; const RTXT = /^(C|PC|R|SR|UR|L)$/;
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"]];
+  let WCSP = "";
   function pageMarks(k, m, h1) {
     const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
     const sub = h1.nextElementSibling || h1.parentNode.nextElementSibling; set(h1, "h1"); if (sub && sub.tagName === "P") set(sub, "sub");
-    const TX = k === "trades" ? /^(Reçues|Envoyées|Historique)/ : /^(Parcourir|Mes ventes|Mes enchères)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
+    const TX = /^(Reçues|Envoyées|Historique)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
     if (T) { set(T, "tabs"); tb.forEach((b, i) => set(b, "tab" + i)); }
     if (k === "trades") {
       for (const b of m.querySelectorAll('button[aria-label^="Voir le détail"]')) {
@@ -129,14 +154,6 @@
         const A = [...F.querySelectorAll("button")].filter(x => x !== b && x !== mg), R = { Accepter: "ok", "Contre-offre": "back", Refuser: "no" };
         if (A.length && A.every(x => R[txt(x)] && x.querySelector("svg") && x.parentNode === A[0].parentNode)) { set(A[0].parentNode, "acts"); for (const x of A) set(x, R[txt(x)]); }
       }
-    } else {
-      const inp = m.querySelector('input[placeholder^="Rechercher"]'), go = [...m.querySelectorAll("button")].find(b => txt(b) === "Rechercher" && b.querySelector("svg"));
-      if (inp && go) { // champ et bouton « Rechercher » sur la même ligne : seulement si le bloc commun les tient dans deux enfants différents
-        let P = inp.parentNode; while (P !== m && !P.contains(go)) P = P.parentNode; const a = [...P.children].find(x => x.contains(inp)), b = [...P.children].find(x => x.contains(go));
-        if (P !== m && a && b && a !== b && a !== inp && P.children.length < 6) { set(P, "sch"); set(a, "sch1"); set(go, "go"); set(b, "sch2"); }
-      }
-      const R = [...m.querySelectorAll("button")].filter(b => RTXT.test(txt(b)));
-      if (R.length === 6 && R.every(b => b.parentNode === R[0].parentNode) && R.some(b => /opacity-50/.test(b.className))) { set(R[0].parentNode, "rars"); for (const b of R) set(b, "rar"); for (const b of R) if (b.getAttribute("data-wcs-rr") !== txt(b)) b.setAttribute("data-wcs-rr", txt(b)); }
     }
     for (const x of document.querySelectorAll("[data-wcs-t]")) if (!M.has(x)) { x.removeAttribute("data-wcs-t"); x.removeAttribute("data-wcs-rr"); }
     for (const [x, v] of M) if (x.getAttribute("data-wcs-t") !== v) x.setAttribute("data-wcs-t", v);
@@ -151,7 +168,7 @@
   const sitePath = () => !UI.off && /^\/(collection|trades|marketplace)(\/|$)/.test(location.pathname);
   function siteWatch() {
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
-    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => m.target.closest && m.target.closest("#wcx,.wcx-in"))) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
+    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => { const x = m.target.closest ? m.target : m.target.parentNode; return x && x.closest && x.closest('#wcx,.wcx-in,[data-wcs-el="fin"]'); })) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
   }
   /* doré de WikiUI à la place du vert de WikiMasters, sur toutes les pages du site (la variable --color-accent du site) ; ✕ rend le vert */
   const siteGold = () => document.documentElement.toggleAttribute("data-wcs-or", !UI.off);

@@ -845,8 +845,8 @@
   /* ---------- 0.41 : habillage des pages de WikiMasters (13-site.js) : [data-wcs] sur <html>, [data-wcs-el] sur les éléments reconnus ---------- */
   /* les couleurs du site deviennent celles de WikiUI, seulement dans les zones habillées */
   html[data-wcs-or]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond)}
-  html[data-wcs=collection] main,html[data-wcs] [data-wcs-el=panel],html[data-wcs] [data-wcs-el=selbar]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond);--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
-  html[data-wcs=collection] main{background:var(--w-fond);color:var(--w-texte)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main,html[data-wcs] [data-wcs-el=panel],html[data-wcs] [data-wcs-el=selbar]{--color-accent:var(--w-or);--color-accent-light:#FFC765;--color-accent-foreground:var(--w-fond);--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main{background:var(--w-fond);color:var(--w-texte)}
   /* cartes : notre vignette au-dessus, celle du site invisible dessous mais toujours touchable */
   .wcx-in,.wcx-in *{pointer-events:none}
   .wcx-in>.tile{display:block;width:100%;height:100%;content-visibility:visible}
@@ -862,8 +862,8 @@
   html[data-wcs=echange] [data-wcs-el=case]{border-width:0;border-radius:var(--wcs-rad);overflow:visible;box-shadow:none}
   @media (max-width:499px){
     html[data-wcs] [data-wcs-el=grid]{display:grid;grid-template-columns:repeat(var(--wcs-n,4),minmax(0,1fr));gap:6px}
-    html[data-wcs=collection] [data-wcs-el=grid]{margin:0 -6px}
-    html[data-wcs=collection] [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=grid]{margin:0 -6px}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
     html[data-wcs] [data-wcs-el=picked]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:5px} /* « Sélectionnées » : toujours 4 de large */
   }
   @media (max-width:499px){
@@ -874,7 +874,7 @@
     html[data-wcs=collection][style*="--wcs-n: 4"] [data-wcs-el=case]>[class*=size-6]{width:19px;height:19px;top:4px;right:4px}
   }
   /* commandes : pilules = options, rectangles arrondis = actions */
-  html[data-wcs=collection] main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *){border-radius:var(--w-r-btn)}
+  html:is([data-wcs=collection],[data-wcs=marche]) main button:not([data-wcs-el]):not([data-wcs-r]):not([data-wcs-card] *):not([data-wcs-el=tabs]>*){border-radius:var(--w-r-btn)}
   html[data-wcs=collection] main button[aria-haspopup=listbox]:not([data-wcs-el]):not([data-wcs-card] *){border-radius:99px;min-height:38px;padding-left:14px;padding-right:10px;box-shadow:none}
   /* changement de page : deux flèches et « Page 1 / 202 » sur une ligne basse, comme dans WikiUI (le texte du bouton reste lu à voix haute) */
   html[data-wcs] [data-wcs-el^=pager]{justify-content:space-between;padding:0;height:34px}
@@ -887,13 +887,13 @@
   @media (max-width:499px){
     html[data-wcs] :has(>[data-wcs-el=pager]):not([data-wcs-el]){margin-top:10px}
     /* titre réduit, « Sélectionner » flottant (icône seule, le texte reste lu à voix haute) */
-    html[data-wcs=collection] :has(>[data-wcs-el=titre]){padding-top:2px}
-    html[data-wcs=collection] [data-wcs-el=titre]{display:contents}
-    html[data-wcs=collection] [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
-    html[data-wcs=collection] [data-wcs-el=titre]+*{margin-top:10px}
-    html[data-wcs=collection] main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
-    html[data-wcs=collection][data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
-    html[data-wcs=collection] [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
+    html:is([data-wcs=collection],[data-wcs=marche]) :has(>[data-wcs-el=titre]){padding-top:2px;min-height:calc(100dvh - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))} /* page courte : le bouton flottant reste en bas */
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]{display:contents}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]>h1{font-size:15px;line-height:20px}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=titre]+*{margin-top:10px}
+    html:is([data-wcs=collection],[data-wcs=marche]) main [data-wcs-el=sel]{position:sticky;top:calc(100% - var(--wcs-fb,120px));z-index:60;display:grid;place-items:center;width:48px;height:48px;margin:0 0 -48px auto;padding:0;gap:0;border:0;border-radius:var(--w-r-act);background:var(--w-or);color:var(--w-fond);font-size:0;box-shadow:var(--w-ombre)}
+    html:is([data-wcs=collection],[data-wcs=marche])[data-wcs-g] main [data-wcs-el=sel]{margin:0 auto -48px 0}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=sel] svg{position:absolute;inset:0;margin:auto;width:22px;height:22px}
     html[data-wcs] [data-wcs-el=pagerb]{padding-right:58px} /* place du bouton flottant en bas de page */
     html[data-wcs][data-wcs-g] [data-wcs-el=pagerb]{padding:0 0 0 58px}
   }
@@ -915,7 +915,7 @@
   html[data-wcs] [data-wcs-el=filters]{justify-content:flex-start}
   html[data-wcs] [data-wcs-el=filters]>div:first-of-type{margin-left:auto}
   html[data-wcs] [data-wcs-el=filters] button:not([role=option]){height:32px;padding:0 12px;border-radius:99px;font-weight:600}
-  html[data-wcs] [data-wcs-el=filters]>button{border-style:solid;border-color:var(--w-or);color:var(--w-or)}
+  html[data-wcs] [data-wcs-el=filters]>button{border-style:dashed;border-color:var(--w-or);color:var(--w-or)}
   html[data-wcs] [data-wcs-el=filters] button:has([aria-label="Retirer le filtre"]){background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
   html[data-wcs] [data-wcs-el=wb]{border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
   html[data-wcs] [data-wcs-el=wb] button{border-radius:var(--w-r-btn)}
@@ -925,8 +925,8 @@
   html[data-wcs] [data-wcs-el=foot] button:first-child{background:var(--w-bouton);border-color:transparent}
   /* fenêtre « Détail de l'échange » */
   @media (max-width:499px){html[data-wcs=detail] [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}}
-  /* ---------- 0.42 : pages Échanges et Marché (data-wcs-p, data-wcs-t) ---------- */
-  html[data-wcs-p]{--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
+  /* ---------- 0.42 : page Échanges (data-wcs-p, data-wcs-t) ---------- */
+  html:is([data-wcs-p],[data-wcs=marche]){--color-background:var(--w-fond);--color-surface:var(--w-panneau);--color-surface-light:var(--w-panneau);--color-border:var(--w-trait);--color-foreground:var(--w-texte)}
   html[data-wcs-p] main{background:var(--w-fond);color:var(--w-texte)}
   html[data-wcs-p] [data-wcs-t=h1]{font-size:18px;line-height:24px}
   html[data-wcs-p] [data-wcs-t=sub]{display:none}
@@ -964,22 +964,6 @@
   html[data-wcs-p][data-wcs-g] [data-wcs-t=no]{margin:0 0 0 auto}
   html[data-wcs-p] [data-wcs-t=ok]{color:var(--w-vert)}
   html[data-wcs-p] [data-wcs-t=back]{color:var(--w-or)}
-  @media (max-width:499px){
-    /* Marché : champ et loupe sur une ligne, raretés en pilules sur toute la largeur */
-    html[data-wcs-p] [data-wcs-t=sch]{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]{grid-template-columns:44px minmax(0,1fr)}
-    html[data-wcs-p] [data-wcs-t=sch]>*{grid-column:1/-1;margin:0;width:auto;max-width:none}
-    html[data-wcs-p] [data-wcs-t=sch]>[data-wcs-t=sch1]{grid-column:1;grid-row:1;min-width:0}
-    html[data-wcs-p] [data-wcs-t=sch]>:is([data-wcs-t=sch2],[data-wcs-t=go]){grid-column:2;grid-row:1}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]>[data-wcs-t=sch1]{grid-column:2}
-    html[data-wcs-p][data-wcs-g] [data-wcs-t=sch]>:is([data-wcs-t=sch2],[data-wcs-t=go]){grid-column:1}
-    html[data-wcs-p] [data-wcs-t=go]{display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;gap:0;border-radius:var(--w-r-btn);font-size:0}
-    html[data-wcs-p] [data-wcs-t=go] svg{width:20px;height:20px;margin:0}
-    html[data-wcs-p] [data-wcs-t=sch1] input{height:44px;border-radius:var(--w-r-btn)}
-    html[data-wcs-p] [data-wcs-t=rars]{display:flex;flex-wrap:nowrap;gap:6px}
-  }
-  html[data-wcs-p] [data-wcs-t=rar]{flex:1;min-width:0;padding:6px 0;opacity:1;border-radius:99px;text-align:center;font-weight:800;color:var(--w-texte)!important;background:var(--w-panneau)!important;box-shadow:inset 0 0 0 1.5px var(--rc)}
-  html[data-wcs-p] [data-wcs-t=rar]:not([class*=opacity-50]){color:var(--rt)!important;background:var(--rg)!important;box-shadow:none}
   /* boutons du site en dégradé émeraude (page Paquets) : dorés eux aussi */
   html[data-wcs-or] main :is(a,button):is([class*="from-emerald-"],[class*="from-green-"]){background:var(--w-or);color:var(--w-fond)}
   /* ---------- 0.42 : le losange et le doré signent l'interface ---------- */
@@ -987,4 +971,49 @@
   #wcx .sec .si{color:var(--w-or)}
   #wcx.lefty .fstyle:not(.fv){flex-direction:row-reverse}
   @media (prefers-reduced-motion:reduce){#wcx#wcx#wcx *:not(.spin),#wcx#wcx#wcx *::before,#wcx#wcx#wcx *::after,.wcx-in *{animation:none;transition:none}}
+  /* ---------- 0.43 : page Marché ---------- */
+  .wcx-in>.wown{position:absolute;right:6%;top:12%;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:99px;background:var(--w-vert);color:var(--w-fond);font:700 10px/14px Inter,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+  html[data-wcs=marche] [data-wcs-el=tabs]{padding:0;scrollbar-width:none}
+  html[data-wcs=marche] [data-wcs-el=tabs]>button{flex:none}
+  html[data-wcs=marche] main select{border-radius:var(--w-r-btn)}
+  html[data-wcs=marche] [data-wcs-el=vente]{position:relative;border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
+  html[data-wcs=marche] [data-wcs-el=case]{overflow:visible;border-radius:var(--wcs-rad)}
+  html[data-wcs=marche] [data-wcs-el=mise0]>:last-child{color:var(--w-texte)} /* mise de départ : personne n'a enchéri ; doré = enchère en cours */
+  @media (max-width:499px){
+    html[data-wcs=marche] [data-wcs-el=titre2]{display:contents}
+    html[data-wcs=marche] [data-wcs-el=titre2]>p{display:none}
+    html[data-wcs=marche] [data-wcs-el=titre2]>h1{font-size:15px;line-height:20px}
+    html[data-wcs=marche] [data-wcs-el=titre2]>h1>svg{width:16px;height:16px}
+    html[data-wcs=marche] [data-wcs-el=tabs]{margin-left:-16px;margin-right:-16px;padding:0 16px}
+    html[data-wcs=marche] [data-wcs-el=tabs]~*{margin-top:12px}
+    /* recherche et loupe sur une ligne, puis le tri, puis les raretés */
+    html[data-wcs=marche] [data-wcs-el=msearch]{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
+    html[data-wcs=marche] [data-wcs-el=msearch]>:is(div,button){height:44px}
+    html[data-wcs=marche] [data-wcs-el=msearch] input{height:100%}
+    html[data-wcs=marche] [data-wcs-el=msearch]>select{grid-column:1/-1;height:40px;padding-top:0;padding-bottom:0}
+    html[data-wcs=marche] main [data-wcs-el=go]{display:grid;place-items:center;padding:0;border-radius:var(--w-r-btn);font-size:0}
+    html[data-wcs=marche] [data-wcs-el=go]>span{gap:0}
+    html[data-wcs=marche] [data-wcs-el=go] svg{width:20px;height:20px}
+    html[data-wcs=marche][data-wcs-g] [data-wcs-el=msearch]{grid-template-columns:44px minmax(0,1fr)}
+    html[data-wcs=marche][data-wcs-g] [data-wcs-el=go]{order:-1}
+    html[data-wcs=marche] [data-wcs-el=rars]{flex-wrap:nowrap;gap:6px}
+    /* cartes : 2 ou 4 de large */
+    html[data-wcs=marche] [data-wcs-el=grid]{gap:10px 6px}
+    html[data-wcs=marche] [data-wcs-el=vente]{width:auto;padding:8px}
+    html[data-wcs=marche] [data-wcs-el=vbloc]{gap:6px}
+    html[data-wcs=marche] [data-wcs-el=case]{width:100%}
+    html[data-wcs=marche] [data-wcs-el=etat]{position:absolute;z-index:1;left:14px;right:14px;top:34%;width:auto;background:var(--w-fond);box-shadow:0 0 0 1px currentColor}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vente]{padding:0;border:0;border-radius:var(--wcs-rad);background:none}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vbloc]{gap:4px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=etat]{left:4px;right:4px;top:28%;padding:2px 0;border-radius:7px;font-size:9px;letter-spacing:0}
+    html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown{padding:2px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown>span{display:none}
+    /* sous la carte, une seule ligne : la mise, puis le temps restant (libellés masqués, toujours lus à voix haute) */
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vinfo]{flex-wrap:wrap;gap:0 2px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:first-child{font-size:0;line-height:0}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin]) svg{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:last-child{font-size:11px;line-height:15px;white-space:nowrap}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el^=mise]>:last-child{font-weight:700}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vendeur]{display:none}
+  }
   /* --- END 0.26 --- */
