@@ -135,7 +135,7 @@
       case "price": {
         if (busy) return; busy = true; el.classList.add("wait");
         const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
-        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(mTheme).join(" ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); qClean(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ ? e : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); qClean(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }

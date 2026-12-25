@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.39.2
+// @version      0.40.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -589,10 +589,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const y = B.scrollTop; A.append(...L.slice(0, PKN)); B.append(...L.slice(PKN)); B.scrollTop = y;
     const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
   }
+  let PKW = load("pkw", {}); // largeur d'écran → plus grande largeur vue du bouton « Encore N cartes »
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
      Boutons : sur la ligne de « Continuer / Encore N cartes » ; si la place manque ou qu'un bouton du site est là, ils montent au bout de la colonne. */
   function pkGeom() {
-    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, B = 44, X = 8;
+    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, GR = 6, B = 44, X = 6; // G : écart en hauteur, GR : entre deux boutons du bas
     const S = []; let cb = null, ct = null;
     for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
     // la carte : le bloc qui contient son titre ; à défaut, entre « Carte N / 5 » et le bouton du bas
@@ -605,6 +606,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (cd || x !== t) continue;
       for (let n = h; n && n !== document.body; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { if (r.height < H * .8 && r.top > 30 && r.left > -9 && r.right < W + 9) cd = whole(n, r); break; } }
     }
+    // le bouton du site change de largeur (« Encore 1 carte », « Encore 4 cartes », « Continuer ») et disparaît un instant entre deux cartes :
+    // on réserve toujours la plus grande largeur vue sur cet écran et on garde le dernier repère, sinon nos boutons changent de place d'une carte à l'autre
+    const M = PKP.mem && PKP.mem.s === W + "x" + H ? PKP.mem : PKP.mem = { s: W + "x" + H };
+    if (cb) { if (cb.width > (PKW[W] || 182)) { PKW[W] = Math.ceil(cb.width); store("pkw", PKW); } S.splice(S.indexOf(cb), 1); M.cb = cb; } else cb = M.cb || null;
+    if (cb) { const w = Math.max(cb.width, PKW[W] || 182), m = cb.left + cb.width / 2; S.push({ left: m - w / 2, right: m + w / 2, top: cb.top, bottom: cb.bottom }); }
+    if (cd) M.cd = cd; else cd = M.cd || null;
     const cy = cb ? cb.top + cb.height / 2 : H - 90; // sans repère, au-dessus de la barre du site
     let top = cd ? cd.top : ct && ct.top < H * .4 ? ct.bottom + G : 96, bot = cd ? cd.bottom : (cb ? cb.top : cy - B / 2) - G;
     top = Math.max(50, top); bot = Math.min(bot, H - 60);
@@ -617,8 +624,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const upEl = Q.find(x => x.dataset.k === "up"), P = new Map(); if (upEl) P.set(upEl, above(sd("up"), upEl.offsetWidth));
     for (const el of Q) {
       if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, at = r => c === "l" ? r : W - r - w; let l = at(R[c]);
-      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + G); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
-      if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + G; }
+      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + GR); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
+      if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + GR; }
     }
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
     for (const c of ["l", "r"]) {
@@ -885,7 +892,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     syncing = null; render();
   }
   let lastPriceAt = 0, pricePauseUntil = 0;
-  async function refreshPrice(cardId, rar, line2) { // line2 : 2e ligne du message (file de prix : thèmes de la carte)
+  async function refreshPrice(cardId, rar, qe) { // qe : carte de la file de prix ; la suivante est déjà à l'écran, le message dit donc de laquelle il parle
     let ok = false;
     if (Date.now() < pricePauseUntil) { toast(`⏸ WikiMasters demande de ralentir : réessaie dans ${Math.ceil((pricePauseUntil - Date.now()) / 1000)} s.`); return false; }
     const wait = 1500 - (Date.now() - lastPriceAt); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // rythme humain : 1,5 s mini entre deux vérifications
@@ -899,7 +906,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       }
       absorbPrice(cardId, await r.json());
       const x = (PRICES[cardId] || {})[rar];
-      toast((x ? `✓ Prix actualisé : ${nf(x.avg)} W` : "✓ Prix actualisé : aucune vente récente") + (line2 ? "\n" + line2 : ""), line2 ? 3200 : 0);
+      const px = x ? nf(x.avg) + " W" : "aucune vente récente";
+      if (qe) { const t = qe.card.wikipedia_title; toast(`✓ « ${t.length > 34 ? t.slice(0, 33).trim() + "…" : t} »\n${px} · ${themesOf(qe.card).map(mTheme).join(" ") || "aucun thème"}`, 3200); } else toast("✓ Prix actualisé : " + px);
       ok = true;
     } catch (e) { toast("✕ Prix indisponible pour le moment."); }
     return ok;
@@ -909,7 +917,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const RAR = ["C", "PC", "R", "SR", "UR", "L"];
   const RN = { C: "Commune", PC: "Peu commune", R: "Rare", SR: "Super rare", UR: "Ultra rare", L: "Légendaire" };
   const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", pdate: "Date du prix", name: "Nom" };
-  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Palier qualité", vtier: "Palier popularité" };
+  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Qualité", vtier: "Popularité", price: "Prix" };
+  /* regroupement par prix moyen connu : [clé, minimum, libellé] ; puis aucune vente, puis jamais vérifié (à mettre en file de prix) */
+  const PTIERS = [["500", 500, "500 W et plus"], ["100", 100, "100 à 499 W"], ["50", 50, "50 à 99 W"], ["20", 20, "20 à 49 W"], ["0", 0, "Moins de 20 W"], ["vide", null, "Aucune vente"], ["∅", null, "Prix jamais vérifié"]];
+  const ptierOf = e => { const p = priceOf(e); return p ? PTIERS.find(t => t[1] !== null && p.avg >= t[1])[0] : checkedAt(e) ? "vide" : "∅"; };
   const rarOf = e => e.snapshot_rarity || e.card.rarity;
   const checkedAt = e => { const p = PRICES[e.card.id]; return p ? ((p[rarOf(e)] && p[rarOf(e)].at) || p._checked || 0) : 0; }; // 0 = jamais vérifié
   const priceOf = e => { if (e._price) return { avg: e._price, n: 1 }; const p = PRICES[e.card.id]; return p && p[rarOf(e)] ? p[rarOf(e)] : null; };
@@ -973,6 +984,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (v.group === "rarity") push(rarOf(e), e);
       else if (v.group === "qtier" || v.group === "vtier") { const k = v.group[0]; push(tierOf(k, k === "q" ? e.card.q_score : e.card.pageviews) || "∅", e); }
       else if (v.group === "tag") { const ts = e.tags || []; if (!ts.length) push("∅", e); else ts.forEach(t => push(t.name, e)); }
+      else if (v.group === "price") push(ptierOf(e), e);
       else if (v.group === "type") push(typeOf(e.card)[0], e);
       else if (v.group === "scat") push(famOf(e.card), e);
       else if (v.group === "theme") { const th = themesOf(e.card); if (!th.length) push("∅", e); else th.forEach(t => push(t.id, e)); }
@@ -980,10 +992,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     }
     let keys = [...g.keys()];
     if (v.group === "rarity" || v.group === "qtier" || v.group === "vtier") keys.sort((a, b) => RAR.indexOf(b) - RAR.indexOf(a));
+    else if (v.group === "price") keys.sort((a, b) => PTIERS.findIndex(t => t[0] === a) - PTIERS.findIndex(t => t[0] === b));
     else if (v.group === "type") keys.sort((a, b) => TYPES.findIndex(T => T[0] === a) - TYPES.findIndex(T => T[0] === b));
     else if (v.group === "theme") keys.sort((a, b) => (a === "∅") - (b === "∅") || (UI.themes || []).findIndex(t => t.id === a) - (UI.themes || []).findIndex(t => t.id === b));
     else keys.sort((a, b) => (a === "∅") - (b === "∅") || g.get(b).length - g.get(a).length);
-    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
+    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "price" ? PTIERS.find(t => t[0] === k)[2] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
     return keys.map(k => [lbl(k), g.get(k), k]);
   }
 
@@ -1350,7 +1363,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.39.2";
+  const APPV = "0.40.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1497,15 +1510,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const rchip = (k, r, label, on) => chip(k, r, label, on, "", "rc", `--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}`);
     const n = listFor(v).length, vi = viewIcon(v);
     const incx = k => `<button class="incx${v[k] ? " ex" : ""}" data-a="set" data-k="${k}" aria-pressed="${!!v[k]}" title="${v[k] ? "Cache les cartes de la sélection" : "Montre les cartes de la sélection"}">${v[k] ? "Exclure" : "Inclure"}</button>`; // vaut pour toute la sélection du bloc
-    const GI = { none: "", rarity: IC.rarity, type: ico(TYPES[3][3]), theme: IC.book, tag: IC.tag, scat: IC.tree, category: IC.tree, qtier: IC.q, vtier: IC.v };
+    const GI = { none: "", rarity: IC.rarity, type: ico(TYPES[3][3]), theme: IC.book, tag: IC.tag, scat: IC.tree, category: IC.tree, qtier: IC.q, vtier: IC.v, price: IC.price };
     const SI = { recent: IC.recent, rarity: IC.rarity, atk: IC.atk, def: IC.def, q: IC.q, views: IC.v, price: IC.price, pdate: IC.recent, name: IC.name };
-    const SEC = UI.sec || {}, sec = (k, title, html) => { const op = SEC[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="sec" data-v="${k}" aria-expanded="${op}"><span>${title}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; };
+    const SEC = UI.sec || {}, sec = (k, title, html, now) => { const op = SEC[k] !== false; return `<button class="sec${op ? " op" : ""}" data-a="sec" data-v="${k}" aria-expanded="${op}"><span>${title}${now && !op ? `<small>${now}</small>` : ""}</span>${IC.group}</button>${op ? `<div class="secb">${html}</div>` : ""}`; };
     return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${vi ? esc(vi) + " " : ""}${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div></div><div class="sbody">
-      <div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
-        <div><h4><i>${IC.group}</i>Regrouper</h4><div class="colb">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div></div></div>
+      ${sec("tri", "Tri", `<div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
+        <div><h4><i>${IC.group}</i>Regrouper</h4><div class="colb">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div></div></div>`, [SORTS[v.sort], v.group === "none" ? "" : GROUPS[v.group]].filter(Boolean).join(" · "))}
       ${sec("filt", "Filtres", `
-      <h4><i>${IC.rarity}</i>Rareté</h4><div class="row rl">${RAR.map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
-      <h4>Paliers</h4><div class="tiers"><div><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
+      <div class="row rl" role="group" aria-label="Rareté">${RAR.map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
+      <div class="tiers"><div role="group" aria-label="Palier de qualité"><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div role="group" aria-label="Palier de popularité"><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
       <div class="hrow"><h4><i>${IC.tag}</i>Étiquettes</h4>${incx("tagx")}</div><div class="row tags${v.tagx ? " ex" : ""}">${chip("notag", "1", "Sans étiquette", v.notag, "", "sans")}${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("")}</div>
       ${(UI.themes || []).length ? `<div class="hrow"><h4><i>${IC.book}</i>Thèmes</h4>${incx("thex")}</div><div class="row ths${v.thex ? " ex" : ""}">${chip("noth", "1", "Sans thème", v.noth, "", "sans")}${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
       <div class="fcols">${FCOLS.map(([k, l, o]) => { const x = fcolVal(v, k, o), c = o.find(y => y[0] === x) || o[0]; return `<div><h4><i>${{ img: IC.img, price: IC.price, star: IC.star, dups: IC.pages }[k]}</i>${l}</h4><label class="fcs${c === o[0] ? "" : " on"}"><b>${x === "pmin" ? "&gt; " + nf(v.pmin) : c[1]}</b><select data-c="fcol" data-k="${k}" aria-label="${k === "dups" ? "Doublons" : l}">${o.map(y => `<option value="${y[0]}" ${y === c ? "selected" : ""}>${y[2]}</option>`).join("")}</select></label></div>`; }).join("")}</div>${v.pmin ? `<label class="pmin">Valeur de plus de<input type="number" inputmode="numeric" min="1" step="1" value="${v.pmin}" data-c="pmin" aria-label="Valeur minimale en wikibidous">W</label><p class="sm">Prix moyen connu seulement : une carte jamais vérifiée avec ₩ n'apparaît pas.</p>` : ""}`)}
@@ -2300,7 +2313,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "price": {
         if (busy) return; busy = true; el.classList.add("wait");
         const e = DB[ficheId], inQ = qMode && QUEUE.includes(ficheId);
-        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ && e ? (themesOf(e.card).map(mTheme).join(" ") || "Aucun thème") : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); qClean(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
+        refreshPrice(el.dataset.id, e ? rarOf(e) : null, inQ ? e : null).then(ok => { busy = false; if (ok && inQ) { QUEUE = QUEUE.filter(x => x !== ficheId); saveQ(); qClean(); if (QUEUE.length) ficheId = QUEUE[0]; else { qMode = false; toast("✓ File de prix terminée"); } } render(); });
         return;
       }
       case "fold": { const k = el.dataset.k, s2 = new Set(v.open || []); s2.has(k) ? s2.delete(k) : s2.add(k); vmeta("open", [...s2]); break; }
@@ -3118,11 +3131,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ft.prop.alt{animation:none;opacity:.55;background:transparent!important}
   #wcx .kwh b{color:var(--w-or)}
   /* messages (toasts) : toujours en haut, un seul à la fois ; WikiUI fermée (pages du site) : sous la barre du haut du site, en pleine largeur */
-  #wcx .toast{position:absolute;width:max-content;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:var(--w-r-bloc);transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:var(--w-texte);color:var(--w-fond);font-weight:600;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none}
+  #wcx .toast{position:absolute;width:max-content;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:var(--w-r-bloc);transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:rgba(40,44,51,.95);color:#fff;font-weight:600;font-size:13px;padding:9px 14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 6px 20px rgba(0,0,0,.4);pointer-events:none}
+  /* verre dépoli gris foncé ; presque opaque si le flou n'existe pas */
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#wcx .toast{background:rgba(40,44,51,.76);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}}
   #wcx .toast.on{transform:translateX(-50%);opacity:1}
   #wcx:not(.open) .toast{font-size:12px;padding:7px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
   /* 0.30 : message de WikiMasters relayé tel quel (rond « W ») */
-  #wcx .toast .twm{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.5px solid #2F9E5B;color:#2F9E5B;font:800 10px Inter,sans-serif;vertical-align:-3px}
+  #wcx .toast .twm{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;border:1.5px solid var(--w-vert);color:var(--w-vert);font:800 10px Inter,sans-serif;vertical-align:-3px}
   /* 0.30 : éditeur de thème = corps qui défile + barre fixe 🗑 · 💾 ✕ (miroir en gaucher) */
   #wcx .tedit.thed{max-height:min(72vh,640px);padding:0;gap:0;overflow:hidden}
   #wcx .tedb{display:flex;flex-direction:column;gap:var(--w-ec);padding:12px;min-height:0;overflow-y:auto}
@@ -3146,11 +3161,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .tedb>select{width:100%}
   #wcx .tedb>.row{gap:var(--w-ec)}
   /* 0.31 : étiquettes (pilules) et thèmes (rectangles) dans les messages */
-  #wcx .mtg{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:22px;padding:0 8px;margin:1px 0;vertical-align:middle;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--c);background:color-mix(in srgb,var(--c) 14%,#16181C);color:var(--w-texte);font-size:12px;line-height:1;white-space:nowrap}
+  #wcx .mtg{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:22px;padding:0 8px;margin:1px 0;vertical-align:middle;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--c);background:color-mix(in srgb,var(--c) 28%,#24282F);color:#fff;font-size:12px;line-height:1;white-space:nowrap}
   #wcx .mtg>i{font-style:normal;flex:none}
   #wcx .mtg>span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
-  #wcx .mtg.th{border-radius:7px;box-shadow:none;padding:0 8px 0 3px;background:color-mix(in srgb,var(--c) 28%,var(--w-panneau))}
-  #wcx .mtg.th>i{display:grid;place-items:center;min-width:17px;height:17px;border-radius:5px;background:rgba(0,0,0,.28);font-size:11px}
+  #wcx .mtg.th{border-radius:7px;box-shadow:none;padding:0 8px 0 3px;background:color-mix(in srgb,var(--c) 46%,#24282F)}
+  #wcx .mtg.th>i{display:grid;place-items:center;min-width:17px;height:17px;border-radius:5px;background:rgba(0,0,0,.2);font-size:11px}
   /* 0.32 : bloc fixe en haut de la collection (titre, synchro, vues), ombre à la place du dégradé */
   #wcx .ctop{flex:none;position:relative;z-index:6;background:var(--w-fond);box-shadow:var(--w-ombre)}
   #wcx .tmg.thl{border-radius:0}
@@ -3307,6 +3322,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .chip.sans{font-size:11px;padding:4px 9px;border-style:dashed;border-color:var(--w-pale)}
   #wcx .row.ex .chip.on{background:transparent;color:var(--w-texte2);border-color:var(--w-rouge);border-style:solid;text-decoration:line-through;text-decoration-color:var(--w-rouge);text-decoration-thickness:1.5px}
   #wcx .slb>h4{margin:4px 0 0}
+  /* 0.40 : panneau Affichage, section Tri en tête ; repliée, elle rappelle le choix en cours */
+  #wcx .sbody>.sec:first-child{margin-top:0;border-top:0}
+  #wcx .sec>span>small{margin-left:10px;font:500 12px Inter,sans-serif;color:var(--w-pale)}
+  #wcx .sheet .rl+.tiers{margin-top:var(--w-ec)}
   /* --- END 0.26 --- */
   `;
 

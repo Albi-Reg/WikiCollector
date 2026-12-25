@@ -68,6 +68,18 @@ for (const hand of ["right", "left"]) { // beaucoup d'étiquettes : hauteurs, or
   await p.evaluate(() => { document.querySelector("#wcx .pkcol:not(.main)").scrollTop = 60; }); await p.waitForTimeout(700); await carte(p, 2); ok(hand + " : défilement gardé", (await o())[1].y === 60 || !b.d, (await o())[1].y); propre(await rects(p), hand + " colonnes"); await p.screenshot({ path: OUT + `/11-${hand}.png` }); await fin(p, hand + " colonnes");
 }
 for (const hand of ["right", "left"]) for (const w of [390, 360]) { const p = await ouvrir("/pulls", { hand, themes: TH, pkl: { cols: ["l", "r"], lo: "art", li: "auto", ri: "tags", ro: "themes", up: "price" } }, {}, w); const R = await rects(p); const L = [...R.b, ...R.c]; ok(`5 boutons, ${hand}, ${w} px : rien de couvert ni superposé`, R.b.length === 5 && !L.some((a, i) => R.s.some(b => X(a, b)) || L.some((b, j) => j > i && X(a, b))), JSON.stringify(L)); await p.screenshot({ path: OUT + `/7-${hand}-${w}.png` }); await fin(p, hand + w); }
+for (const [w, larg] of [[390, [170, 182, 110, 0, 176]], [393, [0, 170, 182, 110]], [360, [182, 170, 0, 110]]]) { // le bouton du site change de largeur ou disparaît : rien ne bouge
+  const p = await ouvrir("/pulls", { themes: TH, pkl: { cols: ["r", "l"], lo: "auto", li: "art", ro: "price", up: "themes" } }, {}, w), V = [];
+  for (const l of larg) { await p.evaluate(l => window.larg(l), l); await p.waitForTimeout(700); V.push(JSON.stringify((({ b, c }) => [b, c])(await rects(p)))); if (l) propre(await rects(p), w + " px, bouton de " + l); }
+  ok(w + " px : positions identiques quelle que soit la largeur", new Set(V).size === 1, V.join("\n")); await p.screenshot({ path: OUT + `/13-${w}.png` }); await fin(p, "largeurs " + w);
+}
+{ // regroupement par prix, section Tri, message de la file de prix
+  const g = COLLECTION, px = [700, 500, 499, 60, 20, 19], pr = Object.fromEntries(px.map((v, i) => [g[i].card.id, { at: NOW, [g[i].card.rarity]: { avg: v, at: NOW } }])); pr[g[6].card.id] = { at: NOW, _checked: NOW };
+  const p = await ouvrir("/", {}, { prices: pr }); await p.locator('nav a[href="/collection"]').evaluate(e => e.click()); await p.waitForTimeout(1500); await clic(p, '[data-a="sheet"]', 500);
+  await p.screenshot({ path: OUT + "/14-tri.png" }); await clic(p, '[data-k="group"][data-v="price"]'); await clic(p, '[data-a="sec"][data-v="tri"]'); ok("Tri repliée : choix rappelé", /Plus récentes · Prix/.test(await p.locator('#wcx [data-a="sec"][data-v="tri"]').textContent()) && !(await nb(p, ".sg"))); await p.screenshot({ path: OUT + "/15-tri-replie.png" });
+  await clic(p, '[data-a="sheetx"]', 500); const T = (await p.locator("#wcx .gh").allTextContents()).map(x => x.replace(/^▾/, "").trim()); ok("tranches de prix dans l'ordre", T.slice(0, 5).map(x => x.replace(/ \d+$/, "")).join("|") === "500 W et plus|100 à 499 W|50 à 99 W|20 à 49 W|Moins de 20 W" && /jamais/.test(T.at(-1)), T.join("|")); console.log(T.join(" | "));
+  await p.screenshot({ path: OUT + "/16-prix.png" }); await fin(p, "tri et prix");
+}
 { // remontage : le site retire #wcx
   const p = await ouvrir("/", { open: true }, {}); await p.waitForTimeout(600); const g = () => p.evaluate(() => [document.querySelectorAll("style#wcx-css").length, document.querySelectorAll("style#wcx-design").length, getComputedStyle(document.documentElement) && getComputedStyle(document.querySelector("#wcx")).getPropertyValue("--fvg").length > 10].join());
   for (let i = 0; i < 2; i++) { await p.evaluate(() => document.getElementById("wcx").remove()); await p.waitForTimeout(2300); } ok("remontage : un seul de chaque style", (await g()) === "1,1,true", await g()); await fin(p, "remontage");

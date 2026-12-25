@@ -2,7 +2,10 @@
   const RAR = ["C", "PC", "R", "SR", "UR", "L"];
   const RN = { C: "Commune", PC: "Peu commune", R: "Rare", SR: "Super rare", UR: "Ultra rare", L: "Légendaire" };
   const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", pdate: "Date du prix", name: "Nom" };
-  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Palier qualité", vtier: "Palier popularité" };
+  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Qualité", vtier: "Popularité", price: "Prix" };
+  /* regroupement par prix moyen connu : [clé, minimum, libellé] ; puis aucune vente, puis jamais vérifié (à mettre en file de prix) */
+  const PTIERS = [["500", 500, "500 W et plus"], ["100", 100, "100 à 499 W"], ["50", 50, "50 à 99 W"], ["20", 20, "20 à 49 W"], ["0", 0, "Moins de 20 W"], ["vide", null, "Aucune vente"], ["∅", null, "Prix jamais vérifié"]];
+  const ptierOf = e => { const p = priceOf(e); return p ? PTIERS.find(t => t[1] !== null && p.avg >= t[1])[0] : checkedAt(e) ? "vide" : "∅"; };
   const rarOf = e => e.snapshot_rarity || e.card.rarity;
   const checkedAt = e => { const p = PRICES[e.card.id]; return p ? ((p[rarOf(e)] && p[rarOf(e)].at) || p._checked || 0) : 0; }; // 0 = jamais vérifié
   const priceOf = e => { if (e._price) return { avg: e._price, n: 1 }; const p = PRICES[e.card.id]; return p && p[rarOf(e)] ? p[rarOf(e)] : null; };
@@ -66,6 +69,7 @@
       if (v.group === "rarity") push(rarOf(e), e);
       else if (v.group === "qtier" || v.group === "vtier") { const k = v.group[0]; push(tierOf(k, k === "q" ? e.card.q_score : e.card.pageviews) || "∅", e); }
       else if (v.group === "tag") { const ts = e.tags || []; if (!ts.length) push("∅", e); else ts.forEach(t => push(t.name, e)); }
+      else if (v.group === "price") push(ptierOf(e), e);
       else if (v.group === "type") push(typeOf(e.card)[0], e);
       else if (v.group === "scat") push(famOf(e.card), e);
       else if (v.group === "theme") { const th = themesOf(e.card); if (!th.length) push("∅", e); else th.forEach(t => push(t.id, e)); }
@@ -73,10 +77,11 @@
     }
     let keys = [...g.keys()];
     if (v.group === "rarity" || v.group === "qtier" || v.group === "vtier") keys.sort((a, b) => RAR.indexOf(b) - RAR.indexOf(a));
+    else if (v.group === "price") keys.sort((a, b) => PTIERS.findIndex(t => t[0] === a) - PTIERS.findIndex(t => t[0] === b));
     else if (v.group === "type") keys.sort((a, b) => TYPES.findIndex(T => T[0] === a) - TYPES.findIndex(T => T[0] === b));
     else if (v.group === "theme") keys.sort((a, b) => (a === "∅") - (b === "∅") || (UI.themes || []).findIndex(t => t.id === a) - (UI.themes || []).findIndex(t => t.id === b));
     else keys.sort((a, b) => (a === "∅") - (b === "∅") || g.get(b).length - g.get(a).length);
-    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
+    const lbl = k => v.group === "rarity" ? RN[k] : v.group === "price" ? PTIERS.find(t => t[0] === k)[2] : v.group === "qtier" ? (k === "∅" ? "Qualité inconnue" : "Qualité · " + RN[k]) : v.group === "vtier" ? (k === "∅" ? "Popularité inconnue" : "Popularité · " + RN[k]) : v.group === "theme" ? (k === "∅" ? "Sans thème" : (t => t ? (t.emo ? t.emo + " " : "") + t.name : k)((UI.themes || []).find(t => t.id === k))) : v.group === "scat" ? (k === "∅" ? "Sans catégorie" : k) : k === "∅" ? (v.group === "tag" ? "Sans tag" : "Sans catégorie") : k;
     return keys.map(k => [lbl(k), g.get(k), k]);
   }
 

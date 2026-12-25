@@ -153,10 +153,11 @@
     const y = B.scrollTop; A.append(...L.slice(0, PKN)); B.append(...L.slice(PKN)); B.scrollTop = y;
     const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
   }
+  let PKW = load("pkw", {}); // largeur d'écran → plus grande largeur vue du bouton « Encore N cartes »
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
      Boutons : sur la ligne de « Continuer / Encore N cartes » ; si la place manque ou qu'un bouton du site est là, ils montent au bout de la colonne. */
   function pkGeom() {
-    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, B = 44, X = 8;
+    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; const W = innerWidth, H = innerHeight, G = 10, GR = 6, B = 44, X = 6; // G : écart en hauteur, GR : entre deux boutons du bas
     const S = []; let cb = null, ct = null;
     for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
     // la carte : le bloc qui contient son titre ; à défaut, entre « Carte N / 5 » et le bouton du bas
@@ -169,6 +170,12 @@
       if (cd || x !== t) continue;
       for (let n = h; n && n !== document.body; n = n.parentElement) { const r = n.getBoundingClientRect(); if (r.width > W * .55 && r.height > H * .3) { if (r.height < H * .8 && r.top > 30 && r.left > -9 && r.right < W + 9) cd = whole(n, r); break; } }
     }
+    // le bouton du site change de largeur (« Encore 1 carte », « Encore 4 cartes », « Continuer ») et disparaît un instant entre deux cartes :
+    // on réserve toujours la plus grande largeur vue sur cet écran et on garde le dernier repère, sinon nos boutons changent de place d'une carte à l'autre
+    const M = PKP.mem && PKP.mem.s === W + "x" + H ? PKP.mem : PKP.mem = { s: W + "x" + H };
+    if (cb) { if (cb.width > (PKW[W] || 182)) { PKW[W] = Math.ceil(cb.width); store("pkw", PKW); } S.splice(S.indexOf(cb), 1); M.cb = cb; } else cb = M.cb || null;
+    if (cb) { const w = Math.max(cb.width, PKW[W] || 182), m = cb.left + cb.width / 2; S.push({ left: m - w / 2, right: m + w / 2, top: cb.top, bottom: cb.bottom }); }
+    if (cd) M.cd = cd; else cd = M.cd || null;
     const cy = cb ? cb.top + cb.height / 2 : H - 90; // sans repère, au-dessus de la barre du site
     let top = cd ? cd.top : ct && ct.top < H * .4 ? ct.bottom + G : 96, bot = cd ? cd.bottom : (cb ? cb.top : cy - B / 2) - G;
     top = Math.max(50, top); bot = Math.min(bot, H - 60);
@@ -181,8 +188,8 @@
     const upEl = Q.find(x => x.dataset.k === "up"), P = new Map(); if (upEl) P.set(upEl, above(sd("up"), upEl.offsetWidth));
     for (const el of Q) {
       if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, at = r => c === "l" ? r : W - r - w; let l = at(R[c]);
-      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + G); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
-      if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + G; }
+      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + GR); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
+      if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + GR; }
     }
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
     for (const c of ["l", "r"]) {
