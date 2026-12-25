@@ -66,6 +66,7 @@
     if (k === "collection") {
       for (const b of z.querySelectorAll('button[class*="rounded-full"]')) if (/^(C|PC|R|SR|UR|L)$/.test(b.textContent.trim())) b.setAttribute("data-wcs-r", b.textContent.trim());
       const s = [...document.querySelectorAll(".card-frame.fixed")].find(x => /cartes? sélectionnée/.test(x.textContent)); siteMark(s, "selbar");
+      for (const b of z.querySelectorAll("button")) { const t = b.textContent.trim(); if (t === "← Précédent" || t === "Suivant →") { siteMark(b, t[0] === "←" ? "prev" : "next"); siteMark(b.parentNode, "pager"); } } // seulement si le texte est exactement celui-là : on le remplace par une flèche
       return;
     }
     siteMark(z, "panel");
@@ -102,6 +103,8 @@
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
     if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => m.target.closest && m.target.closest("#wcx,.wcx-in"))) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
   }
+  /* doré de WikiUI à la place du vert de WikiMasters, sur toutes les pages du site (la variable --color-accent du site) ; ✕ rend le vert */
+  const siteGold = () => document.documentElement.toggleAttribute("data-wcs-or", !UI.off);
   function siteOff() {
     if (!WCS) return; WCS = null;
     for (const x of document.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.remove(); }
@@ -116,4 +119,4 @@
   }
   const siteBtn = () => WCS && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>` : "";
   let WCSdirty = false; const siteDirty = () => { WCSdirty = true; }; // collection, prix, réglages ou design changés
-  setInterval(() => { if (!root || !dbReady || document.hidden) return; if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);
+  setInterval(() => { if (!root || !dbReady || document.hidden) return; siteGold(); if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);
