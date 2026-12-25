@@ -128,7 +128,7 @@
     if (de.getAttribute("data-wcs") !== k) de.setAttribute("data-wcs", k);
     WCS = { k, z: Z[1] };
     if (de.style.getPropertyValue("--wcs-n") !== String(siteCols(k))) de.style.setProperty("--wcs-n", siteCols(k));
-    de.toggleAttribute("data-wcs-g", UI.hand === "left");
+    de.toggleAttribute("data-wcs-g", lefty());
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
     markSite(k, Z[1]);
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
@@ -162,7 +162,7 @@
     const g = !UI.off && SITEPG.find(x => x[1].test(location.pathname)), m = g && document.querySelector("main"), h1 = m && [...m.querySelectorAll("h1")].find(x => x.textContent.trim() === g[2]), de = document.documentElement;
     if (!h1) { if (WCSP) { WCSP = ""; de.removeAttribute("data-wcs-p"); if (!WCS) de.removeAttribute("data-wcs-g"); for (const x of document.querySelectorAll("[data-wcs-t]")) { x.removeAttribute("data-wcs-t"); x.removeAttribute("data-wcs-rr"); } } return; }
     if (!document.getElementById("wcx-site")) siteStyle();
-    WCSP = g[0]; if (de.getAttribute("data-wcs-p") !== WCSP) de.setAttribute("data-wcs-p", WCSP); de.toggleAttribute("data-wcs-g", UI.hand === "left"); pageMarks(WCSP, m, h1);
+    WCSP = g[0]; if (de.getAttribute("data-wcs-p") !== WCSP) de.setAttribute("data-wcs-p", WCSP); de.toggleAttribute("data-wcs-g", lefty()); pageMarks(WCSP, m, h1);
   }
   /* surveille la page tant qu'on est sur une page habillée : l'habillage est posé avant que le site n'affiche ses nouvelles cartes */
   const sitePath = () => !UI.off && /^\/(collection|trades|marketplace)(\/|$)/.test(location.pathname);

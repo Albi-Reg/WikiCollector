@@ -34,7 +34,7 @@
   const fcolVal = (v, k, o) => k === "img" ? v.img || "all" : (o.find(x => x[0] && v[x[0]]) || o[0])[0];
   const vdisp0 = v => { const o = {}; for (const k of Object.keys(v).sort()) if (!VMETA.includes(k) && !FILTK.includes(k)) o[k] = v[k]; return JSON.stringify(o); };
   const dispDirty = () => !!(DRAFT && DRAFT.id === saved().id && vdisp0(DRAFT.v) !== vdisp0(saved()));
-  function draftV() { const s0 = saved(); if (!DRAFT || DRAFT.id !== s0.id) DRAFT = { id: s0.id, v: JSON.parse(JSON.stringify(s0)) }; return DRAFT.v; }
+  function draftV() { const s0 = saved(); if (!DRAFT || DRAFT.id !== s0.id) DRAFT = { id: s0.id, v: clone(s0) }; return DRAFT.v; }
   function vmeta(k, val) { saved()[k] = val; if (DRAFT && DRAFT.id === saved().id) DRAFT.v[k] = val; saveViews(); }
   /* étiquettes et thèmes : au moins un des choix (« Sans… » compris) ; tagx / thex : aucun des choix. Rien de choisi = pas de filtre */
   function listFor(v) {

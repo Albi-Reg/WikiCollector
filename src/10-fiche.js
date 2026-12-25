@@ -12,14 +12,14 @@
   /* colonnes : 2 au plus (sinon la carte devient minuscule), les dernières choisies ; le commerce, plus large, reste seul */
   const flCols = c => c[c.length - 1] === "mkt" ? ["mkt"] : c.filter(k => k !== "mkt").slice(-2);
   function flOld() { // réglages d'avant la 0.35 (Réglages > Interface > Fiche carte), convertis sans changement à l'écran
-    const f = JSON.parse(JSON.stringify(FL0));
+    const f = clone(FL0);
     if (UI.fbo) f.order = UI.fbo; if (UI.fbh) f.hide = UI.fbh; if (UI.ftn === 2) f.n = 2;
     f.col = (UI.fbv || (UI.ftpos === "row" ? [] : ["tags"])).filter(k => k !== "mkt");
     if (UI.fbtn === "themes") f.acts[4] = "themes";
     return f;
   }
   function fl() { // agencement vérifié (copie) : clés inconnues ignorées, garde-fous appliqués
-    const s = UI.fl || flOld(), uniq = (a, ok) => [...new Set(Array.isArray(a) ? a : [])].filter(k => ok[k]);
+    const s = UI.fl || flOld(), uniq = agListe;
     const f = { order: uniq(s.order, FLK), hide: uniq(s.hide, FLK).filter(k => k !== "acts"), col: flCols(uniq(s.col, FLK)), n: s.n === 2 ? 2 : 1, acts: uniq(s.acts, FLB.acts), mkt: uniq(s.mkt, FLB.mkt) };
     for (const k of FL0.order) if (!f.order.includes(k)) f.order.push(k);
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
@@ -67,30 +67,24 @@
       sales: { s: ["Dernière vente", SL && SL.length ? W(SL[0].p) : "—"], t: [["Dernières ventes", SL && SL.length ? null : "—", "fsl", SL && SL.length ? `<div class="fsales">${salesHTML(SL)}</div>` : "", "", "Ventes"]], no: !(SL && SL.length) }
     } };
   }
-  const FEI = {
-    row: ico('<rect x="4" y="3.5" width="16" height="10.5" rx="2"/><path d="M4 19.5h16"/>', 16), col: ico('<rect x="3.5" y="4" width="10.5" height="16" rx="2"/><path d="M19.5 4v16"/>', 16),
-    ok: ico('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18), res: ico('<path d="M4 4v5.5h5.5"/><path d="M4.6 9.5A8 8 0 1 1 4 13"/>', 18)
-  };
   /* pastilles d'une barre en édition : ＋, déplacer, orientation, rangées, masquer */
   function fePst(f, k) {
-    const c = f.col.includes(k), g = feGroup(f, k), i = g.indexOf(k), lf = UI.hand === "left", nm = FLK[k].toLowerCase();
+    const c = f.col.includes(k), g = feGroup(f, k), i = g.indexOf(k), lf = lefty(), nm = FLK[k].toLowerCase();
     const b = (a, ic, l, x) => `<button class="pst" data-a="${a}" data-k="${k}" ${x || ""} aria-label="${l} (${nm})" title="${l}">${ic}</button>`, mv = (d, ic, l) => b("febar", ic, l, `data-d="${d}" ${g[i + d] ? "" : "disabled"}`);
     return `<div class="psts">${FLB[k] ? b("feadd", "＋", "Ajouter un élément", Object.keys(FLB[k]).some(x => !f[k].includes(x)) ? "" : "disabled") : ""}${c ? (g.length > 1 ? mv(lf ? 1 : -1, "←", "Vers la gauche") + mv(lf ? -1 : 1, "→", "Vers la droite") : "") : mv(-1, "↑", "Monter") + mv(1, "↓", "Descendre")}${b("fecol", c ? FEI.col : FEI.row, c ? "En colonne : passer sous la carte" : "Sous la carte : passer en colonne")}${k === "tags" ? b("ferows", f.n + "×", f.n > 1 ? "2 rangées : passer à 1" : "1 rangée : passer à 2") : ""}${k === "acts" ? "" : b("fehide", EYEOFF, "Masquer")}</div>`;
   }
   /* pastilles du bloc choisi : avant, après, retirer (stack : blocs empilés) */
   function feBlk(f, k, b, stack) {
-    const L = f[k], i = L.indexOf(b), lf = UI.hand === "left" && !stack, m = (d, cl, ic, l) => L[i + d] ? `<button class="pst ${cl}" data-a="femv" data-d="${d}" aria-label="${l}">${ic}</button>` : "";
+    const L = f[k], i = L.indexOf(b), lf = lefty() && !stack, m = (d, cl, ic, l) => L[i + d] ? `<button class="pst ${cl}" data-a="femv" data-d="${d}" aria-label="${l}">${ic}</button>` : "";
     return m(lf ? 1 : -1, stack ? "pu" : "pl", stack ? "↑" : "‹", stack ? "Monter" : "Vers la gauche") + m(lf ? -1 : 1, stack ? "pd" : "pr", stack ? "↓" : "›", stack ? "Descendre" : "Vers la droite") + (feCanDel(f, k, b) ? `<button class="pst px${stack ? " pc" : ""}" data-a="fedel" aria-label="Retirer">✕</button>` : "");
   }
   /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
-  const addSheet = (t, L, put, x) => `<div class="scrim" data-a="${x}"></div><div class="sheet float"><h4>Ajouter · ${t}</h4><div class="row">${L.map(([b, l]) => `<button class="chip" data-a="${put}" data-b="${b}">＋ ${l}</button>`).join("")}</div></div>`;
   const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
-  const penHTML = (ed, w, nom) => ed ? `<button class="mt on" data-a="${w}dok" aria-label="Terminer la personnalisation" title="Terminer">${FEI.ok}</button><button class="mt" data-a="${w}reset" aria-label="Agencement d'origine" title="Agencement d'origine">${FEI.res}</button>` : `<button class="mt" data-a="${w}dit" aria-label="Personnaliser ${nom}" title="Personnaliser ${nom}">${IC.edit}</button>`;
   function ficheHTML() {
     const e = DB[ficheId]; if (!e) return "";
     const c = e.card, r = rarOf(e), L = ficheList(), i = L.findIndex(x => x.id === ficheId), last = i >= L.length - 1;
     const cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), pm = !!(PACK && PACK.ids.includes(ficheId) && !qMode), p = PRICES[c.id] || {};
-    const f = fl(), ed = !!FED, lf = UI.hand === "left";
+    const f = fl(), ed = !!FED, lf = lefty();
     // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
     const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
     const pst = (k, b, stack) => ed && FED.sel === k + "|" + b ? feBlk(f, k, b, stack) : "";
@@ -109,7 +103,7 @@
         return T.map(([l0, x, cl, more, bc, sh]) => { const l = v && sh || l0; return `<div ${ed ? at("mkt", b, cl) : cl ? `class="${cl}"` : ""}>${v && b === "avg" && M.H ? sparkSVG(M.H) : ""}<span>${l}</span>${x == null ? "" : `<b${bc ? ` class="${bc}"` : ""}>${x}</b>`}${more || ""}${pst("mkt", b, v)}</div>`; }).join(""); }).join("");
       if (v) return `<div class="fcol c2 fmk"><div class="fmore">${tiles}</div></div>`;
       const chev = rest.length && !ed ? (top.includes("avg") ? "avg" : top[1] || top[0]) : "", pos = top.length > 2 ? ["fl", "fc", "fr"] : top.length > 1 ? ["fl", "fr"] : ["fc"], hh = top.includes("avg") && M.H; // la courbe accompagne la valeur moyenne
-      const inn = (hh ? sparkSVG(M.H) : "") + (lf ? [...top].reverse() : top).map((b, n) => { const [l, x] = M.b[b].s, cl = pos[n] + (b === "avg" ? " av" : ""), sm = `<small>${l}${chev === b ? (open ? " ▴" : " ▾") : ""}</small>`; return `<span ${ed ? at("mkt", b, cl) : `class="${cl}"`}>${b === "avg" ? x + sm : sm + x}${pst("mkt", b)}</span>`; }).join("");
+      const inn = (hh ? sparkSVG(M.H) : "") + mir(top).map((b, n) => { const [l, x] = M.b[b].s, cl = pos[n] + (b === "avg" ? " av" : ""), sm = `<small>${l}${chev === b ? (open ? " ▴" : " ▾") : ""}</small>`; return `<span ${ed ? at("mkt", b, cl) : `class="${cl}"`}>${b === "avg" ? x + sm : sm + x}${pst("mkt", b)}</span>`; }).join("");
       const cl = `finfo n${top.length}${open ? " open" : ""}${hh ? " hh" : ""}`;
       return (ed ? `<div class="${cl}">${inn}</div>` : `<button class="${cl}" data-a="info" ${rest.length ? `aria-expanded="${open}"` : "disabled"}>${inn}</button>`) + (open && tiles ? `<div class="fmore">${tiles}</div>` : "");
     };

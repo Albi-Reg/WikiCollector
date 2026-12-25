@@ -1,5 +1,4 @@
   /* ---------- rendu ---------- */
-  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
   const ago = t => { if (!t) return ""; const d = (Date.now() - t) / 864e5; return d < 1 ? "aujourd'hui" : d < 2 ? "hier" : `il y a ${Math.floor(d)} j`; };
   const THEMES = [
@@ -129,7 +128,6 @@
   const BADGE_N = { q: "Qualité", v: "Popularité" };
   const bmode = (z, k, on) => ["off", "icon", "full"].includes(z[k]) ? z[k] : on ? "full" : "off"; // qualité / popularité : masqué, icône seule, icône + lettre
   function badgeHTML(k, x, m, bk) { const t = tierOf(k, x); if (!t) return ""; return `<span class="bdg bt-${t}${m === "icon" ? " io" : ""}${bk ? " bk" : ""}" title="${BADGE_N[k]} ${RN[t]} (${k === "q" ? x : nf(x) + " vues/mois"})">${k === "q" ? IC.q : IC.v}<b>${t}</b></span>`; }
-  const ico = (d, w) => `<svg viewBox="0 0 24 24" width="${w || 16}" height="${w || 16}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const IC = {
     sliders: ico('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
     cardi: ico('<rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="8" y="6" width="8" height="6" rx="1"/><path d="M8 15h8M8 18h5"/>'),
@@ -231,15 +229,12 @@
     return w.slice(0, 14);
   }
   /* messages : étiquettes et thèmes dessinés comme dans les Réglages. mTag / mTheme rendent un repère que toast() remplace par le dessin (le reste du message est du texte brut, échappé) */
-  const MREF = []; let mrefN = 0;
-  const mref = html => { const i = mrefN++ % 400; MREF[i] = html; return "\uE000" + i + "\uE001"; };
   const mTag = t => mref(tagPill(t));
   /* a : étiquette posée par ce thème, dessinée dans son bloc ; prop : seulement proposée (pointillés) */
   const tagPill = (t, cl) => { const [ic, lb] = tagFace(t.name || ""); return `<span class="mtg${cl || ""}" style="--c:${esc(t.color || "#888")}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${lb ? `<span>${esc(lb)}</span>` : ""}</span>`; };
   const mTheme = (t, a, prop) => mref(`<span class="mtg th${a ? " tt2" : ""}" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span>${a ? `<em>&gt;</em>${tagPill(a, prop ? " prop" : "")}` : ""}</span>`);
   /* nom d'une carte (ou autre nom propre) en gras, tronqué ; montant dans la pilule des prix. Jamais de guillemets ni de coche dans un texte */
   const mB = s => mref(`<b class="mn">${esc(s)}</b>`), mCard = e => mB(e.card.wikipedia_title), mW = n => mref(`<span class="mw">${nf(n)} W</span>`);
-  const mHTML = m => esc(String(m == null ? "" : m)).replace(/\uE000(\d+)\uE001/g, (_, i) => MREF[i] || "");
   function thToast(t, w, add, before) { // before = nombre de cartes du thème avant la modif
     const n = themeCount(t), d = n - before, a = t.auto && tagById(t.auto);
     toast(`${mB(w)} ${add ? "ajouté à" : "retiré de"} ${mTheme(t, a)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""}` : "dans le thème"} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600);
@@ -297,15 +292,6 @@
         <button class="dz" data-a="actmode" data-m="recycle"><b>${IC.recy}</b>Recycler…</button>
         <button class="wide" data-a="selnone"><b>${IC.unsel}</b>Tout désélectionner</button>
       </div></div>`;
-  }
-  let hapEl = null;
-  function haptic() {
-    try {
-      if (navigator.vibrate) { navigator.vibrate(8); return; }
-      // iPhone : Safari (iOS 18+) donne un retour haptique quand on bascule un interrupteur système ; astuce non officielle
-      if (!hapEl) { hapEl = document.createElement("label"); hapEl.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0"; hapEl.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(hapEl); }
-      hapEl.click();
-    } catch (e) {}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
@@ -365,19 +351,6 @@
   let lastFiche = null;
   const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${thSheet ? thSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}${saleSheet ? saleSheetHTML() : ""}${ficheId && FED && FED.add ? feAddHTML() : ""}`;
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
-  let locked = null;
-  function lockPage(on) {
-    const h = document.documentElement, b = document.body; if (!b || !!locked === on) return;
-    if (on) { locked = [h.style.overflow, b.style.overflow]; h.style.overflow = "hidden"; b.style.overflow = "hidden"; }
-    else { h.style.overflow = locked[0]; b.style.overflow = locked[1]; locked = null; }
-  }
-  /* toutes les zones qui défilent gardent leur position quand on redessine (repérées d'après la feuille de style) */
-  let SCQ = null; const SCX = ["on", "sel", "ed", "f", "open", "drag", "moved", "wait", "pulse", "spin", "dis", "defil"];
-  function scrollZones() { if (SCQ == null) { const sel = new Set(), re = /([^{}]+)\{[^}]*overflow(?:-[xy])?:\s*(?:auto|scroll)[^}]*\}/g; let m; while ((m = re.exec(CSS))) m[1].split(",").forEach(x => { x = x.trim(); if (x.startsWith("#wcx")) sel.add(x); }); SCQ = [...sel].join(","); } return SCQ ? root.querySelectorAll(SCQ) : []; }
-  function pathOf(x) { const p = []; for (let n = x; n && n !== root; n = n.parentElement) p.unshift(n.tagName.toLowerCase() + [...n.classList].filter(c => !SCX.includes(c)).map(c => "." + CSS_.escape(c)).join("")); return "#wcx>" + p.join(">"); }
-  const CSS_ = window.CSS || { escape: s => s.replace(/[^\w-]/g, "\\$&") };
-  function snapScroll() { const out = []; for (const x of scrollZones()) if (x.scrollTop || x.scrollLeft) { const sel = pathOf(x); out.push([sel, [...document.querySelectorAll(sel)].indexOf(x), x.scrollLeft, x.scrollTop, !!x.closest(".lay")]); } return out; }
-  function restoreScroll(list, skipLay) { for (const [sel, i, l, t, lay] of list) { if (lay && skipLay) continue; let x; try { x = document.querySelectorAll(sel)[i]; } catch (e) {} if (x && (x.scrollLeft !== l || x.scrollTop !== t)) { x.scrollLeft = l; x.scrollTop = t; } } }
   function render() {
     if (!root) return;
     qClean(); if (qMode && !QUEUE.length) qMode = false;
@@ -387,7 +360,7 @@
     edSync();
     const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
-    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", UI.hand === "left"); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
+    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", lefty()); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
     pkRender();
     lockPage(!!UI.open); if (!UI.open) themeColor(false);
     if (!UI.open) return;
@@ -430,16 +403,6 @@
     restore(); vFill();
   }
   /* donne à l'élément a le contenu et les attributs de b, sans recréer ce qui ne change pas */
-  function morph(a, b) {
-    if (a.isEqualNode(b)) return;
-    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
-    for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-    const A = [...a.childNodes], B = [...b.childNodes];
-    B.forEach((n, i) => { const o = A[i]; if (!o) a.appendChild(n); else if (o.nodeName !== n.nodeName) a.replaceChild(n, o); else if (o.nodeType === 1) morph(o, n); else if (o.data !== n.data) o.data = n.data; });
-    A.slice(B.length).forEach(o => o.remove());
-    if (a.tagName === "SELECT") { const i = [...a.options].findIndex(o => o.hasAttribute("selected")); a.selectedIndex = Math.max(0, i); }
-    else if (a.tagName === "INPUT" && a !== document.activeElement) a.value = a.getAttribute("value") || "";
-  }
   function renderSheet() {
     const w = root.querySelector(".sheetwrap"); if (!w) return render();
     const SNAP = snapScroll();

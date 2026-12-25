@@ -7,6 +7,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | Fichier | Contenu |
 |---|---|
 | 00-entete.js | en-tête userscript (@version), ouverture de la fonction |
+| 01-socle.js | SOCLE : logique d'interface réutilisable (miroir, agencements, édition sur place, messages, mise à jour sur place), sans rien de propre aux cartes |
 | 01-stockage.js | load / store, objets DB, UI… |
 | 02-design.js | design des cartes, designCSS, sizeCSS |
 | 03-reseau.js | capture passive (window.fetch), REST, étiquettes, verrous |

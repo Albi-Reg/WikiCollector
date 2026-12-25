@@ -60,16 +60,16 @@
   const PKS = ["lo", "lu", "ru", "ro"], PKB = { art: "Article Wikipédia", tags: "Étiquettes", themes: "Thèmes", auto: "Étiquette automatique", price: "Prix ₩" };
   let PKED = null; // édition en cours : null, sinon { sel : place choisie, add : place à remplir }
   function pkl() { // agencement vérifié (copie) ; les places d'avant la 0.42 (li, ri, up) sont converties, un 5e bouton est retiré
-    const s = Object.assign({}, UI.pkl || { cols: ["r"], lo: "auto", lu: "art", ro: "price", ru: flBtn() }), seen = new Set(), o = {};
+    const s = Object.assign({}, UI.pkl || { cols: ["r"], lo: "auto", lu: "art", ro: "price", ru: flBtn() });
     if ("li" in s || "ri" in s || "up" in s) {
       s.lu = s.lu || s.li; s.ru = s.ru || s.up; if (s.ri) { const f = ["ro", "ru", "lo", "lu"].find(k => !s[k]); if (f) s[f] = s.ri; }
     }
-    for (const k of PKS) { const v = s[k]; o[k] = PKB[v] && !seen.has(v) ? v : null; if (o[k]) seen.add(v); }
+    const o = agPlaces(s, PKS, PKB);
     o.cols = ["l", "r"].filter(c => (s.cols || []).includes(c)); if (!o.cols.length) o.cols = ["r"];
     return o;
   }
   const pkSave = s => { UI.pkl = s; saveUI(); };
-  const pkFree = s => Object.keys(PKB).filter(b => !PKS.some(x => s[x] === b)); // boutons encore disponibles
+  const pkFree = s => agLibres(s, PKS, PKB); // boutons encore disponibles
   const pkCard = () => PKP && DB[PKP.ids[PKP.i]] || null;
   const autoSend = () => UI.autoapply !== false; // réglage « Appliquer » (par défaut) ou « Suggérer »
   /* étiquettes auto : posées quand la carte vue laisse la place à la suivante, une seule fois ; en cas d'erreur, un message et pas de nouvel essai */
@@ -105,7 +105,7 @@
   }
   function pkHTML() {
     const e = pkCard(); if (!e) return "";
-    const s = pkl(), ed = !!PKED, lf = UI.hand === "left", hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
+    const s = pkl(), ed = !!PKED, lf = lefty(), hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
     const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
     const main = s.cols.includes("r") ? "r" : "l"; // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
@@ -127,7 +127,7 @@
   /* pastilles du bouton choisi, comme dans la fiche : déplacer, retirer */
   const pkOther = { lo: { v: "lu", h: "ro" }, lu: { v: "lo", h: "ru" }, ro: { v: "ru", h: "lo" }, ru: { v: "ro", h: "lu" } }; // v : place au-dessus ou au-dessous, h : même hauteur en face
   function pkPst(s, k) {
-    const right = (k[0] === "r") !== (UI.hand === "left"), up = k[1] === "u", b = (d, cl, ic, l) => `<button class="pst ${cl}" data-a="pkmv" data-d="${d}" aria-label="${l}">${ic}</button>`;
+    const right = (k[0] === "r") !== (lefty()), up = k[1] === "u", b = (d, cl, ic, l) => `<button class="pst ${cl}" data-a="pkmv" data-d="${d}" aria-label="${l}">${ic}</button>`;
     return b("h", right ? "pl" : "pr", right ? "‹" : "›", right ? "Vers la gauche" : "Vers la droite") + b("v", up ? "pd" : "pu", up ? "↓" : "↑", up ? "Descendre" : "Monter") + `<button class="pst px" data-a="pkdel" aria-label="Retirer">✕</button>`;
   }
   /* boutons à côté de ◈ WikiUI : crayon du panneau de paquet, ou vente à noter */
@@ -173,7 +173,7 @@
     top = Math.max(50, top); bot = Math.min(bot, H - 60);
     const hit = (l, t0, r, b) => S.some(q => q.left < r + 4 && q.right > l - 4 && q.top < b + 4 && q.bottom > t0 - 4);
     const fb = root.querySelector(".fabs").getBoundingClientRect().bottom; // bas de la rangée ◈ WikiUI
-    const lf = UI.hand === "left", sd = k => (k[0] === "r") !== lf ? "r" : "l", U = { l: 0, r: 0 };
+    const lf = lefty(), sd = k => (k[0] === "r") !== lf ? "r" : "l", U = { l: 0, r: 0 };
     // ligne du bas puis au-dessus, de plus en plus haut si c'est pris ; U = nombre de rangées occupées au-dessus de la ligne. Une place vide garde son rang, l'autre bouton ne bouge pas
     const P = new Map();
     for (const c of ["l", "r"]) {
