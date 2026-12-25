@@ -46,7 +46,7 @@
     patchLocalTag(a, ts => { const o = ts.filter(x => x.id !== a); if (!o.some(x => x.id === b)) o.push({ id: B.id, name: B.name, color: B.color }); return o; });
     TAGS = TAGS.filter(x => x.id !== a); store("tags", TAGS);
     UI.tagmine = (UI.tagmine || []).filter(x => x !== a); saveUI();
-    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = [...new Set(v.tags.map(x => x === a ? b : x))]; saveViews();
+    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = [...new Set(v.tags.map(x => x === a ? b : x))]; saveViews(); finRelink("tags", a, b);
     return ids.length;
   }
   async function tagDelete(a) {
@@ -55,6 +55,6 @@
     patchLocalTag(a, ts => ts.filter(x => x.id !== a));
     TAGS = TAGS.filter(x => x.id !== a); store("tags", TAGS);
     UI.tagmine = (UI.tagmine || []).filter(x => x !== a); saveUI();
-    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = v.tags.filter(x => x !== a); saveViews();
+    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = v.tags.filter(x => x !== a); saveViews(); finRelink("tags", a);
     return n;
   }

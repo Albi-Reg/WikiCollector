@@ -22,7 +22,7 @@
       if (t.dataset && t.dataset.dp && t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; return; }
       if (t.dataset && t.dataset.hex) { let v = t.value.trim(); if (!v.startsWith("#")) v = "#" + v; if (/^#[0-9a-f]{6}$/i.test(v)) { dset(t.dataset.hex, v.toUpperCase()); render(); } else { toast("Code couleur attendu : #RRGGBB"); t.value = getD(t.dataset.hex); } return; }
       if (t.classList.contains("dfile") && t.files && t.files[0]) {
-        t.files[0].text().then(txt => { const j = JSON.parse(txt); if (!j || !(j.look || (j.rar && j.fin))) throw 0; D = mergeDesign(j); DR = {}; saveDR(); saveDesign(); applyDesign(); toast("Design importé"); render(); }).catch(() => toast("Ce fichier n'est pas un design WikiCollector."));
+        t.files[0].text().then(txt => { const j = JSON.parse(txt); if (!j || !(j.look || (j.rar && j.fin))) throw 0; D = mergeDesign(j); DR = {}; FDR = {}; dFin = ""; saveDR(); saveFDR(); saveDesign(); applyDesign(); toast("Design importé"); render(); }).catch(() => toast("Ce fichier n'est pas un design WikiCollector."));
       }
     });
     let lpT = null, lpFired = false;
@@ -58,6 +58,8 @@
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
       if (t.dataset && t.dataset.c === "favc") { dset("fav.c", t.value); render(); return; }
+      if (t.dataset && t.dataset.c === "finnom") { const f = finBy(dFin), n = t.value.trim().slice(0, 24); if (f && n) { f.nom = n; saveDesign(); } render(); return; }
+      if (t.dataset && t.dataset.c === "finlk") { const f = finBy(dFin), k = t.dataset.k; if (f && t.value && !f[k].includes(t.value)) { f[k].push(t.value); saveDesign(); } render(); return; }
       if (t.dataset && t.dataset.c === "fcol") { act("set", { dataset: { k: t.dataset.k, v: t.value, col: "1" } }); return; }
       if (t.dataset && t.dataset.c === "tact") { TSRC = TSRCS[t.value] ? t.value : "merge"; const b = t.closest(".tedit"); b.querySelector(".tmerge").innerHTML = tsrcOpts(t.dataset.id); b.querySelector(".tgo").textContent = TSRCS[TSRC][1]; return; } // sur place : garde le nom et la couleur en cours de saisie
       if (t.dataset && t.dataset.c === "tagord") { const v = t.value; if (v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(x => x.id); UI.tagord = v; saveUI(); render(); return; }
@@ -113,7 +115,7 @@
   (async () => {
     try {
       const old = load("cards", null);
-      idbGet("font").then(x => { if (x && x.buf) return installFont(x.name, x.buf).then(() => { if ([...Object.values(D.look), ...Object.values(DR)].some(L => L.typo.preset === "Ma police")) fontLooks("Ma police"); }); }).catch(() => {});
+      idbGet("font").then(x => { if (x && x.buf) return installFont(x.name, x.buf).then(() => { if ([...Object.values(D.look), ...Object.values(DR), ...D.fins.map(f => f.look), ...Object.values(FDR)].some(L => L.typo && L.typo.preset === "Ma police")) fontLooks("Ma police"); }); }).catch(() => {});
       if (DEV) idbGet("netlog").then(x => { if (Array.isArray(x)) NETLOG = x.concat(NETLOG).slice(-NET_MAX); }).catch(() => {});
       const saved = await idbGet("cards");
       const base = saved || old || {};

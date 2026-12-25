@@ -10,3 +10,5 @@ Pour chaque écran : une capture PNG et les styles calculés de tous les éléme
 `compare.py` liste les pixels et propriétés différents par écran (images de différences dans `apres/diff/`) et finit par IDENTIQUE ou DIFFÉRENCES. `SCENE=fiche node tests/banc.mjs …` rejoue un seul écran. Les écrans sont décrits dans `banc.mjs` (SCENES), les données dans `maquette.mjs`.
 
 Limites : Chromium seulement (pas Safari) ; le rebond, le clavier et la barre de Safari restent à vérifier sur iPhone. `tests/out/` n'est pas versionné.
+
+Autres tests : `CARTES=2500 node tests/liste.mjs [script] [référence]` (liste virtuelle : positions, sélection, groupes, fluidité) et `node tests/finitions.mjs` (finitions : réglages, liens, priorité). Les deux finissent par TOUT EST BON.

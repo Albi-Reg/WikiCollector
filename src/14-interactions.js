@@ -95,7 +95,7 @@
       case "qdel": { const n0 = QUEUE.length; QUEUE = QUEUE.filter(id => !SEL.has(id)); saveQ(); toast(`✓ ${n0 - QUEUE.length} carte(s) retirée(s) de la file de prix`); actSheet = null; SEL = null; break; }
       case "qclear": if (!confirm("Vider la file de prix ?")) return; QUEUE = []; saveQ(); break;
       case "qadd": { const n0 = QUEUE.length; for (const id of SEL) if (!QUEUE.includes(id)) QUEUE.push(id); saveQ(); toast(`₩ ${QUEUE.length - n0} carte(s) ajoutée(s) à la file de prix`); actSheet = null; SEL = null; break; }
-      case "csfin": { const id = DB[ficheId].card.id, o = CS[id] || {}; if (el.dataset.v) o.fin = el.dataset.v; else delete o.fin; if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); break; }
+      case "csfin": { const e = DB[ficheId], id = e.card.id, o = CS[id] || {}, v = el.dataset.v, au = finAuto(e); if (v === au) delete o.fin; else o.fin = v || "-"; if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); break; } // « Par défaut » sur une carte à finition d'office = la refuser
       case "info": UI.info = !UI.info; saveUI(); break;
       case "recycle1": {
         const e = DB[ficheId]; if (!e || e.starred || busy) return;
@@ -142,7 +142,7 @@
         UI.open = false; saveUI(); designOpen = false; ficheId = null; render(); setTimeout(() => location.assign("/collection"), 180); return;
       }
       case "dcopy": { // réglage de base à intégrer au script : copié pour être collé à Claude
-        const txt = `WikiUI ${APPV} · apparence ${dRar} :\n` + JSON.stringify({ look: { [dRar]: LK(dRar) } });
+        const txt = dFin ? `WikiUI ${APPV} · finition ${finBy(dFin).nom} :\n` + JSON.stringify({ fins: [{ id: dFin, nom: finBy(dFin).nom, look: FK(dFin) }] }) : `WikiUI ${APPV} · apparence ${dRar} :\n` + JSON.stringify({ look: { [dRar]: LK(dRar) } });
         const ok = () => toast("Copié : à coller à Claude"), ko = () => { try { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); ok(); } catch (e) { toast("Copie impossible"); } };
         try { navigator.clipboard.writeText(txt).then(ok, ko); } catch (e) { ko(); }
         return;
@@ -182,7 +182,7 @@
       case "thkwadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), i = root.querySelector(".thkw"), w = (i && i.value || "").trim(); if (!t || !w) return; t.kw = [...new Set([...(t.kw || []), w])]; saveUI(); THK = null; break; }
       case "thkwdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.kw = (t.kw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); THK = null; break; }
       case "thsave": { THDR = null; const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim(); saveUI(); THK = null; THEDIT = null; break; }
-      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer le thème « ${t.name} » ? (les cartes et les étiquettes ne sont pas touchées)`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); saveViews(); saveUI(); THK = null; THEDIT = null; break; }
+      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer le thème « ${t.name} » ? (les cartes et les étiquettes ne sont pas touchées)`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); finRelink("themes", t.id); saveViews(); saveUI(); THK = null; THEDIT = null; break; }
       case "th2tag": { const s0 = root.querySelector(".nthsel"), t = (UI.themes || []).find(x => x.id === (s0 && s0.value)); if (busy) return; if (!t) { toast("Choisis d'abord un thème."); return; }
         const typed = ((root.querySelector(".ntag") || {}).value || "").trim().slice(0, 48), name = typed || ((t.emo ? t.emo + " " : "") + t.name).slice(0, 48), same = x => x.trim().toLowerCase();
         const ex = allTagsUse().find(x => same(x.name) === same(name) || (!typed && same(x.name) === same(t.name)));
@@ -233,7 +233,12 @@
       case "openprof": UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
       case "ovtoggle": UI.off = !UI.off; saveUI(); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
-      case "drar": dRar = el.dataset.v; break;
+      case "drar": dRar = el.dataset.v; dFin = ""; if (dTab === FTAB) dTab = "cadre"; break;
+      case "dfin": dFin = el.dataset.v; if (dTab === "cadre") dTab = FTAB; break;
+      case "finnew": finNew(); break;
+      case "findel": finDel(dFin); break;
+      case "finmv": { const L = D.fins, i = L.findIndex(f => f.id === dFin), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; saveDesign(); applyDesign(); break; }
+      case "finunl": { const f = finBy(dFin), k = el.dataset.k; if (!f || !f[k]) return; f[k] = f[k].filter(x => x !== el.dataset.id); saveDesign(); break; }
       case "dsize": dSize = el.dataset.v; break;
       case "dset": dset(el.dataset.p, el.dataset.v, el.dataset.t); break;
       case "favk": { const v = el.dataset.v, m = dSize === "mini"; D.fav[dSize] = v ? ["star", "dia", "frame"].filter(k => (k === v) !== favHas(m, k)).join(" ") : ""; saveDesign(); applyDesign(); break; }
@@ -246,7 +251,7 @@
       case "dexport": exportDesign(el.dataset.v); return;
       case "bdreset": D.badges.q = DESIGN_DEFAULT.badges.q.slice(); D.badges.v = DESIGN_DEFAULT.badges.v.slice(); saveDesign(); break;
       case "dimport": { const inp = root.querySelector(".dfile"); if (inp) inp.click(); return; }
-      case "dreset": if (!confirm("Revenir au design livré avec la surcouche ? Tes réglages de design seront effacés.")) return; D = clone(DESIGN_DEFAULT); DR = {}; saveDR(); saveDesign(); applyDesign(); break;
+      case "dreset": if (!confirm("Revenir au design livré avec la surcouche ? Tes réglages de design seront effacés.")) return; D = clone(DESIGN_DEFAULT); DR = {}; FDR = {}; dFin = ""; saveDR(); saveFDR(); saveDesign(); applyDesign(); break;
       case "pick": { const id = el.dataset.id; SEL.has(id) ? SEL.delete(id) : SEL.add(id); selPatch(id); return; }
       case "tagsheet": actSheet = null; tagSheet = { q: "" }; loadTags().then(() => { if (tagSheet) render(); }); break;
       case "tagx": tagSheet = null; actSheet = null; break;

@@ -42,7 +42,7 @@
   }
 
   /* thèmes personnalisés : mots-clés cherchés dans le titre et la catégorie (sans accents ni majuscules) */
-  let THK = null;
+  let THK = null, THC = null; // THC : thèmes déjà calculés de chaque carte, oubliés avec THK
   /* mots-clés des thèmes : mots entiers (pluriel en s / x accepté) ; « * » final = début de mot (act* → acteur, actrice) */
   const KWRE = new Map();
   function kwRe(w) {
@@ -55,9 +55,9 @@
   const cardText = c => normT(c.wikipedia_title) + " " + normT(c.category || "");
   function themesOf(c) {
     const TH = UI.themes || []; if (!TH.length) return [];
-    if (!THK) THK = TH.map(t => [t, (t.kw || []).map(kwRe).filter(Boolean)]);
-    const x = cardText(c);
-    return THK.filter(([, k]) => k.some(r => r.test(x))).map(([t]) => t);
+    if (!THK) { THK = TH.map(t => [t, (t.kw || []).map(kwRe).filter(Boolean)]); THC = new WeakMap(); }
+    let r = THC.get(c); if (r) return r;
+    const x = cardText(c); r = THK.filter(([, k]) => k.some(r => r.test(x))).map(([t]) => t); THC.set(c, r); return r;
   }
   /* catégories en familles d'un mot, noms neutres (le domaine, jamais la personne) */
   const FAMS = [
@@ -199,14 +199,15 @@
     const dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
     return { ns: Math.round(ns * 100) / 100, dl };
   }
-  function card(e, mini) {
+  /* ff : aperçu de l'éditeur, « » = sans finition, sinon cette finition ; les réglages propres à la carte d'exemple sont alors ignorés */
+  function card(e, mini, ff) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
-    const cs = CS[c.id], fin = (cs && cs.fin) || "r-" + r, bon = mini ? D.badges.mini : D.badges.big;
-    const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? LK(r).mini : LK(r).big, hi = hasImg(e);
-    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? LK(r).big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
+    const cs = ff == null ? CS[c.id] : null, fi = ff == null ? finOf(e) : ff, fin = fi || "r-" + r, bon = mini ? D.badges.mini : D.badges.big, lk = mixLook(LK(r), fi && FK(fi));
+    const bl = blurOf(c) && !REVEAL.has(c.id), z = mini ? lk.mini : lk.big, hi = hasImg(e);
+    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? lk.big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
     const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
-    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
+    return `<div class="cd r-${r} f-${fin}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${bl ? " bl" : ""}${fv("frame") ? " fvf" : ""}${ic}"><div class="pp">
       ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${bl && !mini ? ` data-a="reveal" data-id="${c.id}"` : ""}${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}>${bl && !mini ? '<em class="blt">Image masquée · touche pour voir</em>' : ""}<img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
@@ -317,7 +318,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.36.0";
+  const APPV = "0.37.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */

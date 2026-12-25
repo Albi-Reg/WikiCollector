@@ -89,7 +89,7 @@
   function ficheHTML() {
     const e = DB[ficheId]; if (!e) return "";
     const c = e.card, r = rarOf(e), L = ficheList(), i = L.findIndex(x => x.id === ficheId), last = i >= L.length - 1;
-    const cs = CS[c.id] || {}, pm = !!(PACK && PACK.ids.includes(ficheId) && !qMode), p = PRICES[c.id] || {};
+    const cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), pm = !!(PACK && PACK.ids.includes(ficheId) && !qMode), p = PRICES[c.id] || {};
     const f = fl(), ed = !!FED, lf = UI.hand === "left";
     // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
     const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
@@ -101,7 +101,7 @@
     const tags = v => v ? `<div class="fcol${f.n > 1 ? " c2" : ""}">${okb}<div class="ftags">${ficheTags(e, prop, f.n > 1, alt)}</div></div>` : `<div class="ftags trow fb" style="--tn:${f.n}">${okb}${ficheTags(e, prop, false, alt)}</div>`;
     const style = v => `<section class="fstyle${v ? " fv" : ""}">
         ${hasImg(e) ? ficheImgCtl(e, cs) : ""}
-        <div class="strip">${[["", "Par défaut"]].concat(Object.entries(FINS)).map(([v, l]) => `<button class="chip fp${v ? " fp-" + v : ""}${(cs.fin || "") === v ? " on" : ""}" data-a="csfin" data-v="${v}">${v ? l : "Par défaut · " + (fondNom(r) || r)}</button>`).join("")}</div>
+        <div class="strip">${[["", "Par défaut"]].concat(D.fins.map(f => [f.id, f.nom])).map(([v, l]) => { const pre = v && FINS[v] && same(finBy(v).look.fond, FOND_PRE[v]), au = v && v === auto; return `<button class="chip fp${pre ? " fp-" + v : ""}${fin === v ? " on" : ""}" ${v && !pre ? `style="${esc(finSw(finBy(v).look))}"` : ""} data-a="csfin" data-v="${v}"${au ? ` title="Appliquée d'office (étiquette ou thème)"` : ""}>${v ? esc(l) + (au ? " <small>auto</small>" : "") : "Par défaut · " + (fondNom(r) || r)}</button>`; }).join("")}</div>
       </section>`;
     const mkt = v => {
       const M = ficheMkt(e, { pm }), top = v ? [] : f.mkt.slice(0, 3), rest = f.mkt.slice(top.length), open = ed || !!UI.info && rest.length > 0;

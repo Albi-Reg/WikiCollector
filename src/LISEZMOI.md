@@ -15,6 +15,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 06-marche.js | notifications, ventes, origine des cartes |
 | 07-synchro.js | synchronisation, prix ₩ |
 | 08-donnees.js | vues, filtres, tris, thèmes, doublons |
+| 09-liste.js | liste virtuelle : vignettes proches de l'écran seulement |
 | 09-rendu.js | card(), render(), collection, fenêtres |
 | 10-editeur-cartes.js | éditeur « Affichage des cartes » |
 | 10-fiche.js | fiche d'une carte : agencement UI.fl, blocs, édition sur place |

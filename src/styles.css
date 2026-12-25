@@ -767,4 +767,17 @@
   /* liste virtuelle (09-liste.js) : hauteur totale réservée, vignettes calées en haut de leur rangée */
   #wcx .grid.vg .tile{content-visibility:visible;contain:layout paint style}
   #wcx .grid.vg{box-sizing:border-box;align-content:start;align-items:start;overflow-anchor:none}
+  /* éditeur « Affichage des cartes » : colonne des finitions, à l'opposé des raretés */
+  #wcx .dfins{flex:none;width:44px;position:relative}
+  #wcx .dfins>.fro.add{position:absolute;bottom:0;left:5px}
+  #wcx .dfs{position:absolute;inset:0 0 44px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0 24px;overflow-y:auto;scrollbar-width:none;-webkit-mask:linear-gradient(#000 92%,transparent);mask:linear-gradient(#000 92%,transparent)}
+  #wcx .dfs::-webkit-scrollbar{display:none}
+  #wcx .fro{flex:none;position:relative;width:34px;height:34px;padding:0;border:1px solid rgba(255,255,255,.25);border-radius:50%;display:grid;place-items:center;font:700 13px/1 Inter,sans-serif}
+  #wcx .fro.on{box-shadow:0 0 0 2px var(--w-fond),0 0 0 4px var(--w-or)}
+  #wcx .fro.mod::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--w-or);box-shadow:0 0 0 2px var(--w-fond)}
+  #wcx .fro.add{background:var(--w-bouton);color:var(--w-texte);font-size:18px}
+  #wcx .ced .finl{width:100%;max-width:none;height:40px;padding:0 12px}
+  #wcx .ced .thpr{margin-top:var(--w-ec);align-items:center}
+  #wcx .finn .ic{flex:none}
+  #wcx .fstyle .chip.fp small{opacity:.7;font-size:10px}
   /* --- END 0.26 --- */

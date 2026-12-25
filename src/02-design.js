@@ -13,7 +13,7 @@
   const TEX = { none: "Aucune", grain: "Grain", lignes: "Lignes", hachures: "Hachures", points: "Points", toile: "Toile" };
   const SHI = { none: "Aucune", holo: "Holographique", reflet: "Reflet", paillettes: "Paillettes", brosse: "Métal brossé" };
   const BLEND = { overlay: "Superposition", screen: "Écran", "soft-light": "Lumière douce", "color-dodge": "Densité −", multiply: "Produit", normal: "Normal" };
-  /* PRÉRÉGLAGES : des palettes à copier dans l'apparence d'une rareté (sans lien ensuite). FOND_PRE sert aussi au style d'UNE carte (CS[id].fin = nom du préréglage) */
+  /* PRÉRÉGLAGES : des palettes à copier dans l'apparence d'une rareté (sans lien ensuite). FOND_PRE est aussi le point de départ des finitions du même nom (D.fins) */
   const FOND_PRE = {
     standard: { paper: "#FBFAF7", alpha: 1, ink: "#1B1A17", tex: "none", texO: 0.4, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: false, imgI: 0.5 },
     relief: { paper: "#F2EEE6", alpha: 1, ink: "#1B1A17", tex: "hachures", texO: 0.3, texS: 1, shine: "none", shO: 0.8, blend: "overlay", anim: true, img: true, imgI: 0.6 },
@@ -37,14 +37,26 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const same = (a, b) => a === b || (!!a && !!b && typeof a === "object" && typeof b === "object" && [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same(a[k], b[k])));
   /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
-     Ordre unique : réglage de LA carte (CS) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
+     Ordre unique : réglage de LA carte (CS) > finition (D.fins) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
   const defLook = r => clone({ big: BIG0, mini: MINI0, typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]), fond: FOND_PRE.standard, cadre: CADRE_PRE[r], fx: {} });
+  /* FINITIONS du joueur : { id, nom, look, tags, themes }. look = { big, mini, typo, fond }, tout est facultatif sauf fond : ce que la finition ne règle pas suit la rareté ;
+     jamais de cadre (lié à la rareté ou au favori). big et mini : clé par clé ; typo et fond : en bloc. tags / themes : étiquettes et thèmes qui l'appliquent d'office.
+     Les 7 d'origine gardent leur nom comme id ; l'ordre de la liste est la priorité. */
+  const finDef = (id, pre) => ({ id, nom: FINS[id], look: { fond: clone((pre && pre[id]) || FOND_PRE[id]) }, tags: [], themes: [] });
+  const finLook = l => { const o = { fond: Object.assign(clone(FOND_PRE.standard), l && l.fond) }; for (const z of ["big", "mini"]) if (l && l[z] && Object.keys(l[z]).length) o[z] = clone(l[z]); if (l && l.typo) o.typo = Object.assign(defLook("C").typo, l.typo); return o; };
+  function finsOf(src, pre) { // liste vérifiée ; une finition d'origine absente est remise à la fin
+    const out = [], ids = a => [...new Set((Array.isArray(a) ? a : []).map(String))];
+    for (const f of Array.isArray(src) ? src : []) if (f && /^[a-z][a-z0-9]*$/.test(f.id || "") && !out.some(x => x.id === f.id)) out.push({ id: f.id, nom: String(f.nom || FINS[f.id] || "Finition").slice(0, 24), look: finLook(f.look), tags: ids(f.tags), themes: ids(f.themes) });
+    for (const id of Object.keys(FINS)) if (!out.some(x => x.id === id)) out.push(finDef(id, pre));
+    return out;
+  }
   /* réglages communs à toutes les raretés (forme de la carte, seuils) + une apparence par rareté */
   const DESIGN_DEFAULT = {
     v: 5, rad: 0.9, frame: 0.42, inner: 0.55, imgRad: 0.15, ratio: "4/3",
     badges: { big: true, mini: false, q: [40, 60, 75, 90, 100], v: [2000, 5000, 15000, 50000, 200000] },
     fav: { big: "star", mini: "dia frame", c: "" }, // repère des favoris, le même pour toutes les raretés : star, dia, frame, à combiner (vide = aucun) ; c = couleur du cadre (vide = bleu WikiUI) ; le losange est le logo doré de WikiUI
     look: Object.fromEntries(Object.keys(CADRE_PRE).map(r => [r, defLook(r)])),
+    fins: Object.keys(FINS).map(id => finDef(id)),
     pre: {}, // préréglages de fond retouchés avant la 0.34, gardés pour les cartes qui les portent
     css: ""
   };
@@ -78,6 +90,7 @@
     for (const r of Object.keys(out.look)) { const a = out.look[r], b = src.look[r]; if (!b) continue; for (const k of ["big", "mini", "typo", "fond", "cadre", "fx"]) if (b[k]) Object.assign(a[k], b[k]); }
     if (src.fav) Object.assign(out.fav, src.fav);
     for (const f of Object.keys(FOND_PRE)) if (src.pre && src.pre[f]) out.pre[f] = Object.assign(clone(FOND_PRE[f]), src.pre[f]);
+    out.fins = finsOf(d.fins, out.pre);
     return out;
   }
   const D0 = load("design", null);
@@ -89,6 +102,23 @@
   let DR = load("lookdraft", {}), edOn = false; const saveDR = () => store("lookdraft", DR);
   for (const r of Object.keys(DR)) { const l = mergeDesign({ look: { [r]: DR[r] } }).look[r]; if (l && !same(l, D.look[r])) DR[r] = l; else delete DR[r]; }
   const LK = r => (edOn && DR[r]) || D.look[r];
+  /* brouillons des finitions, même principe : id → look */
+  let FDR = load("findraft", {}); const saveFDR = () => store("findraft", FDR), finBy = id => D.fins.find(f => f.id === id);
+  for (const id of Object.keys(FDR)) { const f = finBy(id), l = finLook(FDR[id]); if (f && !same(l, f.look)) FDR[id] = l; else delete FDR[id]; }
+  const FK = id => (edOn && FDR[id]) || (finBy(id) || {}).look;
+  /* apparence complète d'une rareté avec une finition par-dessus */
+  function mixLook(L, F) { return F ? { big: { ...L.big, ...F.big }, mini: { ...L.mini, ...F.mini, frame: L.mini.frame }, typo: F.typo || L.typo, fond: F.fond || L.fond, cadre: L.cadre, fx: L.fx } : L; }
+  /* finition appliquée d'office : une liée à une étiquette de la carte, sinon une liée à un de ses thèmes ; la première de la liste gagne */
+  function finAuto(e) {
+    const T = e.tags || []; if (T.length) for (const f of D.fins) if (f.tags.length && T.some(t => f.tags.includes(t.id))) return f.id;
+    if (D.fins.some(f => f.themes.length)) { const H = themesOf(e.card); if (H.length) for (const f of D.fins) if (f.themes.length && H.some(t => f.themes.includes(t.id))) return f.id; }
+    return "";
+  }
+  /* CS[id].fin : finition choisie pour cette carte, « - » = aucune (refuse celle d'office), absent = automatique */
+  function finOf(e) { const c = CS[e.card.id], x = c && c.fin; return x === "-" ? "" : x && finBy(x) ? x : finAuto(e); }
+  const LKE = e => mixLook(LK(rarOf(e)), FK(finOf(e)));
+  /* étiquette ou thème supprimé (to vide) ou fusionné dans un autre : les liens suivent */
+  function finRelink(k, id, to) { let n = 0; for (const f of D.fins) if (f[k].includes(id)) { f[k] = [...new Set(f[k].map(x => x === id ? to : x).filter(Boolean))]; n++; } if (n) saveDesign(); }
   const fondPre = f => D.pre[f] || FOND_PRE[f];
   const fondNom = r => { const k = Object.keys(FINS).find(f => same(LK(r).fond, fondPre(f))); return k ? FINS[k] : ""; };
   const mix = (c, p) => `color-mix(in srgb,${c} ${Math.round(p)}%,transparent)`;
@@ -170,7 +200,12 @@ ${f.alpha < 1 ? `${sel} .im img{filter:saturate(${(1 + 0.15 * k).toFixed(2)}) co
     for (const r of RAR) { const k = LK(r).cadre; c += rarCSS("r-" + r, k) + `#wcx .bt-${r}{--bg:${frameGrad(k)};--fg:${rarInk(r)}}\n`; }
     c += rarCSS("fvf", favFrame());
     for (const r of RAR) c += fondCSS("r-" + r, LK(r).fond);
-    for (const f of Object.keys(FINS)) c += fondCSS(f, fondPre(f));
+    for (const { id } of D.fins) { // après les raretés, même force : la finition l'emporte
+      const F = FK(id), w = `:where(.f-${id})`;
+      if (F.typo) c += typoCSS(w, F.typo);
+      if (F.big) c += sizePart(`#wcx .cd${w}:not(.mini)`, F.big); if (F.mini) c += sizePart(`#wcx .cd.mini${w}`, F.mini);
+      c += fondCSS(id, F.fond);
+    }
     return c + (D.css ? "/* CSS libre */\n" + D.css : "");
   }
   function typoCSS(w, T) {
@@ -188,6 +223,15 @@ ${sel} .sb{font-size:${z.stat}em}
 ${sel} .pr{display:${z.price ? "flex" : "none"}}
 ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
 `;
+  }
+  /* tailles d'une finition : seulement les clés qu'elle règle */
+  function sizePart(sel, z) {
+    const has = k => z[k] !== undefined, R = [];
+    const nm = (has("nsz") ? `font-size:${z.nsz}em;` : "") + (has("title") ? `-webkit-line-clamp:${z.title}` : ""), ca = (has("desc") ? `display:${z.desc ? "-webkit-box" : "none"};-webkit-line-clamp:${z.desc || 1};` : "") + (has("dlh") ? `line-height:${z.dlh}` : ""), tg = (has("tags") ? `display:${z.tags ? "flex" : "none"};` : "") + (has("tag") ? `font-size:${z.tag}em` : "");
+    if (nm) R.push([".nm", nm]); if (ca) R.push([".ca", ca]); if (tg) R.push([".tg", tg]);
+    if (has("stat")) R.push([".sb", `font-size:${z.stat}em`]); if (has("price")) R.push([".pr", `display:${z.price ? "flex" : "none"}`]);
+    if (has("rarb")) R.push([".rb", `display:${z.rarb === false ? "none" : "inline-flex"}!important`]);
+    return R.map(([s, v]) => `${sel} ${s}{${v}}\n`).join("");
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); };
   const saveCards = () => { if (!dbReady) return; clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => store("prices", PRICES), saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
