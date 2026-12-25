@@ -764,4 +764,7 @@
   #wcx .pmin input{width:96px;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--w-or);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:600 16px Inter,sans-serif;text-align:right}
   #wcx .ced .ednote{display:flex;align-items:center;justify-content:center;gap:var(--w-ec)}
   #wcx .ced .ednote .chip{flex:none}
+  /* liste virtuelle (09-liste.js) : hauteur totale réservée, vignettes calées en haut de leur rangée */
+  #wcx .grid.vg .tile{content-visibility:visible;contain:layout paint style}
+  #wcx .grid.vg{box-sizing:border-box;align-content:start;align-items:start;overflow-anchor:none}
   /* --- END 0.26 --- */

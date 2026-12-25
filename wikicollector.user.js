@@ -744,6 +744,62 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return keys.map(k => [lbl(k), g.get(k), k]);
   }
 
+  /* ---------- liste virtuelle de la collection ----------
+     Au-delà de VMIN cartes affichées, la page ne garde que les vignettes proches de l'écran : VNEAR cartes avant et après.
+     Chaque grille réserve sa hauteur totale (rangées de hauteur fixe) : la barre de défilement et les positions ne bougent jamais.
+     Une vignette sortie de la page est mise de côté (V.grids[i].keep), pas détruite : son image n'est pas redemandée au site.
+     render() pose des grilles vides (vGrid), puis vMount() les remplit ; vFill() suit le défilement. */
+  const VMIN = 250, VNEAR = 100;
+  let V = null; // { body, w, near, grids: [{ el, list, cols, gap, rowH, step, top, from, to, keep }] }
+  let SHOWN = []; // cartes affichées (page en cours ou groupes dépliés), présentes ou non dans la page
+  const vGrid = (i, v) => `<div class="grid c${v.cols} vg" data-g="${i}"></div>`;
+  function vMount(lists, v, y) {
+    const body = root.querySelector(".body"), els = body ? [...body.querySelectorAll(".vg")] : [];
+    if (!els.length) { V = null; if (body) body.scrollTop = y; return; }
+    V = { v, body, w: 0, k: 0.25, grids: els.map(el => ({ el, list: lists[+el.dataset.g], from: 0, to: 0, keep: new Map() })) };
+    vLayout(); body.scrollTop = y; vFill();
+    const me = V; setTimeout(() => { if (V === me) { V.k = 1; vFill(); } }, 80); // d'abord l'écran et ses abords (redessin immédiat), le reste juste après
+  }
+  /* tailles calculées comme dans styles.css : carte 5/7, 340 px au plus en 1 colonne, libellé de 20 px sous les doublons */
+  function vLayout() {
+    const { v, body, grids } = V, gap = v.cols > 3 ? 7 : 10; V.w = grids[0].el.clientWidth;
+    let cw = (V.w - gap * (v.cols - 1)) / v.cols; if (v.cols === 1) cw = Math.min(cw, 340);
+    const rowH = cw * 7 / 5 + (v.dup ? 20 : 0), step = rowH + gap; V.near = Math.ceil(VNEAR / v.cols) * step;
+    for (const g of grids) { const n = Math.ceil(g.list.length / v.cols); Object.assign(g, { rows: n, step }); g.el.style.cssText = `height:${n * step - gap}px;grid-auto-rows:${rowH}px;padding-top:${Math.floor(g.from / v.cols) * step}px`; }
+    const t0 = body.getBoundingClientRect().top - body.scrollTop; for (const g of grids) g.top = g.el.getBoundingClientRect().top - t0;
+  }
+  function vNodes(g, a, b) {
+    const f = document.createDocumentFragment(), miss = []; for (let i = a; i < b; i++) if (!g.keep.has(i)) miss.push(i);
+    if (miss.length) { const t = document.createElement("template"); t.innerHTML = miss.map(i => tileHTML(g.list[i], V.v)).join(""); [...t.content.children].forEach((n, k) => g.keep.set(miss[k], n)); }
+    for (let i = a; i < b; i++) { const n = g.keep.get(i); n.classList.toggle("sel", !!(SEL && SEL.has(g.list[i].id))); f.appendChild(n); }
+    return f;
+  }
+  function vFill() {
+    if (!V || !V.body.isConnected) return;
+    const y = V.body.scrollTop, h = V.body.clientHeight, c = V.v.cols, near = V.near * V.k; if (!h) return;
+    for (const g of V.grids) {
+      const row = (px, up) => Math.max(0, Math.min(g.rows, (up ? Math.ceil : Math.floor)((px - g.top) / g.step))), n = g.list.length;
+      const A = row(y - near) * c, B = Math.min(n, row(y + h + near, true) * c); // fenêtre idéale
+      // tant qu'il reste assez de marge des deux côtés, on ne touche à rien : la page est mise à jour par petits lots, pas à chaque image
+      if (g.to > g.from && B > A) { const m = near * 0.8, a = row(y - m) * c, b = Math.min(n, row(y + h + m, true) * c); if (g.from <= a && g.to >= b && g.from >= A - 60 && g.to <= B + 60) continue; }
+      if (g.from === A && g.to === B || A >= B && g.from >= g.to) continue;
+      const keep = A < g.to && B > g.from; // les deux fenêtres se touchent : on n'ajoute et ne retire que les bords
+      if (!keep) { g.el.textContent = ""; if (B > A) g.el.appendChild(vNodes(g, A, B)); }
+      else {
+        for (let i = g.from; i < Math.min(A, g.to); i++) g.el.firstChild.remove();
+        for (let i = g.to; i > Math.max(B, g.from); i--) g.el.lastChild.remove();
+        if (A < g.from) g.el.insertBefore(vNodes(g, A, g.from), g.el.firstChild);
+        if (B > g.to) g.el.appendChild(vNodes(g, g.to, B));
+      }
+      g.from = A; g.to = Math.max(A, B); g.el.style.paddingTop = Math.floor(A / c) * g.step + "px";
+    }
+  }
+  /* écran tourné ou redimensionné : nouvelles hauteurs, en gardant la même rangée en haut de l'écran */
+  function vResize() {
+    if (!V || !V.body.isConnected || V.grids[0].el.clientWidth === V.w) { vFill(); return; }
+    const y = V.body.scrollTop, g = V.grids.filter(x => x.top <= y).pop(), r = g ? Math.min(g.rows, (y - g.top) / g.step) : 0;
+    vLayout(); if (g) V.body.scrollTop = g.top + r * g.step; vFill();
+  }
   /* ---------- rendu ---------- */
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
@@ -1104,7 +1160,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const c = root.querySelector(".selc"); if (c) c.innerHTML = selTxt();
     const a = root.querySelector('.dock [data-a="selacts"]'); if (a) a.disabled = !SEL.size;
     // bandeau « toute la page » : recalculé seulement quand il peut changer
-    const tiles = root.querySelectorAll(".body .tile"), allOn = tiles.length && [...tiles].every(t => t.classList.contains("sel")), old = root.querySelector(".selban");
+    const allOn = SHOWN.length && SHOWN.every(e => SEL.has(e.id)), old = root.querySelector(".selban");
     if (!allOn && !old) return;
     const v = cur(), L = listFor(v), html = selBannerHTML(L, pageInfo(v, L)), t = document.createElement("div"); t.innerHTML = html;
     if (old) old.replaceWith(...t.childNodes); else { const b = root.querySelector(".dock"); if (b && t.firstChild) b.before(t.firstChild); }
@@ -1166,6 +1222,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const v = cur(), L = listFor(v), PI = pageInfo(v, L), G = PI.groups || [[null, PI.slice, null, PI.slice, 0, 1]], n = all().length;
     if (SEL && SEL.size) { const ok = new Set(L.map(e => e.id)); for (const id of [...SEL]) if (!ok.has(id)) SEL.delete(id); } // la sélection suit les filtres
     const scroller = root.querySelector(".body"), y = scroller ? scroller.scrollTop : 0;
+    SHOWN = G.flatMap(g => g[3]); const virt = SHOWN.length > VMIN; // beaucoup de cartes : seules les vignettes proches de l'écran sont dans la page (09-liste.js)
     root.querySelector(".app").innerHTML = `
       <div class="ctop"><header class="hd"><button class="ic pfb" data-a="design" aria-label="Profil et réglages">${avatarHTML()}</button>
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
@@ -1173,11 +1230,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
       <div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div></div>
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
-        G.map(([t, arr, k, shown, gp, gps]) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
+        G.map(([t, arr, k, shown, gp, gps], gi) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `${virt ? vGrid(gi, v) : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>`}${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
       ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button>`}<button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
-    const sc = root.querySelector(".body"); if (sc) sc.scrollTop = y;
-    restore();
+    vMount(G.map(g => g[3]), v, y);
+    restore(); vFill();
   }
   /* donne à l'élément a le contenu et les attributs de b, sans recréer ce qui ne change pas */
   function morph(a, b) {
@@ -1935,8 +1992,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         bulkUntag(ids, tid).then(() => toast(`Étiquette retirée de ${ids.length} carte${ids.length > 1 ? "s" : ""}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "recycle": { if (busy) return; const KP = v.dup ? dupInfo().keep : null, ids = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id) && !(v.dup && (DB[id].count || 1) > 1) && !(KP && KP.has(id))).slice(0, RMAX); if (!ids.length) { toast("Rien à recycler."); return; } busy = true; render();
         recycle(ids).then(j => { ids.forEach(id => { if (!DB[id]) SEL.delete(id); }); const left = [...SEL].filter(id => DB[id] && !DB[id].starred && !isLocked(id)).length; toast(`${j.discarded_count ?? ids.length} carte(s) recyclée(s)${j.balance != null ? " · solde " + nf(j.balance) : ""}${left ? `\n${left} encore sélectionnée${left > 1 ? "s" : ""}` : ""}`); if (!left) { SEL = new Set(); actSheet = null; } }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
-      case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); return; }
-      case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; } return;
+      case "gpg": { const k = el.dataset.k, g = v.id + "\u0001" + k; GP[g] = Math.max(0, (GP[g] || 0) + +el.dataset.d); render(); const h = [...root.querySelectorAll(".body .gh")].find(x => x.dataset.k === k); if (h) h.scrollIntoView({ block: "start" }); vFill(); return; }
+      case "pg": PAGE[v.id] = Math.max(0, (PAGE[v.id] || 0) + +el.dataset.d); render(); { const b = root.querySelector(".body"); if (b) b.scrollTop = 0; vFill(); } return;
       case "design": designOpen = "profile"; break;
       case "pblk": { const S2 = pblkSlots().slice(); S2[+el.dataset.i] = el.dataset.v; UI.pblk = S2; saveUI(); break; }
       case "pstat": PSTAT = PSTAT === el.dataset.k ? null : el.dataset.k; haptic(); break;
@@ -2852,6 +2909,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pmin input{width:96px;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid var(--w-or);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:600 16px Inter,sans-serif;text-align:right}
   #wcx .ced .ednote{display:flex;align-items:center;justify-content:center;gap:var(--w-ec)}
   #wcx .ced .ednote .chip{flex:none}
+  /* liste virtuelle (09-liste.js) : hauteur totale réservée, vignettes calées en haut de leur rangée */
+  #wcx .grid.vg .tile{content-visibility:visible;contain:layout paint style}
+  #wcx .grid.vg{box-sizing:border-box;align-content:start;align-items:start;overflow-anchor:none}
   /* --- END 0.26 --- */
   `;
 
@@ -2942,7 +3002,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     root.addEventListener("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // pendant le défilement de la collection, les cadres animés sont en pause (fluidité, ex. vue Favoris en cadre doré)
     let dfT = 0;
-    root.addEventListener("scroll", ev => { const b = ev.target; if (!b.classList || !b.classList.contains("body")) return; if (!b.classList.contains("defil")) b.classList.add("defil"); clearTimeout(dfT); dfT = setTimeout(() => b.classList.remove("defil"), 160); }, { capture: true, passive: true });
+    root.addEventListener("scroll", ev => { const b = ev.target; if (!b.classList || !b.classList.contains("body")) return; vFill(); if (!b.classList.contains("defil")) b.classList.add("defil"); clearTimeout(dfT); dfT = setTimeout(() => b.classList.remove("defil"), 160); }, { capture: true, passive: true });
+    addEventListener("resize", vResize);
     // balayage gauche/droite dans la fiche
     let sx = null, sy = null;
     root.addEventListener("touchstart", ev => { sx = null; if (!ev.target.closest(".fiche") || ev.target.closest(".fstyle,.ftags,.qbar,.fmore,.fbar,.fscr,input,select,textarea")) return; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; }, { passive: true });
