@@ -104,7 +104,7 @@
     if (b === "tags") return `<button class="pkb pktg" ${at} data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`;
     if (b === "themes") return `<button class="pkb pktg" ${at} data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>`;
     if (b === "price") { const p = priceOf(e); return `<button class="pkb pw" ${at} data-a="pkprice" aria-label="Prix moyen">₩${p ? `<small>${nf(p.avg)}</small>` : ""}</button>`; }
-    const { L, x } = pkProp(e), t = L[0]; if (!t && !PKED) return "";
+    const { L, x } = pkProp(e), t = L[0]; if (!t && !PKED) return `<span class="pkb pkv pk0" ${at} aria-hidden="true"></span>`; // rien à proposer : la place reste marquée, les voisins ne bougent pas
     const ic = t ? tagFace(t.name)[0] : "", lb = !t ? "Étiquette automatique" : (x ? "Remettre " : autoSend() ? "Ne pas poser " : "Poser ") + L.map(y => y.name).join(", ");
     return `<button class="pkb pka${x ? " ex" : ""}" ${at} style="--c:${esc(t && t.color || "#888")}" data-a="${autoSend() || x ? "pkexcl" : "pkautook"}" aria-pressed="${!!t && !x}" aria-label="${esc(lb)}" title="${esc(lb)}">${!t || ic === "#" ? IC.tag : `<span>${esc(ic)}</span>`}${L.length > 1 ? `<small>+${L.length - 1}</small>` : ""}${x ? "" : `<i>✓</i>`}</button>`;
   }
@@ -144,11 +144,13 @@
     const h = UI.off ? "" : PKP && PKP.seen && pkCard() ? penHTML(!!PKED, "pk", "le panneau de paquet") : sellBtn();
     if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; }
   }
-  /* deux colonnes : la première se remplit sans défiler, la suite passe en haut de l'autre, qui défile. Refait seulement si la hauteur ou le contenu change */
+  /* PKN étiquettes dans la première colonne, la suite passe en haut de l'autre, qui défile. Icônes de 34 px, un peu moins si la colonne est trop basse pour PKN. Refait seulement si la hauteur ou le contenu change */
+  const PKN = 10;
   function pkSplit(p) {
-    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A || !B) return;
+    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A) return;
+    p.style.setProperty("--pki", Math.max(30, Math.min(34, Math.floor((A.clientHeight - 24 - (PKN - 1) * 5) / PKN))) + "px"); if (!B) return;
     const L = [...A.children, ...B.children], k = A.clientHeight + "|" + L.length; if (A.dataset.h === k) return; A.dataset.h = k;
-    const y = B.scrollTop; A.append(...L); while (A.lastElementChild && A.scrollHeight > A.clientHeight + 1) B.prepend(A.lastElementChild); B.scrollTop = y;
+    const y = B.scrollTop; A.append(...L.slice(0, PKN)); B.append(...L.slice(PKN)); B.scrollTop = y;
     const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
   }
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
@@ -178,7 +180,8 @@
     const Q = [...p.querySelectorAll(":scope>[data-k]:not(.pst)")].sort((a, b) => (a.dataset.k[1] === "i") - (b.dataset.k[1] === "i")); // dehors avant dedans, le bout de la colonne garde la première place au-dessus
     const upEl = Q.find(x => x.dataset.k === "up"), P = new Map(); if (upEl) P.set(upEl, above(sd("up"), upEl.offsetWidth));
     for (const el of Q) {
-      if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, l = c === "l" ? R[c] : W - R[c] - w;
+      if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, at = r => c === "l" ? r : W - r - w; let l = at(R[c]);
+      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + G); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
       if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + G; }
     }
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }

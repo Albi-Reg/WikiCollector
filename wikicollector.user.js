@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.39.1
+// @version      0.39.2
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -540,7 +540,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (b === "tags") return `<button class="pkb pktg" ${at} data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`;
     if (b === "themes") return `<button class="pkb pktg" ${at} data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>`;
     if (b === "price") { const p = priceOf(e); return `<button class="pkb pw" ${at} data-a="pkprice" aria-label="Prix moyen">₩${p ? `<small>${nf(p.avg)}</small>` : ""}</button>`; }
-    const { L, x } = pkProp(e), t = L[0]; if (!t && !PKED) return "";
+    const { L, x } = pkProp(e), t = L[0]; if (!t && !PKED) return `<span class="pkb pkv pk0" ${at} aria-hidden="true"></span>`; // rien à proposer : la place reste marquée, les voisins ne bougent pas
     const ic = t ? tagFace(t.name)[0] : "", lb = !t ? "Étiquette automatique" : (x ? "Remettre " : autoSend() ? "Ne pas poser " : "Poser ") + L.map(y => y.name).join(", ");
     return `<button class="pkb pka${x ? " ex" : ""}" ${at} style="--c:${esc(t && t.color || "#888")}" data-a="${autoSend() || x ? "pkexcl" : "pkautook"}" aria-pressed="${!!t && !x}" aria-label="${esc(lb)}" title="${esc(lb)}">${!t || ic === "#" ? IC.tag : `<span>${esc(ic)}</span>`}${L.length > 1 ? `<small>+${L.length - 1}</small>` : ""}${x ? "" : `<i>✓</i>`}</button>`;
   }
@@ -580,11 +580,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const h = UI.off ? "" : PKP && PKP.seen && pkCard() ? penHTML(!!PKED, "pk", "le panneau de paquet") : sellBtn();
     if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; }
   }
-  /* deux colonnes : la première se remplit sans défiler, la suite passe en haut de l'autre, qui défile. Refait seulement si la hauteur ou le contenu change */
+  /* PKN étiquettes dans la première colonne, la suite passe en haut de l'autre, qui défile. Icônes de 34 px, un peu moins si la colonne est trop basse pour PKN. Refait seulement si la hauteur ou le contenu change */
+  const PKN = 10;
   function pkSplit(p) {
-    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A || !B) return;
+    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A) return;
+    p.style.setProperty("--pki", Math.max(30, Math.min(34, Math.floor((A.clientHeight - 24 - (PKN - 1) * 5) / PKN))) + "px"); if (!B) return;
     const L = [...A.children, ...B.children], k = A.clientHeight + "|" + L.length; if (A.dataset.h === k) return; A.dataset.h = k;
-    const y = B.scrollTop; A.append(...L); while (A.lastElementChild && A.scrollHeight > A.clientHeight + 1) B.prepend(A.lastElementChild); B.scrollTop = y;
+    const y = B.scrollTop; A.append(...L.slice(0, PKN)); B.append(...L.slice(PKN)); B.scrollTop = y;
     const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
   }
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
@@ -614,7 +616,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const Q = [...p.querySelectorAll(":scope>[data-k]:not(.pst)")].sort((a, b) => (a.dataset.k[1] === "i") - (b.dataset.k[1] === "i")); // dehors avant dedans, le bout de la colonne garde la première place au-dessus
     const upEl = Q.find(x => x.dataset.k === "up"), P = new Map(); if (upEl) P.set(upEl, above(sd("up"), upEl.offsetWidth));
     for (const el of Q) {
-      if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, l = c === "l" ? R[c] : W - R[c] - w;
+      if (el === upEl) continue; const c = sd(el.dataset.k), w = el.offsetWidth, at = r => c === "l" ? r : W - r - w; let l = at(R[c]);
+      if (el.dataset.k[1] === "i" && R[c] === X) { const z = at(X + B + G); if (!hit(z, cy - B / 2, z + w, cy + B / 2)) l = z; } // place de dehors laissée vide : celle de dedans ne glisse pas
       if (l < X || l + w > W - X || hit(l, cy - B / 2, l + w, cy + B / 2)) P.set(el, above(c, w)); else { P.set(el, [l, cy - B / 2]); R[c] += w + G; }
     }
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
@@ -1347,7 +1350,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis « Actions ».", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.39.1";
+  const APPV = "0.39.2";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre « ${t} » copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre « ${t} » dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -2575,13 +2578,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pkbg.off{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:1.5px dashed var(--w-trait)}
   #wcx .pkbg[data-w=r],#wcx .pkcol[data-w=r]{right:5px}
   #wcx .pkbg[data-w=l],#wcx .pkcol[data-w=l]{left:5px}
-  #wcx .pkcol{width:76px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 14px),transparent);padding:14px 0 24px}
+  #wcx .pkcol{width:76px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;-webkit-mask-image:linear-gradient(transparent,#000 11px,#000 calc(100% - 11px),transparent);mask-image:linear-gradient(transparent,#000 11px,#000 calc(100% - 11px),transparent);padding:12px 0}
   #wcx .pkc[data-w=r]{right:14px}
   #wcx .pkc[data-w=l]{left:14px}
   #wcx .pkcol::-webkit-scrollbar{display:none}
-  #wcx .pkcol .ft{box-sizing:border-box;width:auto;min-width:40px;max-width:70px;margin-right:4px;font-size:8px;letter-spacing:-.01em;padding:3px 6px;flex:none}
+  #wcx .pkcol .ft{box-sizing:border-box;width:auto;min-width:40px;max-width:70px;margin-right:4px;font-size:8px;letter-spacing:-.01em;line-height:1;padding:0 6px;height:20px;margin-block:calc((var(--pki,34px) - 20px) / 2);flex:none}
   #wcx .pkcol .ft:not(.on){background:rgba(17,19,22,.78)}
-  #wcx .pkcol .ft.emo{width:38px;min-width:38px;height:38px;max-width:38px;font-size:17px;padding:0;margin-right:6px}
+  #wcx .pkcol .ft.emo{position:relative;overflow:visible;width:var(--pki,34px);min-width:0;height:var(--pki,34px);max-width:none;font-size:16px;padding:0;margin:0 7px 0 0}
+  #wcx .pkcol .ft.emo::after{content:"";position:absolute;inset:-4px -8px}
   #wcx .pkb{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(28,31,36,.94);color:var(--w-texte2);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:700 16px/1 Inter,sans-serif;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
   #wcx .pkb svg{width:19px;height:19px}
   #wcx .pkb.wait{opacity:.5}
@@ -2598,6 +2602,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pka.ex::after{content:"";position:absolute;left:5px;right:5px;top:50%;height:2.5px;margin-top:-1px;border-radius:2px;background:var(--w-rouge);transform:rotate(-45deg)}
   #wcx .pkv{background:rgba(17,19,22,.72);border:1.5px dashed var(--w-pale);box-shadow:none;color:var(--w-pale)}
   #wcx .pkv:disabled{opacity:.35}
+  #wcx .pk0{background:none;opacity:.6;pointer-events:none}
   #wcx .pke>.ebi{display:flex}
   #wcx .pke .pkb{position:relative}
   #wcx .pkp .pke{position:fixed}
@@ -2609,7 +2614,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pkp>.pks{inset:0;z-index:2147483647}
   #wcx .pkcol[data-w=l]{align-items:flex-start}
   #wcx .pkcol[data-w=l] .ft{margin-right:0;margin-left:4px}
-  #wcx .pkcol[data-w=l] .ft.emo{margin-left:6px}
+  #wcx .pkcol[data-w=l] .ft.emo{margin-left:7px}
   @keyframes wcxdrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
   #wcx .wan{animation:wcxdrop .22s ease-out;transform-origin:top}
   #wcx .lkb{margin:0 0 8px;padding:8px 12px;border-radius:var(--w-r-bande);background:#2A2414;color:var(--w-or);font:600 12px/1.4 Inter,sans-serif}
