@@ -48,8 +48,9 @@
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || String(input || "");
     try { captureAuth(url, input, init); } catch (e) {}
+    { let w = null; try { w = wvFetch(url, input, init); } catch (e) {} if (w) return w; } // vue de WikiUI dans la Collection du site
     const p = nativeFetch(input, init);
-    netRecord(url, input, init, p);
+    netRecord(url, input, init, p); try { wvMut(url, init, p); } catch (e) {}
     try {
       if (/\/rpc\/(get_my_profile|sync_profile_packs)/.test(url)) p.then(r => r.clone().json()).then(absorbProfile).catch(() => {});
       if (/\/api\/profile\/[^/?]+/.test(url)) p.then(r => r.clone().json()).then(j => { const t = j && j.isOwn && j.identity && j.identity.title; if (t && ACC) { ACC.title = { t: t.title, ic: t.icon || "" }; store("acct", ACC); } }).catch(() => {}); // titre affiché sur le profil (capté quand le site ouvre ta page profil)
@@ -70,7 +71,7 @@
         p.then(r => { if (!r.ok) return; let n = 0; for (const id of ids) if (DB[id]) { n++; if ((DB[id].count || 1) > 1) DB[id].count--; else delete DB[id]; } if (n) { saveCards(); render(); } }).catch(() => {});
       }
       if (/\/api\/my-collection(\?|$)/.test(url)) {
-        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); if (UI.open) render(); }).catch(() => {});
+        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); wvPend(j); if (UI.open) render(); }).catch(() => {});
       }
       const m = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/price-history/);
       if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); }).catch(() => {});

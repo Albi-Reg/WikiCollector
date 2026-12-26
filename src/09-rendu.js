@@ -300,7 +300,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.49.0";
+  const APPV = "0.50.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -358,6 +358,7 @@
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
   function render() {
     if (!root) return;
+    if (WBACK && UI.open && !sheet && !ficheId && !saleSheet && !designOpen) return wvEnd(); // retour à la Collection du site
     qClean(); if (qMode && !QUEUE.length) qMode = false;
     if (dbReady && UI.open && ficheId && !DB[ficheId]) { ficheId = (qMode && QUEUE[0]) || null; tagSheet = thSheet = null; } // carte partie pendant que sa fiche était ouverte
     if (saleSheet && !sales().length && !preps().length) saleSheet = false;
@@ -369,7 +370,7 @@
     pkRender(); if (PKP && PKP.fi && !UI.open) { siteDirty(); try { siteDress(PKP.fi, true, { big: true, other: false }); } catch (e) {} }
     lockPage(!!UI.open); if (!UI.open) themeColor(false);
     if (!UI.open) return;
-    { const a = root.querySelector(".app"), st = designOpen ? "" : vbgStyle(cur().bg); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } themeColor(true); }
+    { const a = root.querySelector(".app"), st = designOpen || WBACK ? "" : vbgStyle(cur().bg); if (a) a.classList.toggle("solo", !!WBACK && !ficheId && !designOpen); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } themeColor(true); }
     if (designOpen) {
       const old = root.querySelector(".app > .design"), key = String(designOpen), t = document.createElement("div"); t.innerHTML = designHTML();
       const nw = t.firstElementChild; nw.dataset.m = key;
@@ -390,6 +391,7 @@
     const lay = root.querySelector(".app > .lay");
     // fiche ouverte : seule la couche du dessus est redessinée, la collection derrière ne bouge pas
     if (ficheId && !sheet && lay && root.querySelector(".app .body")) { lay.innerHTML = layHTML(); restore(); return; }
+    if (WBACK) { root.querySelector(".app").innerHTML = `${sheet ? sheetHTML(cur()) : ""}<div class="lay">${layHTML()}</div>`; restore(); return; } // par-dessus la Collection du site : seulement la fenêtre demandée
     const v = cur(), L = listFor(v), PI = pageInfo(v, L), G = PI.groups || [[null, PI.slice, null, PI.slice, 0, 1]], n = all().length;
     if (SEL && SEL.size) { const ok = new Set(L.map(e => e.id)); for (const id of [...SEL]) if (!ok.has(id)) SEL.delete(id); } // la sélection suit les filtres
     const scroller = root.querySelector(".body"), y = scroller ? scroller.scrollTop : 0;
@@ -440,14 +442,14 @@
       <div class="fcols">${FCOLS.map(([k, l, o]) => { const x = fcolVal(v, k, o), c = o.find(y => y[0] === x) || o[0]; return `<div><h4><i>${{ img: IC.img, price: IC.price, star: IC.star, dups: IC.pages }[k]}</i>${l}</h4><label class="fcs${c === o[0] ? "" : " on"}"><b>${x === "pmin" ? "&gt; " + nf(v.pmin) : c[1]}</b><select data-c="fcol" data-k="${k}" aria-label="${k === "dups" ? "Doublons" : l}">${o.map(y => `<option value="${y[0]}" ${y === c ? "selected" : ""}>${y[2]}</option>`).join("")}</select></label></div>`; }).join("")}</div>${v.pmin ? `<label class="pmin">Valeur de plus de<input type="number" inputmode="numeric" min="1" step="1" value="${v.pmin}" data-c="pmin" aria-label="Valeur minimale en wikibidous">W</label><p class="sm">Prix moyen connu seulement : une carte jamais vérifiée avec ₩ n'apparaît pas.</p>` : ""}`)}
       ${sec("aff", "Affichage", `
       <h4><i>${IC.dens(3)}</i>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
-      <h4><i>${IC.pages}</i>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`)}
+      ${WBACK ? `<p class="sm">50 cartes par page sur WikiMasters.</p>` : `<h4><i>${IC.pages}</i>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`}`)}
       ${sec("perso", "Personnalisation de la vue", `
       <h4><i>${IC.smile}</i>Icône de la vue</h4><div class="row emo">${VEMO.map(x => `<button class="chip em${v.icon === x ? " on" : ""}" data-a="vicon" data-v="${x}">${x}</button>`).join("")}<button class="chip" data-a="vicon" data-v="?">Autre…</button><button class="chip${!v.icon ? " on" : ""}" data-a="vicon" data-v="">${!v.icon && vi ? `Auto (${esc(vi)})` : "Aucune"}</button></div>
       <p class="sm">Sans icône choisie, une vue filtrée sur une étiquette à emoji reprend cet emoji.</p>
       ${vbgHTML(v)}
       <h4><i>${IC.name}</i>Cette vue dans la barre</h4><div class="row">${[["both", "Icône + nom"], ["icon", "Icône seule"], ["name", "Nom seul"]].map(([k, l]) => `<button class="chip${(v.disp || UI.vdisp || "both") === k ? " on" : ""}" data-a="vdisp" data-v="${k}">${l}</button>`).join("")}</div>`)}
-      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : `<button class="ic vsv" data-a="vsave" ${dispDirty() ? "" : "disabled"} aria-label="Enregistrer l'affichage de Toutes" title="Enregistrer l'affichage (pas les filtres)">${IC.disk}</button>`}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><span class="sp"></span><button class="ic" data-a="sheetx" aria-label="Fermer" title="Fermer">✕</button>
-        ${dirty() ? `<p class="sm svn">${v.id !== "tous" ? `Non enregistré : <i>${IC.disk}</i> cette vue · ＋ nouvelle vue` : dispDirty() ? `Non enregistré : <i>${IC.disk}</i> affichage · ＋ nouvelle vue` : `Filtres temporaires : ＋ nouvelle vue pour les garder`}</p>` : ""}</div></div></div>`;
+      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : WBACK ? "" : `<button class="ic vsv" data-a="vsave" ${dispDirty() ? "" : "disabled"} aria-label="Enregistrer l'affichage de Toutes" title="Enregistrer l'affichage (pas les filtres)">${IC.disk}</button>`}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><span class="sp"></span><button class="ic" data-a="sheetx" aria-label="Fermer" title="Fermer">✕</button>
+        ${dirty() ? `<p class="sm svn">${v.id !== "tous" ? `Non enregistré : <i>${IC.disk}</i> cette vue · ＋ nouvelle vue` : WBACK ? `Réglages temporaires : ＋ nouvelle vue pour les garder` : dispDirty() ? `Non enregistré : <i>${IC.disk}</i> affichage · ＋ nouvelle vue` : `Filtres temporaires : ＋ nouvelle vue pour les garder`}</p>` : ""}</div></div></div>`;
   }
   /* ordre des étiquettes dans la colonne de la fiche (réglage joueurs) */
   const TORDS = [["alpha", "Alphabétique"], ["mine", "Personnalisé"], ["recent", "Dernière utilisation"], ["count", "Nombre d'utilisations"]];

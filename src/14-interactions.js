@@ -264,9 +264,12 @@
       case "amisel": case "amitag": case "amikw": case "amidel": case "amimk": amiAct(a, el.dataset.v); break;
       case "amiopen": amiAct(a, el.dataset.v); /* puis le Profil, ✕ revient à l'échange */
       case "openprof": SMP = {}; UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
+      case "wvset": case "wvrev": case "wvg": case "wvre": case "wvpan": case "wvqo": case "wvsale": case "wvq": wvAct(a, el); return;
+      case "colsite": UI.colsite = el.dataset.v === "1"; saveUI(); break;
       case "sitedock": dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
       case "wishre": wishRead(el.dataset.v); return;
-      case "sitecols": if (!WCS) return; UI.site = Object.assign({}, UI.site, { [WCS.k]: siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
+      case "sitecols": if (!WCS) return; if (WCS.k === "collection" && wvOn()) { const n = siteCols("collection") === 2 ? 4 : 2, s0 = VIEWS.find(x => x.id === UI.wv.id); if (UI.wv.d) UI.wv.d.cols = n; if (s0 && s0.id !== "tous") { s0.cols = n; saveViews(); } saveUI(); WVC = null; siteScan(true); return; } // la largeur est celle de la vue
+        UI.site = Object.assign({}, UI.site, { [WCS.k]: siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
       case "ovtoggle": UI.off = !UI.off; saveUI(); siteGold(); siteScan(true); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; dFin = ""; if (dTab === FTAB) dTab = "cadre"; break;

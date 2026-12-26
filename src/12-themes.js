@@ -71,6 +71,8 @@
     const W = UI.blurw || [];
     return `<h4>Main</h4><div class="row">${[["right", "Droitier"], ["left", "Gaucher"]].map(([k, l]) => `<button class="chip${(UI.hand || "right") === k ? " on" : ""}" data-a="hand" data-v="${k}">${l}</button>`).join("")}</div>
       <p class="sm">Gaucher : colonne d'étiquettes et boutons à gauche, barres du bas inversées.</p>
+      <h4>Bouton Collection de WikiMasters</h4><div class="row">${[["0", "Ma collection"], ["1", "Collection du site"]].map(([k, l]) => `<button class="chip${(!!UI.colsite) === (k === "1") ? " on" : ""}" data-a="colsite" data-v="${k}">${l}</button>`).join("")}</div>
+      <p class="sm">Ce que le bouton de la barre du bas ouvre. L'appui long ouvre l'autre.</p>
       <h4>Images floutées</h4><div class="row">${[["1", "Activé"], ["0", "Désactivé"]].map(([k, l]) => `<button class="chip${(!!UI.blur) === (k === "1") ? " on" : ""}" data-a="blur" data-v="${k}">${l}</button>`).join("")}</div>
       <p class="sm">Floute l'image des cartes dont le titre ou la catégorie contient un de ces mots. Touche l'image dans la fiche pour la voir.</p>
       <div class="row">${W.map((w, k) => `<button class="chip bw" data-a="blurdel" data-k="${k}">${esc(w)} ✕</button>`).join("")}</div>

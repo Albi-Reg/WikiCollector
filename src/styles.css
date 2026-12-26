@@ -1115,6 +1115,30 @@
     html[data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{align-self:flex-start;margin:-52px 0 8px 56px}
     html[data-wcs-dk][data-wcs] [data-wcs-el=pagerb]{padding:0}
   }
+  /* ---------- 0.50 : vues de WikiUI dans la Collection du site (13-vues.js) ---------- */
+  @media (max-width:499px){
+    html[data-wcs-dk][data-wcs=collection] [data-wcs-el=titre]>h1{order:-2}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=page]>.wcx-vw{order:-1;margin:8px -16px 0}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=dock] .wcx-dv{order:3;flex:1 1 100%;margin:0}
+    html[data-wcs-dk]:not([data-wcs-bo]) #wcx.wcx-dv{display:none}
+    html[data-wcs-wv] [data-wcs-d=dock] :has(>[aria-label="Trier la collection"]){display:none} /* le tri est celui de la vue */
+    html[data-wcs-wv] [data-wcs-el=grid]{align-items:end}
+    html[data-wcs-wv] [data-wcs-gt]{grid-column-start:1;margin-top:34px}
+    html[data-wcs-wv] [data-wcs-gt]::before{content:attr(data-wcs-gt);position:absolute;left:0;top:-26px;max-width:88vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 14px/20px Inter,sans-serif;color:var(--w-texte)}
+    html[data-wcs-wb] [data-wcs-el=titre]>h1{align-self:flex-start}
+    html[data-wcs-wb] [data-wcs-el=titre]>h1,html[data-wcs-wb] [data-wcs-gt]::before,html[data-wcs-wb] [data-wcs-el^=pager]>button:not([data-wcs-el]){padding:0 8px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 80%,transparent);color:var(--w-texte)}
+  }
+  #wcx.wcx-vw .views{padding:2px 16px 4px;overscroll-behavior:auto}
+  #wcx.wcx-vw .views.gps{padding-top:4px}
+  #wcx.wcx-vw,#wcx.wcx-vw *,#wcx.wcx-dv,#wcx.wcx-dv *{pointer-events:auto}
+  #wcx.wcx-vw .chip small{margin-left:6px;font-size:11px;color:var(--w-doux)}
+  #wcx.wcx-vw .chip.on small{color:inherit}
+  #wcx.att{opacity:.45;pointer-events:none}
+  #wcx.wcx-dv .btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+  #wcx.wcx-dv .btn i{display:inline-flex;color:var(--w-or)}
+  #wcx .app.solo{background:none}
+  .wkp{position:absolute;z-index:2;left:0;right:0;top:30%;margin:0 auto;width:max-content;max-width:100%;padding:2px 7px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 86%,transparent);color:var(--w-rouge);font:700 11px/16px Inter,sans-serif;white-space:nowrap;overflow:hidden}
+  .wkp.k{color:var(--w-vert)}
   html[data-wcs-dk] #wcx.wcx-dk{order:10;flex:none;width:44px;margin:0;justify-content:flex-end}
   html[data-wcs-dk] #wcx.wcx-dk[data-sel]{width:96px}
   html[data-wcs-dk] #wcx.wcx-dk.lefty{justify-content:flex-start}

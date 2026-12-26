@@ -232,5 +232,5 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return R.map(([s, v]) => `${sel} ${s}{${v}}\n`).join("");
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); if (document.getElementById("wcx-site")) siteStyle(); };
-  const saveCards = () => { if (!dbReady) return; siteDirty(); clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => { siteDirty(); store("prices", PRICES); }, saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
+  const saveCards = () => { if (!dbReady) return; siteDirty(); SAVEP = true; clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).then(() => { SAVEP = false; }).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => { siteDirty(); store("prices", PRICES); }, saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
 
