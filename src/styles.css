@@ -93,6 +93,10 @@
   #wcx .pkp>*{pointer-events:auto;position:fixed;z-index:2147483645}
   #wcx .pkp.first>*{animation:wcxin .25s ease}
   #wcx.open .pkp{display:none}
+  #wcx .pkp>*{transition:opacity .15s}
+  #wcx .pkb.pw.ct{padding:0;width:44px}
+  #wcx .pkb.pw.ct small{display:none}
+  #wcx .pkp.cache>*{opacity:0;visibility:hidden;pointer-events:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   /* colonnes et boutons : haut, bas et côtés posés par pkGeom() d'après la page du site ; data-w = côté à l'écran */
   #wcx .pkbg{width:48px;border-radius:24px;background:color-mix(in srgb,var(--w-fond) 72%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
@@ -1050,19 +1054,30 @@
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>button{height:30px;padding:0 11px;border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-doux);font-size:12px;font-weight:600}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>[aria-selected=true]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   html[data-wcs-fi] [data-wcs-f=cadre]:not([aria-selected=true]),html[data-wcs-fi] [data-wcs-f=panel] section[aria-label="Cadre de la carte"]{display:none} /* cadres du site masqués ; déjà ouvert quand on rallume WikiUI : l'onglet reste, on en sort */
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{width:288px;height:auto;aspect-ratio:5/7}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{--fw:288px;flex:none;width:var(--fw);height:calc(var(--fw)*1.4)} /* hauteur écrite : avec aspect-ratio, Safari donne 0 à une case dont tout le contenu est en position absolue */
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:hover{transform:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){top:8px;right:8px}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card] button svg{width:22px;height:22px}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:34px}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>:not(.wcx-in) button) .trt>.st{display:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]>.wcx-in .pr{display:inline-flex}
-  html[data-wcs-fi] #wcx .pkp,html[data-wcs-fi] #wcx .fabx{visibility:hidden} /* le panneau de paquet ne passe pas devant la fiche */
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=verrou]{display:none}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc]:has([data-wcs-f=art]) [data-wcs-f=tabs]{margin-right:50px} /* place du lien Wikipédia */
+  @media (max-width:389px){html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){justify-content:flex-start;padding:0 0 0 14px}html[data-wcs-fi][data-wcs-g] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){justify-content:flex-end;padding:0 14px 0 0}} /* petit écran : place pour un prix à 4 chiffres */
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=stats]{display:flex;flex-flow:row wrap;gap:4px 14px}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=stats]>*{margin:0}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]{position:absolute;left:var(--wcs-fx,0);top:var(--wcs-fy,0);width:44px;height:30px;margin:0;padding:0;font-size:0;line-height:0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]::before{content:"";position:absolute;inset:6px 13px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z'/%3E%3C/svg%3E") center/18px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z'/%3E%3C/svg%3E") center/18px no-repeat}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]>*{display:none}
   html[data-wcs=collection] main [data-wcs-el=wish]{height:28px;opacity:1}
   .wcx-in>.wam{position:absolute;left:6%;max-width:88%;bottom:21%;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 88%,transparent);color:var(--w-texte);font:600 10px/14px Inter,sans-serif}
   .wcx-in>.wam>svg{flex:none}
   .wcx-in>.wam>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   @media (max-width:499px){
+    html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{--fw:min(288px,100vw - 116px)} /* place des colonnes de chaque côté */
+    html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=carte]{padding:0;display:flex;justify-content:center}
+    html[data-wcs-fi] [data-wcs-f=panel] :has(>[data-wcs-f=carte]){gap:10px}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){order:-1;flex:1 0 100%;height:44px;padding:0;display:flex;align-items:center;justify-content:center} /* onglets entre les boutons du bas */
     html[data-wcs-fi] [data-wcs-f=panel] :has(>h2){flex-wrap:wrap}
     html[data-wcs-fi] [data-wcs-f=panel] h2{flex:1 0 100%} /* titre sur sa ligne, onglets dessous */
     html[data-wcs=collection][style*="--wcs-n: 4"] .wcx-in>.wown{padding:2px}

@@ -136,14 +136,29 @@
     if (!WCSF) return; const p = WCSF; WCSF = null; document.documentElement.removeAttribute("data-wcs-fi");
     for (const x of p.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.parentNode.removeAttribute("data-wcs-card"); x.remove(); }
     for (const x of [p, ...p.querySelectorAll("[data-wcs-f]")]) x.removeAttribute("data-wcs-f");
+    p.removeAttribute("data-wcs-fc"); p.style.removeProperty("--wcs-fx"); p.style.removeProperty("--wcs-fy"); pkFiche(null);
   }
   function ficheScan(full) {
     const p = fichePanel(); if (WCSF && WCSF !== p) ficheOff(); if (!p) return;
     WCSF = p; if (!document.getElementById("wcx-site")) siteStyle(); if (full) WCSix = null;
     const de = document.documentElement, m = (el, v) => { if (el && el.getAttribute("data-wcs-f") !== v) el.setAttribute("data-wcs-f", v); }; if (!de.hasAttribute("data-wcs-fi")) de.setAttribute("data-wcs-fi", "");
     const T = p.querySelector('[role="tablist"]'); m(p, "panel"); m(T, "tabs"); for (const b of T.children) if (b.textContent.trim() === "Cadre") m(b, "cadre"); m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
-    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); if (!el) return;
-    const s = siteRead(el); siteDress(el, full, { big: true, other: !s || s.star == null }); // pas de bouton favori : carte d'un autre joueur
+    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); p.toggleAttribute("data-wcs-fc", !!el); const art = ficheInfos(p, m); if (!el) return pkFiche(null); // onglet Marché : le site retire la carte
+    m(el.parentNode, "carte");
+    const s = siteRead(el); siteDress(el, full, { big: true, other: !s || s.star == null }); const e = s && s.star != null && siteEntry(s); ficheArt(p, T, art); pkFiche(e && e.id && DB[e.id] ? e.id : null, el, !!art); // pas de bouton favori : carte d'un autre joueur
+  }
+  /* onglet Détails : trois infos sur une ligne, lien Wikipédia à côté des onglets, bandeau « Carte en favori » masqué (l'étoile le dit déjà). Tout est revérifié à chaque passage : le site peut réutiliser un bloc pour autre chose (boutons vendre, défausser) */
+  function ficheInfos(p, m) {
+    const tx = x => x.textContent.trim(), ST = /^(Q-Score|Exemplaires|Vues)\b[^:]*:/, F = [...p.querySelectorAll("p,div,span,li")].filter(x => !x.closest(".wcx-in")), M = new Map();
+    const q = F.filter(x => /^Q-Score\s*:/.test(tx(x))).pop(); let P = q; while (P && P !== p && P.children.length < 2) P = P.parentElement; if (P && P !== p && P.children.length > 1 && [...P.children].every(x => ST.test(tx(x)))) M.set(P, "stats");
+    const l = p.querySelector("svg.lucide-lock"); let v = l && l.parentElement; while (v && v !== p && !tx(v)) v = v.parentElement; if (v && v !== p && /^Carte en favori/.test(tx(v)) && !v.querySelector("button,a,input")) M.set(v, "verrou");
+    const a = [...p.querySelectorAll('a[href*="wikipedia.org"]')].find(x => /^Voir l.article/.test(tx(x))) || null; if (a) M.set(a, "art");
+    for (const x of p.querySelectorAll("[data-wcs-f=stats],[data-wcs-f=verrou],[data-wcs-f=art]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
+    for (const [x, k] of M) m(x, k); return a;
+  }
+  function ficheArt(p, T, a) { // le lien reste à sa place dans la page : seule sa position à l'écran change
+    if (!a) return; const o = a.offsetParent, r = T.getBoundingClientRect(); if (!o) return; const q = o.getBoundingClientRect();
+    const set = (k, v) => { v = Math.round(v) + "px"; if (p.style.getPropertyValue(k) !== v) p.style.setProperty(k, v); }; set("--wcs-fx", r.right + 6 - q.left - o.clientLeft + o.scrollLeft); set("--wcs-fy", r.top + r.height / 2 - 15 - q.top - o.clientTop + o.scrollTop);
   }
   function siteScan(full) { zoneScan(full); try { ficheScan(full); } catch (e) { ficheOff(); } }
   function zoneScan(full) {
