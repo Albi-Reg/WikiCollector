@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.43.0
+// @version      0.43.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -1323,7 +1323,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       ${tagLine(e.tags || [], mini, z.tstyle)}
       ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em></em></i>` : ""}</div>`}
     </div><div class="sh"></div>${fv("dia") && sts === "off" ? `<i class="fvd lo" title="Favori"><em></em></i>` : ""}
-      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
+      <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}${e.is_shiny ? '<i class="shy">✦</i>' : ""}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
   const $ = s => root.querySelector(s);
   let root, sheet = null, ficheId = null, toastT, tagSheet = null, SEL = null, busy = false, actSheet = null, designOpen = false, dTab = "img", dRar = "SR", dSize = "big";
@@ -1417,7 +1417,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.43.0";
+  const APPV = "0.43.1";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -2223,14 +2223,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const sNum = t => +String(t).replace(/\D/g, "");
   const sKey = (t, r, a, d) => [t, r, a, d].join("\u0001");
+  const RSH = /^(C|PC|R|SR|UR|L)(?![\p{L}\p{N}])[^\p{L}\p{N}]*$/u; // pastille de rareté ; un signe après la lettre (« L ✦ ») = carte shiny
   /* ce que montre une carte du site ; null si elle n'est pas reconnue */
   function siteRead(el) {
     const q = s => [...el.querySelectorAll(s)].find(x => !x.closest(".wcx-in")), h = q("h3"), st = [...el.querySelectorAll("svg.lucide-swords,svg.lucide-shield")].filter(x => !x.closest(".wcx-in"));
     if (!h || st.length !== 2) return null;
-    const rb = [...el.children].find(x => /^(C|PC|R|SR|UR|L)$/.test(x.textContent.trim())); if (!rb) return null;
+    const rb = [...el.children].filter(x => !x.classList.contains("wcx-in")).map(x => x.textContent.trim().match(RSH)).find(Boolean); if (!rb) return null;
     const t = h.textContent.trim(), im = [...el.querySelectorAll("img[alt]")].find(x => x.alt === t && !x.closest(".wcx-in")), p = h.nextElementSibling;
     const fav = q('button[aria-label*="favoris"]'), lb = [...el.querySelectorAll('[class*="bg-amber"]')].find(x => !x.closest(".wcx-in") && x.textContent.trim()), lt = lb ? lb.textContent.trim() : "";
-    return { t, r: rb.textContent.trim(), a: sNum(st[0].parentNode.textContent), d: sNum(st[1].parentNode.textContent), cat: p && p.tagName === "P" ? p.textContent.trim() : "",
+    return { t, r: rb[1], sh: rb[0] !== rb[1], a: sNum(st[0].parentNode.textContent), d: sNum(st[1].parentNode.textContent), cat: p && p.tagName === "P" ? p.textContent.trim() : "",
       tags: [...el.querySelectorAll('span[class*="rounded-full"]')].filter(x => !x.closest(".wcx-in") && x.style.borderColor).map(x => ({ name: x.textContent.trim(), c: x.style.borderColor })),
       own: !!q('[title="Dans ta collection"]'), im, src: im ? im.currentSrc || im.src : "", star: fav ? /^Retirer/.test(fav.getAttribute("aria-label")) : /favori/i.test(lt) ? true : null, lb: lt };
   }
@@ -2245,19 +2246,19 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!WCSix) WCSix = siteIndex();
     const L = other ? null : WCSix.by.get(sKey(s.t, s.r, s.a, s.d));
     if (L) {
-      const sc = e => (s.star == null || !!e.starred === s.star ? 2 : 0) + (s.tags.every(t => /^\+\d+$/.test(t.name) || (e.tags || []).some(x => x.name === t.name)) ? 1 : 0);
+      const sc = e => (!!e.is_shiny === s.sh ? 4 : 0) + (s.star == null || !!e.starred === s.star ? 2 : 0) + (s.tags.every(t => /^\+\d+$/.test(t.name) || (e.tags || []).some(x => x.name === t.name)) ? 1 : 0);
       const e = L.length > 1 ? L.reduce((x, y) => sc(y) > sc(x) ? y : x) : L[0];
-      return s.star == null || !!e.starred === s.star ? e : Object.assign({}, e, { starred: s.star });
+      return (s.star == null || !!e.starred === s.star) && !!e.is_shiny === s.sh ? e : Object.assign({}, e, { starred: s.star == null ? e.starred : s.star, is_shiny: s.sh });
     }
     const k = WCSix.ti.get(s.t) || {}; // même article déjà dans la collection : qualité, popularité et prix connus
-    return { id: "", count: 1, starred: !!s.star, snapshot_rarity: s.r, tags: s.tags.filter(t => !/^\+\d+$/.test(t.name)).map(t => ({ id: "", name: t.name, color: hexOf(t.c) })),
+    return { id: "", count: 1, starred: !!s.star, is_shiny: s.sh, snapshot_rarity: s.r, tags: s.tags.filter(t => !/^\+\d+$/.test(t.name)).map(t => ({ id: "", name: t.name, color: hexOf(t.c) })),
       card: Object.assign({}, k, { id: k.id || "", wikipedia_title: s.t, category: s.cat, rarity: s.r, atk: s.a, def: s.d, image_url: s.src || null, hide_image: false }) };
   }
   const OWNI = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   function siteDress(el, full) {
     const o = el._wcs || (el._wcs = {}), ours = el.querySelector(":scope>.wcx-in"), s = siteRead(el);
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
-    const mk = WCS && WCS.k === "marche", k = JSON.stringify([s.t, s.r, s.a, s.d, s.star, s.lb, s.own, s.tags, !!s.src]);
+    const mk = WCS && WCS.k === "marche", k = JSON.stringify([s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
     let h = `<div class="tile">${card(siteEntry(s, mk), true)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && s.own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
@@ -2353,7 +2354,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         const F = b.closest(".card-frame"), L = b.children[1], mg = b.nextElementSibling; if (!F || b.children.length !== 2 || L.children.length !== 3 || !L.children[1].querySelector("svg")) continue; // structure inconnue : bloc laissé tel quel
         set(F, "tr"); set(b, "trb"); set(b.children[0], "trh"); set(L, "trl"); set(L.children[0], "trc"); set(L.children[1], "trx"); set(L.children[2], "trc");
         if (mg && /^Message/.test(mg.getAttribute("aria-label") || "")) set(mg, "msg");
-        for (const s of L.querySelectorAll("span[title]")) { const x = txt(s).match(/^(C|PC|R|SR|UR|L) · /); if (x) { set(s, "cd"); if (s.getAttribute("data-wcs-rr") !== x[1]) s.setAttribute("data-wcs-rr", x[1]); } }
+        for (const s of L.querySelectorAll("span[title]")) { const x = txt(s).match(/^(C|PC|R|SR|UR|L)[^\p{L}\p{N}·]* · /u); if (x) { set(s, "cd"); if (s.getAttribute("data-wcs-rr") !== x[1]) s.setAttribute("data-wcs-rr", x[1]); } }
         const A = [...F.querySelectorAll("button")].filter(x => x !== b && x !== mg), R = { Accepter: "ok", "Contre-offre": "back", Refuser: "no" };
         if (A.length && A.every(x => R[txt(x)] && x.querySelector("svg") && x.parentNode === A[0].parentNode)) { set(A[0].parentNode, "acts"); for (const x of A) set(x, R[txt(x)]); }
       }
@@ -3144,6 +3145,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .cd .top .rb.bdg{font:800 1em/1 Inter,sans-serif;padding-left:.55em;padding-right:.55em;letter-spacing:.05em}
   #wcx .cd .top .pr{font-size:1em}
   #wcx .cd .top .bdg:not(.rb){font-size:.76em}
+  #wcx .cd .top .rb .shy{font-style:normal;font-size:1.15em;letter-spacing:0;margin-left:.15em} /* carte shiny : même signe que le site */
   #wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0;min-height:0;aspect-ratio:auto;max-height:none;margin:0}
   #wcx .cd .im.zo::before,#wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}
@@ -3572,7 +3574,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   @media (max-width:499px){
     html[data-wcs] [data-wcs-el=grid]{display:grid;grid-template-columns:repeat(var(--wcs-n,4),minmax(0,1fr));gap:var(--w-ec-pil)}
     html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=grid]{margin:0 -6px}
-    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card],html[data-wcs=marche] [data-wcs-el=case]>[class*="glow-"]{width:100%;height:auto;aspect-ratio:5/7} /* une carte non reconnue tient quand même dans sa case */
     html[data-wcs] [data-wcs-el=picked]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:5px} /* « Sélectionnées » : toujours 4 de large */
   }
   @media (max-width:499px){

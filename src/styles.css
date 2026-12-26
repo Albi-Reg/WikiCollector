@@ -437,6 +437,7 @@
   #wcx .cd .top .rb.bdg{font:800 1em/1 Inter,sans-serif;padding-left:.55em;padding-right:.55em;letter-spacing:.05em}
   #wcx .cd .top .pr{font-size:1em}
   #wcx .cd .top .bdg:not(.rb){font-size:.76em}
+  #wcx .cd .top .rb .shy{font-style:normal;font-size:1.15em;letter-spacing:0;margin-left:.15em} /* carte shiny : même signe que le site */
   #wcx .cd .top .rb.bdg:not(.bk){background:var(--bg);color:var(--fg)}
   #wcx .cd .im{flex:1 1 0;min-height:0;aspect-ratio:auto;max-height:none;margin:0}
   #wcx .cd .im.zo::before,#wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}
@@ -865,7 +866,7 @@
   @media (max-width:499px){
     html[data-wcs] [data-wcs-el=grid]{display:grid;grid-template-columns:repeat(var(--wcs-n,4),minmax(0,1fr));gap:var(--w-ec-pil)}
     html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-el=grid]{margin:0 -6px}
-    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card]{width:100%;height:auto;aspect-ratio:5/7}
+    html:is([data-wcs=collection],[data-wcs=marche]) [data-wcs-card],html[data-wcs=marche] [data-wcs-el=case]>[class*="glow-"]{width:100%;height:auto;aspect-ratio:5/7} /* une carte non reconnue tient quand même dans sa case */
     html[data-wcs] [data-wcs-el=picked]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:5px} /* « Sélectionnées » : toujours 4 de large */
   }
   @media (max-width:499px){
