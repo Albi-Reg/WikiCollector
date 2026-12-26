@@ -132,33 +132,64 @@
      data-wcs-fi sur <html>, data-wcs-f sur les éléments. Cadres du site masqués (Gabriel, 26/12) : onglet Cadre retiré, notre carte partout ; ✕ les rend. */
   let WCSF = null;
   const fichePanel = () => { if (UI.off) return null; const t = document.querySelector('.sheet-panel [role="tablist"][aria-label="Vue de la carte"]'); return t && t.closest(".sheet-panel"); };
+  /* Fiche d'une de MES cartes (0.47) : nos barres (ficheBars, même agencement que la fiche de WikiUI) dans FBAR, ajoutée à la fin de la fiche du site et rangée sous la carte par le CSS (order).
+     Marché et l'étoile : le VRAI bouton du site est posé, invisible, sur notre ₩ et notre ★ ; c'est toujours lui que le doigt touche. Sur ₩, un toucher court est gardé pour nous (prix), un appui long passe au site (onglet Marché). */
+  let FBAR = null, FSTAR = null; // FSTAR : l'étoile telle que le site la montre
+  function ficheBarre() {
+    const e = PKP && PKP.fi && pkCard(), w = e && PKP.fi.parentNode && PKP.fi.parentNode.parentNode; if (!w || !WCSF) return ficheBarreOff();
+    if (!FBAR) { FBAR = document.createElement("div"); for (const [n, f, o] of HOSTL) FBAR.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) FBAR.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    const B = ficheBars(FSTAR == null || FSTAR === !!e.starred ? e : Object.assign({}, e, { starred: FSTAR }), { pm: false, last: false }), K = B.f.order.filter(k => k !== "tags"), h = K.map(k => B.f.hide.includes(k) ? B.ed ? B.off(k) : "" : B.bar(k)).join("").replace(/ data-long="sellsite"/g, "").replace(/data-a="tagsheet"/g, 'data-a="pkall"').replace(/data-a="thsheet"/g, 'data-a="pkth"');
+    FBAR.className = "wcx-in wcx-fi" + (lefty() ? " lefty" : "");
+    if (FBAR._h !== h) { const s = FBAR.querySelector(".strip"), x = s ? s.scrollLeft : 0; FBAR._h = h; FBAR.innerHTML = h; const n = FBAR.querySelector(".strip"); if (n) n.scrollLeft = x; }
+    if (FBAR.parentNode !== w) w.appendChild(FBAR);
+    WCSF.toggleAttribute("data-wcs-fm", true); ficheCale();
+  }
+  function ficheBarreOff() { if (FBAR) { FBAR.remove(); FBAR._h = null; } for (const p of document.querySelectorAll("[data-wcs-fm]")) { p.removeAttribute("data-wcs-fm"); p.removeAttribute("data-wcs-mk"); } for (const x of document.querySelectorAll("[data-wcs-pose]")) { x.removeAttribute("data-wcs-pose"); x.style.removeProperty("--px"); x.style.removeProperty("--py"); x.style.removeProperty("--pw"); x.style.removeProperty("--ph"); } }
+  /* pose les vrais boutons du site sur les nôtres (position mesurée, rien n'est déplacé dans la page) */
+  function ficheCale() {
+    const p = WCSF; if (!p || !FBAR) return; const lib = !FED && !p.hasAttribute("data-wcs-mk");
+    const pose = (el, on) => { if (!el) return false; const o = on && el.offsetParent; if (!on || !o) { if (!on) el.removeAttribute("data-wcs-pose"); if (!on) return false; }
+      if (!el.hasAttribute("data-wcs-pose")) el.setAttribute("data-wcs-pose", ""); const q = el.offsetParent; if (!q) return false; const a = q.getBoundingClientRect(), r = on.getBoundingClientRect(), S = { "--px": r.left - a.left - q.clientLeft + q.scrollLeft, "--py": r.top - a.top - q.clientTop + q.scrollTop, "--pw": r.width, "--ph": r.height };
+      for (const k in S) { const v = Math.round(S[k]) + "px"; if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); } return true; };
+    pose(p.querySelector("[data-wcs-f=mk]"), lib && FBAR.querySelector(".facts .pw"));
+    const s = [...p.querySelectorAll('[data-wcs-card] button[aria-label*="favoris"]')].find(x => !x.closest(".wcx-in")); pose(s && s.parentNode, !FED && FBAR.querySelector(".facts .star"));
+  }
+  { let t0 = 0, lt = 0, lg = false; const mk = ev => { const x = ev.target.closest && ev.target.closest("[data-wcs-f=mk][data-wcs-pose]"); return x && FBAR ? x : null; }, nous = () => FBAR && FBAR.querySelector(".facts .pw");
+    document.addEventListener("pointerdown", ev => { clearTimeout(lt); lg = false; if (!mk(ev)) return; t0 = Date.now(); lt = setTimeout(() => { lg = true; haptic(); const b = nous(); if (b) b.classList.add("lp"); }, 550); }, true);
+    const fin = ev => { clearTimeout(lt); if (!lg) return; lg = false; setTimeout(() => { const b = nous(); if (b) b.classList.remove("lp"); if (WCSF && WCSF.querySelector('[data-wcs-f=mk][aria-selected="false"]') && WCSF.hasAttribute("data-wcs-fc")) { WCSF.setAttribute("data-wcs-mk", ""); ficheCale(); } }, 700); }; // le téléphone a annulé l'appui long : le bouton Marché du site s'affiche
+    for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, fin, true);
+    document.addEventListener("contextmenu", ev => { if (mk(ev)) ev.preventDefault(); }, true);
+    document.addEventListener("click", ev => { if (UI.off || !mk(ev) || (t0 && Date.now() - t0 >= 550)) return; ev.preventDefault(); ev.stopImmediatePropagation(); const b = nous(); if (b) { haptic(); act("price", b); } }, true); }
   function ficheOff() {
-    if (!WCSF) return; const p = WCSF; WCSF = null; document.documentElement.removeAttribute("data-wcs-fi");
+    if (!WCSF) return; const p = WCSF; ficheBarreOff(); WCSF = null; document.documentElement.removeAttribute("data-wcs-fi");
     for (const x of p.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.parentNode.removeAttribute("data-wcs-card"); x.remove(); }
     for (const x of [p, ...p.querySelectorAll("[data-wcs-f]")]) x.removeAttribute("data-wcs-f");
-    p.removeAttribute("data-wcs-fc"); p.style.removeProperty("--wcs-fx"); p.style.removeProperty("--wcs-fy"); pkFiche(null);
+    p.removeAttribute("data-wcs-fc"); pkFiche(null);
   }
   function ficheScan(full) {
     const p = fichePanel(); if (WCSF && WCSF !== p) ficheOff(); if (!p) return;
     WCSF = p; if (!document.getElementById("wcx-site")) siteStyle(); if (full) WCSix = null;
     const de = document.documentElement, m = (el, v) => { if (el && el.getAttribute("data-wcs-f") !== v) el.setAttribute("data-wcs-f", v); }; if (!de.hasAttribute("data-wcs-fi")) de.setAttribute("data-wcs-fi", "");
-    const T = p.querySelector('[role="tablist"]'); m(p, "panel"); m(T, "tabs"); for (const b of T.children) if (b.textContent.trim() === "Cadre") m(b, "cadre"); m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
-    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); p.toggleAttribute("data-wcs-fc", !!el); const art = ficheInfos(p, m); if (!el) return pkFiche(null); // onglet Marché : le site retire la carte
-    m(el.parentNode, "carte");
-    const s = siteRead(el); siteDress(el, full, { big: true, other: !s || s.star == null }); const e = s && s.star != null && siteEntry(s); ficheArt(p, T, art); pkFiche(e && e.id && DB[e.id] ? e.id : null, el, !!art); // pas de bouton favori : carte d'un autre joueur
+    const T = p.querySelector('[role="tablist"]'); m(p, "panel"); m(T, "tabs"); for (const b of T.children) { const k = { Cadre: "cadre", "Marché": "mk", "Détails": "det" }[b.textContent.trim()]; if (k) m(b, k); } m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
+    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); p.toggleAttribute("data-wcs-fc", !!el);
+    if (!el) { ficheBarreOff(); return pkFiche(null); } // onglet Marché : le site retire la carte
+    m(el.parentNode, "carte"); const s = siteRead(el), mine = !!s && s.star != null, e = mine && siteEntry(s), o = e && e.id && DB[e.id]; // pas de bouton favori : carte d'un autre joueur
+    if (o && !!o.starred !== s.star && !all().some(x => x.id !== o.id && dkey(x) === dkey(o))) { o.starred = s.star; saveCards(); } // l'étoile vient d'être touchée sur le site
+    FSTAR = mine ? s.star : null; siteDress(el, full, { big: true, other: !mine }); ficheInfos(p, m, o); if (!o) ficheBarreOff(); pkFiche(o ? o.id : null, el);
   }
-  /* onglet Détails : trois infos sur une ligne, lien Wikipédia à côté des onglets, bandeau « Carte en favori » masqué (l'étoile le dit déjà). Tout est revérifié à chaque passage : le site peut réutiliser un bloc pour autre chose (boutons vendre, défausser) */
-  function ficheInfos(p, m) {
-    const tx = x => x.textContent.trim(), ST = /^(Q-Score|Exemplaires|Vues)\b[^:]*:/, F = [...p.querySelectorAll("p,div,span,li")].filter(x => !x.closest(".wcx-in")), M = new Map();
-    const q = F.filter(x => /^Q-Score\s*:/.test(tx(x))).pop(); let P = q; while (P && P !== p && P.children.length < 2) P = P.parentElement; if (P && P !== p && P.children.length > 1 && [...P.children].every(x => ST.test(tx(x)))) M.set(P, "stats");
-    const l = p.querySelector("svg.lucide-lock"); let v = l && l.parentElement; while (v && v !== p && !tx(v)) v = v.parentElement; if (v && v !== p && /^Carte en favori/.test(tx(v)) && !v.querySelector("button,a,input")) M.set(v, "verrou");
-    const a = [...p.querySelectorAll('a[href*="wikipedia.org"]')].find(x => /^Voir l.article/.test(tx(x))) || null; if (a) M.set(a, "art");
-    for (const x of p.querySelectorAll("[data-wcs-f=stats],[data-wcs-f=verrou],[data-wcs-f=art]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
-    for (const [x, k] of M) m(x, k); return a;
-  }
-  function ficheArt(p, T, a) { // le lien reste à sa place dans la page : seule sa position à l'écran change
-    if (!a) return; const o = a.offsetParent, r = T.getBoundingClientRect(); if (!o) return; const q = o.getBoundingClientRect();
-    const set = (k, v) => { v = Math.round(v) + "px"; if (p.style.getPropertyValue(k) !== v) p.style.setProperty(k, v); }; set("--wcs-fx", r.right + 6 - q.left - o.clientLeft + o.scrollLeft); set("--wcs-fy", r.top + r.height / 2 - 15 - q.top - o.clientTop + o.scrollTop);
+  /* onglet Détails : ce que nos blocs montrent déjà est masqué (catégorie, étiquettes du site, Q-Score / exemplaires / vues, lien Wikipédia, bandeau « Carte en favori »). Tout est revérifié à chaque passage :
+     le site peut réutiliser un bloc pour autre chose (boutons vendre, défausser). Un bloc qui contient un de ces boutons n'est jamais masqué */
+  function ficheInfos(p, m, o) {
+    const tx = x => x.textContent.trim(), ST = /^(Q-Score|Exemplaires|Vues)\b[^:]*:/, F = [...p.querySelectorAll("p,div,span,li")].filter(x => !x.closest(".wcx-in,[data-wcs-card]")), M = new Map(), non = /Vendre|Défausser|enchère|Signaler/i;
+    if (o) {
+      const q = F.filter(x => /^Q-Score\s*:/.test(tx(x))).pop(); let P = q; while (P && P !== p && P.children.length < 2) P = P.parentElement; if (P && P !== p && P.children.length > 1 && [...P.children].every(x => ST.test(tx(x)))) M.set(P, "vu");
+      const l = p.querySelector("svg.lucide-lock"); let v = l && l.parentElement; while (v && v !== p && !tx(v)) v = v.parentElement; if (v && v !== p && /^Carte en favori/.test(tx(v)) && !v.querySelector("button,a,input")) M.set(v, "vu");
+      const a = [...p.querySelectorAll('a[href*="wikipedia.org"]')].find(x => /^Voir l.article/.test(tx(x))); if (a && fl().acts.includes("art")) M.set(a, "vu");
+      const i = p.querySelector('input[placeholder^="Ajouter une étiquette"]'), T = p.querySelector("h2"); let b = i; while (b && b.parentElement && b.parentElement !== p && !(T && b.parentElement.contains(T)) && !(q && b.parentElement.contains(q)) && !(a && b.parentElement.contains(a)) && !(FBAR && b.parentElement.contains(FBAR)) && !non.test(tx(b.parentElement))) b = b.parentElement; if (b) { M.set(b, "vu"); const t = b.previousElementSibling; if (t && /^étiquettes$/i.test(tx(t))) M.set(t, "vu"); }
+      const c = o.card.category && F.find(x => !x.children.length && tx(x) === o.card.category); if (c) M.set(c, "vu");
+    }
+    for (const x of p.querySelectorAll("[data-wcs-f=vu]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
+    for (const [x, k] of M) m(x, k);
   }
   function siteScan(full) { zoneScan(full); try { ficheScan(full); } catch (e) { ficheOff(); } }
   function zoneScan(full) {
@@ -225,7 +256,7 @@
   function siteStyle() {
     let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
     const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
-    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
   }
   const amiBtn = () => WCS && WCS.ami && AMIS[WCS.ami] ? `<button class="mt" data-a="amiopen" data-v="${esc(WCS.ami)}" aria-label="Créer un thème d'après les étiquettes de ${esc(WCS.ami)}">${IC.book}</button>` : "";
   const siteBtn = () => WCS && WCS.k !== "paquet" && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>${amiBtn()}` : amiBtn();

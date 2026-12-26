@@ -94,8 +94,6 @@
   #wcx .pkp.first>*{animation:wcxin .25s ease}
   #wcx.open .pkp{display:none}
   #wcx .pkp>*{transition:opacity .15s}
-  #wcx .pkb.pw.ct{padding:0;width:44px}
-  #wcx .pkb.pw.ct small{display:none}
   #wcx .pkp.cache>*{opacity:0;visibility:hidden;pointer-events:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   /* colonnes et boutons : haut, bas et côtés posés par pkGeom() d'après la page du site ; data-w = côté à l'écran */
@@ -1061,23 +1059,40 @@
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:34px}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>:not(.wcx-in) button) .trt>.st{display:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]>.wcx-in .pr{display:inline-flex}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=verrou]{display:none}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc]:has([data-wcs-f=art]) [data-wcs-f=tabs]{margin-right:50px} /* place du lien Wikipédia */
-  @media (max-width:389px){html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){justify-content:flex-start;padding:0 0 0 14px}html[data-wcs-fi][data-wcs-g] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){justify-content:flex-end;padding:0 14px 0 0}} /* petit écran : place pour un prix à 4 chiffres */
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=stats]{display:flex;flex-flow:row wrap;gap:4px 14px}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=stats]>*{margin:0}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]{position:absolute;left:var(--wcs-fx,0);top:var(--wcs-fy,0);width:44px;height:30px;margin:0;padding:0;font-size:0;line-height:0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-or)}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]::before{content:"";position:absolute;inset:6px 13px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z'/%3E%3C/svg%3E") center/18px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z'/%3E%3C/svg%3E") center/18px no-repeat}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] [data-wcs-f=art]>*{display:none}
+  /* 0.47 : fiche d'une de mes cartes, nos barres sous la carte */
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=vu]{display:none}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] h2{display:none}
+  @media (min-width:768px){html[data-wcs-fi] [data-wcs-f=panel] :has(>[data-wcs-f=carte]):has(>.wcx-fi){flex-wrap:wrap}html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] :has(>[data-wcs-f=carte])>.wcx-fi{order:3}} /* carte et textes côte à côte, nos barres dessous */
+  html[data-wcs-fi] [data-wcs-f=panel] .wcx-fi{order:1;flex:none;min-width:0;width:100%}
+  html[data-wcs-fi] [data-wcs-f=panel] .wcx-fi~*,html[data-wcs-fi] [data-wcs-f=panel] :has(>.wcx-fi)>:not([data-wcs-f=carte],.wcx-fi){order:2}
+  .wcx-in.wcx-fi,.wcx-in.wcx-fi *{pointer-events:auto}
+  .wcx-in.wcx-fi .ebi,.wcx-in.wcx-fi .ebi *,.wcx-in.wcx-fi .eb>:not(.pst){pointer-events:none}
+  #wcx.wcx-fi>:first-child{margin-top:0}
+  #wcx.wcx-fi>.fe:first-child{margin-top:20px}
+  #wcx.wcx-fi [data-a=fecol]{display:none} /* ici, tout est sous la carte */
+  #wcx.wcx-fi .facts .ib,#wcx.wcx-fi .chip,#wcx.wcx-fi .finfo{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  #wcx.wcx-fi .facts .pw.lp{background:var(--w-or);color:var(--w-fond)}
+  /* onglets du site : masqués dans la fiche (₩, appui long = Marché) ; dans Marché, « ‹ Carte » pour revenir */
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm]:not([data-wcs-mk]) [data-wcs-f=tabs]:not(:has(>[data-wcs-f=cadre][aria-selected=true]))>:not([data-wcs-pose]){display:none}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm]:not([data-wcs-mk]) [data-wcs-f=tabs]:has(>[data-wcs-pose]){height:0;border:0;padding:0}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-f=tabs]:not(:has(>[data-wcs-f=cadre][aria-selected=true]))>[data-wcs-f=det]{display:none}
+  html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=mk]{display:none}
+  html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=det]{font-size:0}
+  html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=det]::before{content:"‹  Carte";font-size:12px}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-pose][data-wcs-pose][data-wcs-pose][data-wcs-pose]{position:absolute;inset:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);margin:0;padding:0;z-index:50;opacity:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-pose][data-wcs-pose]>button{width:100%;height:100%;opacity:0}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has([data-wcs-pose]){overflow:visible;z-index:3}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has([data-wcs-pose])>:not(.wcx-in,[data-wcs-pose]){pointer-events:none}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt{margin-right:0}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt>.st{display:inline-flex}
   html[data-wcs=collection] main [data-wcs-el=wish]{height:28px;opacity:1}
   .wcx-in>.wam{position:absolute;left:6%;max-width:88%;bottom:21%;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 88%,transparent);color:var(--w-texte);font:600 10px/14px Inter,sans-serif}
   .wcx-in>.wam>svg{flex:none}
   .wcx-in>.wam>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   @media (max-width:499px){
     html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{--fw:min(288px,100vw - 116px)} /* place des colonnes de chaque côté */
-    html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=carte]{padding:0;display:flex;justify-content:center}
+    html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=carte]{padding:0;margin-top:-30px;display:flex;justify-content:center}
     html[data-wcs-fi] [data-wcs-f=panel] :has(>[data-wcs-f=carte]){gap:10px}
-    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc] :has(>h2)>:not(h2){order:-1;flex:1 0 100%;height:44px;padding:0;display:flex;align-items:center;justify-content:center} /* onglets entre les boutons du bas */
     html[data-wcs-fi] [data-wcs-f=panel] :has(>h2){flex-wrap:wrap}
     html[data-wcs-fi] [data-wcs-f=panel] h2{flex:1 0 100%} /* titre sur sa ligne, onglets dessous */
     html[data-wcs=collection][style*="--wcs-n: 4"] .wcx-in>.wown{padding:2px}
