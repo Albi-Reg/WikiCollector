@@ -1029,6 +1029,16 @@
     html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vendeur]{display:none}
   }
   html[data-wcs-or] :is(h1,h2):not(#wcx *){font-family:var(--w-f-titre)!important} /* titres des pages du site ; !important : le site met sa police dans l'attribut style */
+  /* ---------- 0.45 : révélation d'un paquet en grande carte WikiUI ; thèmes d'après les étiquettes d'un ami ---------- */
+  html[data-wcs=paquet] [data-wcs-card]{height:auto;aspect-ratio:5/7}
+  html[data-wcs=paquet] [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){top:8px;right:8px}
+  html[data-wcs=paquet] [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:34px}
+  html[data-wcs=paquet] main [data-wcs-card]:hover{transform:none}
+  html[data-wcs=paquet] [data-wcs-card]:has(>:not(.wcx-in) button) .trt>.st{display:none} /* le vrai bouton favori est là */
+  .wcx-in .blt{display:none} /* le toucher va à la carte du site : rien à toucher ici */
+  #wcx .amb{display:flex;flex-direction:column;gap:var(--w-ec);margin-top:var(--w-ec)}
+  #wcx .amb>*{margin:0}
+  #wcx .amb .chip small{margin-left:6px;opacity:.7;font-size:11px}
   /* ---------- 0.43 : grand ◈ discret dans les listes vides ---------- */
   #wcx .empty::before{content:"";display:block;width:84px;height:84px;margin:0 auto 18px;background:var(--w-or);opacity:.16;clip-path:var(--w-logo)}
   /* --- END 0.26 --- */
