@@ -1,6 +1,6 @@
   /* 9 couleurs, pas une de plus : --w-or doré (accent) · --w-fond fond de l'interface et des panneaux ouverts · --w-panneau blocs · --w-bouton boutons · --w-trait bordures · --w-texte texte · --w-doux texte secondaire et légendes · --w-rouge alerte, suppression · --w-vert succès.
      Teintes calculées, jamais choisies à la main : --w-or-14 (fond) et --w-or-35 (bord), idem rouge et vert. Hors palette : raretés, finitions, étiquettes et thèmes du joueur, bleu des favoris, contour multicolore du bouton Étiquettes, blanc sur image et messages. --w-los losange, --w-logo ◈. */
-  #wcx,html[data-wcs],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:Outfit,Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
+  #wcx,html[data-wcs],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:'WikiUI Titre',Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 92%,transparent);color:var(--w-or);font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--w-or) 33%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -1011,14 +1011,24 @@
     html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=etat]{left:4px;right:4px;top:28%;padding:2px 0;border-radius:7px;font-size:9px;letter-spacing:0}
     html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown{padding:2px}
     html[data-wcs=marche][style*="--wcs-n: 4"] .wcx-in>.wown>span{display:none}
-    /* sous la carte, une seule ligne : la mise, puis le temps restant (libellés masqués, toujours lus à voix haute) */
-    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vinfo]{flex-wrap:wrap;gap:0 2px}
-    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:first-child{font-size:0;line-height:0}
-    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin]) svg{display:none}
-    html[data-wcs=marche][style*="--wcs-n: 4"] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:last-child{font-size:11px;line-height:15px;white-space:nowrap}
-    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el^=mise]>:last-child{font-weight:700}
+    /* 0.44 : mise en pilule en haut de la carte, comme le prix dans Ma collection ; temps restant centré dessous (libellés masqués, toujours lus à voix haute) */
+    html[data-wcs=marche] [data-wcs-card]>.wcx-in .pr{display:none} /* prix moyen : même place, il se confondrait avec la mise */
+    html[data-wcs=marche] [data-wcs-el=vinfo]{justify-content:center}
+    html[data-wcs=marche] :is([data-wcs-el^=mise],[data-wcs-el=fin])>:first-child{font-size:0;line-height:0}
+    html[data-wcs=marche] :is([data-wcs-el^=mise],[data-wcs-el=fin]) svg{display:none}
+    html[data-wcs=marche] [data-wcs-el=fin]{text-align:center;align-items:center}
+    html[data-wcs=marche] [data-wcs-el=fin]>:last-child{font-size:13px;line-height:18px;white-space:nowrap}
+    html[data-wcs=marche] [data-wcs-el^=mise]{position:absolute;z-index:1;left:50%;top:14px;transform:translateX(-50%);padding:0 9px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 88%,transparent);box-shadow:inset 0 0 0 1.5px var(--w-or);pointer-events:none}
+    html[data-wcs=marche] [data-wcs-el=mise0]{box-shadow:inset 0 0 0 1px var(--w-doux)}
+    html[data-wcs=marche] [data-wcs-el^=mise]>:last-child{display:block;font-size:13px;line-height:22px;font-weight:700;white-space:nowrap}
+    html[data-wcs=marche] [data-wcs-el^=mise]>:last-child::after{content:" W"}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=fin]>:last-child{font-size:11px;line-height:15px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el^=mise]{top:3px;padding:0 5px}
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vente]:has(.shy) [data-wcs-el^=mise]{left:auto;right:4px;transform:none} /* shiny : à droite, pour ne pas couvrir son ✦ */
+    html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el^=mise]>:last-child{font-size:9px;line-height:14px}
     html[data-wcs=marche][style*="--wcs-n: 4"] [data-wcs-el=vendeur]{display:none}
   }
+  html[data-wcs-or] :is(h1,h2):not(#wcx *){font-family:var(--w-f-titre)!important} /* titres des pages du site ; !important : le site met sa police dans l'attribut style */
   /* ---------- 0.43 : grand ◈ discret dans les listes vides ---------- */
   #wcx .empty::before{content:"";display:block;width:84px;height:84px;margin:0 auto 18px;background:var(--w-or);opacity:.16;clip-path:var(--w-logo)}
   /* --- END 0.26 --- */
