@@ -2403,7 +2403,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const f = root && root.querySelector(".fabs"); if (f && T) { const p = parseFloat(z.style.getPropertyValue("--wcs-pt")) || 0, y = Math.round(f.getBoundingClientRect().bottom - 2 - T.getBoundingClientRect().top), n = Math.max(0, Math.min(90, y)); if (Math.abs(n - p) > 1 && z.getAnimations({ subtree: false }).length === 0) z.style.setProperty("--wcs-pt", n + "px"); }
   }
   /* fiche d'une carte (0.46) : fenêtre du site avec les onglets Détails / Marché / Cadre, posée par-dessus n'importe quelle page. Couche à part : la page dessous garde son habillage.
-     data-wcs-fi sur <html>, data-wcs-f sur les éléments. Onglet Cadre : la carte du site reste visible, pour essayer ses cadres. */
+     data-wcs-fi sur <html>, data-wcs-f sur les éléments. Cadres du site masqués (Gabriel, 26/12) : onglet Cadre retiré, notre carte partout ; ✕ les rend. */
   let WCSF = null;
   const fichePanel = () => { if (UI.off) return null; const t = document.querySelector('.sheet-panel [role="tablist"][aria-label="Vue de la carte"]'); return t && t.closest(".sheet-panel"); };
   function ficheOff() {
@@ -2415,9 +2415,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const p = fichePanel(); if (WCSF && WCSF !== p) ficheOff(); if (!p) return;
     WCSF = p; if (!document.getElementById("wcx-site")) siteStyle(); if (full) WCSix = null;
     const de = document.documentElement, m = (el, v) => { if (el && el.getAttribute("data-wcs-f") !== v) el.setAttribute("data-wcs-f", v); }; if (!de.hasAttribute("data-wcs-fi")) de.setAttribute("data-wcs-fi", "");
-    const T = p.querySelector('[role="tablist"]'), on = T.querySelector('[aria-selected="true"]'); m(p, "panel"); m(T, "tabs"); m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
+    const T = p.querySelector('[role="tablist"]'); m(p, "panel"); m(T, "tabs"); for (const b of T.children) if (b.textContent.trim() === "Cadre") m(b, "cadre"); m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
     const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); if (!el) return;
-    if (on && on.textContent.trim() === "Cadre") { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); delete el._wcs; return; }
     const s = siteRead(el); siteDress(el, full, { big: true, other: !s || s.star == null }); // pas de bouton favori : carte d'un autre joueur
   }
   function siteScan(full) { zoneScan(full); try { ficheScan(full); } catch (e) { ficheOff(); } }
@@ -3855,6 +3854,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]{gap:var(--w-ec-pil);padding:0;border:0;background:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>button{height:30px;padding:0 11px;border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-doux);font-size:12px;font-weight:600}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>[aria-selected=true]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=cadre]:not([aria-selected=true]),html[data-wcs-fi] [data-wcs-f=panel] section[aria-label="Cadre de la carte"]{display:none} /* cadres du site masqués ; déjà ouvert quand on rallume WikiUI : l'onglet reste, on en sort */
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{width:288px;height:auto;aspect-ratio:5/7}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:hover{transform:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){top:8px;right:8px}
