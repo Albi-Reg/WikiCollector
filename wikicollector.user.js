@@ -784,7 +784,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     } catch (e) {}
     try {
       if (/\/api\/my-collection(\?|$)/.test(url)) {
-        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); if (UI.open) render(); }).catch(() => {});
+        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); if (UI.open) render(); }).catch(() => {});
       }
       const m = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/price-history/);
       if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); }).catch(() => {});
@@ -1005,7 +1005,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return [...m.values()].sort((a, b) => b.n - a.n);
   }
   const saved = () => VIEWS.find(v => v.id === UI.view) || VIEWS[0];
-  { const t = VIEWS.find(v => v.id === "tous"); if (t) Object.assign(t, { rar: [], tags: [], fav: false, nofav: false, notag: false, tagx: false, thex: false, priced: false, noprice: false, pmin: false, dup: false, th: [], img: "all", qt: [], vt: [], q: "" }); }
+  { const t = VIEWS.find(v => v.id === "tous"); if (t) Object.assign(t, { rar: [], tags: [], fav: false, nofav: false, notag: false, tagx: false, thex: false, priced: false, noprice: false, pmin: false, dup: false, th: [], wi: [], img: "all", qt: [], vt: [], q: "" }); }
   /* brouillon : les filtres touchés s'appliquent à l'écran sans modifier la vue enregistrée */
   let DRAFT = null;
   const cur = () => DRAFT && DRAFT.id === saved().id ? DRAFT.v : saved();
@@ -1013,7 +1013,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const vcore = v => { const o = {}; for (const k of Object.keys(v).sort()) if (!VMETA.includes(k)) o[k] = v[k]; return JSON.stringify(o); };
   const dirty = () => !!(DRAFT && DRAFT.id === saved().id && vcore(DRAFT.v) !== vcore(saved()));
   /* « Toutes » contient toujours toute la collection : on y enregistre l'affichage, jamais les filtres */
-  const FILTK = ["rar", "tags", "fav", "nofav", "notag", "tagx", "priced", "noprice", "pmin", "dup", "th", "noth", "thex", "img", "qt", "vt", "q"];
+  const FILTK = ["rar", "tags", "fav", "nofav", "notag", "tagx", "priced", "noprice", "pmin", "dup", "th", "noth", "thex", "wi", "img", "qt", "vt", "q"];
   /* filtres en colonnes du panneau Affichage : [clé, titre, choix [valeur, texte de la case fermée, texte de la liste]] ; hors « img », la valeur est la clé du filtre dans la vue */
   const FCOLS = [["img", "Image", [["all", "Toutes", "Toutes"], ["with", "Avec", "Avec image"], ["without", "Sans", "Sans image"]]],
     ["price", "Prix", [["", "Tous", "Tous"], ["priced", "Connu", "Avec prix connu"], ["pmin", "Plus de", "Au-dessus d'une valeur…"], ["noprice", "Sans", "Sans prix connu"]]],
@@ -1031,6 +1031,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       (!v.rar.length || v.rar.includes(rarOf(e))) &&
       (!(v.tags.length || v.notag) || ((e.tags || []).some(t => v.tags.includes(t.id)) || !!v.notag && !(e.tags || []).length) !== !!v.tagx) &&
       (!v.fav || e.starred) && (!v.nofav || !e.starred) && (!v.priced || priceOf(e)) && (!v.pmin || (priceOf(e) || { avg: 0 }).avg > v.pmin) && (!v.noprice || !checkedAt(e)) && (!v.dup || DUP.members.has(e.id) || DUP.multi.has(e.id)) && (!((v.th || []).length || v.noth) || (T => T.some(t => (v.th || []).includes(t.id)) || !!v.noth && !T.length)(themesOf(e.card)) !== !!v.thex) &&
+      (!(v.wi || []).length || v.wi.some(n => SOUH[n] && SOUH[n].c[e.card.id])) &&
       (!v.img || v.img === "all" || (v.img === "with") === hasImg(e)) &&
       (!(v.qt || []).length || v.qt.includes(tierOf("q", e.card.q_score))) && (!(v.vt || []).length || v.vt.includes(tierOf("v", e.card.pageviews))) &&
       (!q || (e.card.wikipedia_title + " " + (e.card.category || "")).toLowerCase().includes(q)));
@@ -1459,7 +1460,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const ic = viewIcon(x), mode = x.disp || UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
     return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
   }
-  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
+  const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${wishPill(e, (v.wi || [])[0])}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
   // en vue regroupée, la sélection « tout » ne prend que les cartes des groupes dépliés
   function openOnly(v, arr) { if (v.group === "none") return arr; const ids = new Set(), out = []; for (const [t, a, k] of groupsFor(v, arr)) if (!t || (v.open || []).includes(k)) for (const e of a) if (!ids.has(e.id)) { ids.add(e.id); out.push(e); } return out; }
   function selPatch(id) {
@@ -1562,6 +1563,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <div class="tiers"><div role="group" aria-label="Palier de qualité"><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div role="group" aria-label="Palier de popularité"><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
       <div class="hrow"><h4><i>${IC.tag}</i>Étiquettes</h4>${incx("tagx")}</div><div class="row tags${v.tagx ? " ex" : ""}">${chip("notag", "1", "Sans étiquette", v.notag, "", "sans")}${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("")}</div>
       ${(UI.themes || []).length ? `<div class="hrow"><h4><i>${IC.book}</i>Thèmes</h4>${incx("thex")}</div><div class="row ths${v.thex ? " ex" : ""}">${chip("noth", "1", "Sans thème", v.noth, "", "sans")}${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
+      ${wishRow(v)}
       <div class="fcols">${FCOLS.map(([k, l, o]) => { const x = fcolVal(v, k, o), c = o.find(y => y[0] === x) || o[0]; return `<div><h4><i>${{ img: IC.img, price: IC.price, star: IC.star, dups: IC.pages }[k]}</i>${l}</h4><label class="fcs${c === o[0] ? "" : " on"}"><b>${x === "pmin" ? "&gt; " + nf(v.pmin) : c[1]}</b><select data-c="fcol" data-k="${k}" aria-label="${k === "dups" ? "Doublons" : l}">${o.map(y => `<option value="${y[0]}" ${y === c ? "selected" : ""}>${y[2]}</option>`).join("")}</select></label></div>`; }).join("")}</div>${v.pmin ? `<label class="pmin">Valeur de plus de<input type="number" inputmode="numeric" min="1" step="1" value="${v.pmin}" data-c="pmin" aria-label="Valeur minimale en wikibidous">W</label><p class="sm">Prix moyen connu seulement : une carte jamais vérifiée avec ₩ n'apparaît pas.</p>` : ""}`)}
       ${sec("aff", "Affichage", `
       <h4><i>${IC.dens(3)}</i>Densité</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${v.cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" title="${c} par ligne">${IC.dens(c)}</button>`).join("")}</div>
@@ -1889,6 +1891,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return `<div class="fiche${qMode ? " qm" : ""}${ed ? " ed" : ""}">
       ${pm ? `<div class="qbar pk"><b>Pack${PACK.n > 1 ? " " + PACK.n : ""}</b><span>carte ${i + 1} / ${L.length}${PACK.left != null ? ` · ${PACK.left} pack${PACK.left > 1 ? "s" : ""} restant${PACK.left > 1 ? "s" : ""}` : ""}</span><button class="chip" data-a="packquit">Terminer</button></div>` : ""}
       ${qMode ? `<div class="qbar"><b>₩ File de prix</b><span>${i + 1} / ${QUEUE.length}${p._checked ? " · déjà vérifiée " + ago(p._checked) : ""}</span><button class="chip" data-a="qskip">Passer</button><button class="chip" data-a="qquit">Quitter</button></div>` : ""}
+      ${(L => L.length ? `<div class="lkb">Souhaitée par ${L.map(esc).join(", ")}</div>` : "")(wishBy(e.card))}
       ${ASIDE[e.id] && ASIDE[e.id].part ? `<div class="lkb">🔒 Un de tes ${e.count} exemplaires est en vente. ${saleTime(ASIDE[e.id])}.</div>` : ""}
       ${ed ? `<div class="fscr">${main}<p class="sm fhelp">Touche un bouton ou une info pour le déplacer ou le retirer.</p></div>` : main}
       <nav class="fbar"><button data-a="nav" data-d="-1" ${i <= 0 ? "disabled" : ""} aria-label="Carte précédente">‹</button>
@@ -2139,9 +2142,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const AMIMAX = 3000, AMIN = 8; // cartes retenues par ami, amis retenus
   /* fenêtre d'échange : nom de l'ami si son onglet est ouvert, sinon "" */
   function amiTab(z) {
-    const T = z.querySelector('[data-wcs-el="tabs"]'), b = T && T.children[1], h = z.querySelector("h2"), a = h && h.querySelector('a[href*="/profile/"]'); if (!b || !/border-b-2/.test(b.className)) return "";
-    return a ? a.textContent.trim() : ((h && h.textContent.match(/ avec (.+)$/)) || [])[1] || "";
+    const T = z.querySelector('[data-wcs-el="tabs"]'), b = T && T.children[1]; return b && /border-b-2/.test(b.className) ? amiName(z) : "";
   }
+  const amiName = z => { const h = z.querySelector("h2"), a = h && h.querySelector('a[href*="/profile/"]'); return a ? a.textContent.trim() : ((h && h.textContent.match(/ avec (.+)$/)) || [])[1] || ""; };
   function amiSee(n, L) { // L : cartes lues par siteRead
     const m = AMIS[n] || { at: 0, c: {}, t: {} }; let ch = false, k = Object.keys(m.c).length;
     for (const s of L) {
@@ -2152,6 +2155,33 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!ch) return; m.at = Date.now(); AMIS[n] = m;
     const A = Object.keys(AMIS).sort((x, y) => AMIS[y].at - AMIS[x].at); for (const x of A.slice(AMIN)) delete AMIS[x];
     clearTimeout(amiT); amiT = setTimeout(() => store("amis", AMIS), 600);
+  }
+  /* ---------- souhaits d'un ami (0.46) ----------
+     Dans un échange, onglet « Mes cartes », le filtre du site « Souhaits de X » demande /api/my-collection?wishlisted_by=X : la réponse contient MES cartes que X souhaite. WikiUI la lit au passage, sans requête en plus.
+     SOUH (wcx:souhaits, sur cet appareil seulement) = { ami : { at, c : { id de carte : rareté } } }. SOB : lecture en cours, page après page ; elle ne remplace la liste qu'une fois complète. */
+  let SOUH = load("souhaits", {}), SOB = null;
+  const SOUHPG = 50, SOUHN = 30; // cartes par page du site, amis retenus
+  function absorbWish(url, json) {
+    const q = new URL(url, location.href).searchParams, n = q.get("wishlisted_by"), L = json && json.collection; if (!n || !Array.isArray(L)) return;
+    const pg = +q.get("page") || 0, R = q.get("rarity") || "", part = !!(q.get("q") || q.get("tag_id")), key = n + "\u0001" + R, m = SOUH[n] || { at: 0, c: {} };
+    const ids = {}; for (const e of L) if (e && e.card) ids[e.card.id] = rarOf(e);
+    if (part) SOB = null; else if (!pg) SOB = { key, pg: 0, c: ids }; else if (SOB && SOB.key === key && (pg === SOB.pg + 1 || pg === SOB.pg)) { SOB.pg = pg; Object.assign(SOB.c, ids); } else SOB = null;
+    const end = !!SOB && L.length < SOUHPG, rs = R.split(",");
+    if (end) { for (const id of Object.keys(m.c)) if (!SOB.c[id] && (!R || rs.includes(m.c[id]))) delete m.c[id]; } // liste complète : les souhaits retirés disparaissent
+    Object.assign(m.c, ids); m.at = Date.now(); SOUH[n] = m;
+    const A = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at); for (const x of A.slice(SOUHN)) delete SOUH[x];
+    store("souhaits", SOUH); siteDirty();
+    const k = end ? Object.keys(SOB.c).length : pg * SOUHPG + L.length;
+    if (!part && (end || !pg)) toast("Souhaits de " + mB(n) + (R ? " · " + R : "") + "\n" + (end ? (k ? nf(k) + " de tes cartes" : "aucune de tes cartes") : nf(k) + " cartes lues, la suite en changeant de page"));
+    if (end) SOB = null;
+  }
+  const wishBy = (c, first) => c && c.id ? Object.keys(SOUH).filter(n => SOUH[n].c[c.id]).sort((a, b) => (b === first) - (a === first) || SOUH[b].at - SOUH[a].at) : [];
+  const WISHI = '<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3.5h12V21l-6-4.5L6 21z"/></svg>';
+  function wishPill(e, first) { const L = e && e.id ? wishBy(e.card, first) : []; return L.length ? `<div class="wsh" title="Souhaitée par ${esc(L.join(", "))}">${WISHI}<span>${esc(L[0])}</span>${L.length > 1 ? `<b>+${L.length - 1}</b>` : ""}</div>` : ""; }
+  /* filtre « Souhaitées par » du panneau Affichage */
+  function wishRow(v) {
+    const L = Object.keys(SOUH).sort((a, b) => a.localeCompare(b, "fr")); if (!L.length) return "";
+    return `<div class="hrow"><h4><i>${WISHI.replace(/"10"/g, '"16"')}</i>Souhaitées par</h4></div><div class="row wi">${L.map(n => { const on = (v.wi || []).includes(n); return `<button class="chip${on ? " on" : ""}" data-a="set" data-k="wi" data-v="${esc(n)}" aria-pressed="${on}" title="Liste lue le ${esc(dshort(SOUH[n].at))}">${esc(n)} <small>${all().filter(e => SOUH[n].c[e.card.id]).length}</small></button>`; }).join("")}</div>`;
   }
   /* mots trop généraux des catégories de Wikipédia */
   const AMISTOP = new Set("les des une aux dans pour par sur avec sans entre sous chez est son ses leur leurs qui que dont plus tres the and espece especes famille genre type ordre ensemble groupe serie forme race nom page homonymie wikimedia homme femme personne personnalite situe situee ancien ancienne francais francaise americain americaine britannique anglais anglaise allemand allemande italien italienne espagnol espagnole belge suisse canadien canadienne japonais japonaise russe france paris etats unis royaume uni nord sud est ouest siecle lien liee lies elle lui cette ces premier premiere principal principale".split(" "));
@@ -2168,8 +2198,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   let AMIW = null; // mots de la sélection en cours (calculés une fois)
   function amiPick() { AMIW = AMI && AMI.tags.length ? amiWords(AMI.n, AMI.tags) : null; const M = all().length; if (AMI) AMI.kw = (AMIW || []).filter(x => x.n > 1 && x.my <= M * .15).slice(0, 8).map(x => x.w); }
   function amisHTML() {
-    const L = Object.keys(AMIS).sort((x, y) => AMIS[y].at - AMIS[x].at), n = AMI && AMIS[AMI.n] ? AMI.n : "";
-    const head = `<h5>D'après les étiquettes d'un ami</h5>`;
+    const S = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at), L = Object.keys(AMIS).sort((x, y) => AMIS[y].at - AMIS[x].at), n = AMI && AMIS[AMI.n] ? AMI.n : "";
+    const head = `<h5>Souhaits de tes amis</h5><p class="sm">Dans un échange, onglet Mes cartes, touche Filtre puis Souhaits de ton ami : WikiUI retient lesquelles de tes cartes il souhaite et les marque partout. À rouvrir de temps en temps pour rester à jour.</p>${S.length ? `<p class="sm">${S.map(x => `<b>${esc(x)}</b> · ${Object.keys(SOUH[x].c).length} · lu le ${esc(dshort(SOUH[x].at))}`).join("<br>")}</p>` : ""}<h5>D'après les étiquettes d'un ami</h5>`;
     if (!L.length) return head + `<p class="sm">Ouvre un échange avec un ami, puis son onglet : WikiUI retient ses étiquettes et t'aide à en faire un thème, pour trouver chez toi les cartes qui lui plairaient.</p>`;
     const T = n ? amiTags(n) : [], k = AMI ? AMI.kw : [];
     return head + `<div class="row">${L.map(x => `<button class="chip${x === n ? " on" : ""}" data-a="amisel" data-v="${esc(x)}" aria-pressed="${x === n}">${esc(x)}</button>`).join("")}</div>` + (!n ? "" : `<div class="amb">
@@ -2336,7 +2366,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
     const big = ctx ? ctx.big : WCS && WCS.k === "paquet", mk = ctx ? ctx.other : WCS && (WCS.k === "marche" || WCS.k === "globale" || !!WCS.ami), own = s.own || !!(!ctx && WCS && (WCS.ami || WCS.k === "globale") && WCSix && WCSix.ti.has(s.t)), k = JSON.stringify([big, mk, own, s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.am, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
-    let h = `<div class="tile">${card(siteEntry(s, mk), !big)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
+    const E = siteEntry(s, mk); let h = `<div class="tile">${card(E, !big)}${mk ? "" : wishPill(E, ctx || !WCS || WCS.k !== "echange" ? "" : amiName(WCS.z))}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
@@ -2547,7 +2577,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
         v = draftV();
-        if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
+        if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th" || k === "wi") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
         else if (el.dataset.col && k !== "img") { for (const [o] of FCOLS.find(x => x[0] === k)[2]) if (o) { if (o === val) v[o] = o === "pmin" ? v.pmin || UI.pmin || 20 : true; else if (o in saved()) v[o] = false; else delete v[o]; } }
         else if (k === "notag" || k === "noth" || k === "tagx" || k === "thex") { v[k] = !v[k]; if (!v[k] && !(k in saved())) delete v[k]; }
         else if (k === "pmin") { const n = Math.round(+val); if (!(n > 0)) return; v.pmin = UI.pmin = n; saveUI(); }
@@ -3181,6 +3211,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pager.gp{margin:4px 0 14px}
   #wcx .pager.gp span{font-size:13px}
   #wcx .tile .kp{display:block;margin:4px 4% 0;font:700 11px/16px Inter,sans-serif;font-style:normal;text-align:center;border-radius:var(--w-r-pil);background:var(--w-rouge-14);color:var(--w-rouge);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #wcx .tile .wsh{position:absolute;left:7%;top:13%;max-width:86%;display:flex;align-items:center;gap:3px;padding:1px 6px 1px 4px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 88%,transparent);box-shadow:inset 0 0 0 1px var(--w-or);color:var(--w-or);font:600 clamp(9px,6cqw,12px)/1.5 Inter,sans-serif;pointer-events:none} /* souhaitée par un ami */
+  #wcx .tile .wsh>svg{flex:none;width:1em;height:1em}
+  #wcx .tile .wsh>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #wcx .tile .kp.k{background:var(--w-vert-14);color:var(--w-vert)}
   #wcx .fmore .lnk{margin-top:2px;border:0;background:none;padding:0;color:var(--w-or);font:600 12px Inter,sans-serif;display:inline;margin:0 0 0 10px;font-size:12px;vertical-align:2px}
   #wcx .sfoot .sp{flex:1}

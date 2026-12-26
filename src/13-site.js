@@ -62,7 +62,7 @@
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
     const big = ctx ? ctx.big : WCS && WCS.k === "paquet", mk = ctx ? ctx.other : WCS && (WCS.k === "marche" || WCS.k === "globale" || !!WCS.ami), own = s.own || !!(!ctx && WCS && (WCS.ami || WCS.k === "globale") && WCSix && WCSix.ti.has(s.t)), k = JSON.stringify([big, mk, own, s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.am, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
-    let h = `<div class="tile">${card(siteEntry(s, mk), !big)}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
+    const E = siteEntry(s, mk); let h = `<div class="tile">${card(E, !big)}${mk ? "" : wishPill(E, ctx || !WCS || WCS.k !== "echange" ? "" : amiName(WCS.z))}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;

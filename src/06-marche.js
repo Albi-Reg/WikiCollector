@@ -66,7 +66,7 @@
     } catch (e) {}
     try {
       if (/\/api\/my-collection(\?|$)/.test(url)) {
-        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); if (UI.open) render(); }).catch(() => {});
+        p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); if (UI.open) render(); }).catch(() => {});
       }
       const m = url.match(/\/api\/marketplace\/cards\/([0-9a-f-]{36})\/price-history/);
       if (m) p.then(r => r.clone().json()).then(j => { absorbPrice(m[1], j); if (UI.open) render(); }).catch(() => {});
