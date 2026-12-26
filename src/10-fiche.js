@@ -23,9 +23,12 @@
     const f = { order: uniq(s.order, FLK), hide: uniq(s.hide, FLK).filter(k => k !== "acts"), col: flCols(uniq(s.col, FLK)), n: s.n === 2 ? 2 : 1, acts: uniq(s.acts, FLB.acts), mkt: uniq(s.mkt, FLB.mkt) };
     for (const k of FL0.order) if (!f.order.includes(k)) f.order.push(k);
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
+    if (enSite()) { const L = agListe(UI.fsa || f.acts.map(b => b === "star" ? "sell" : b), FLB.acts); if (L.length) f.acts = L; }
     return f;
   }
-  const flSave = f => { UI.fl = f; saveUI(); };
+  /* fiche du site : sa propre barre d'action (UI.fsa), tout le reste est commun avec la fiche de WikiUI. Au départ, les enchères y prennent la place de l'étoile, qui se touche déjà sur la carte */
+  const enSite = () => !!(PKP && PKP.fi && !UI.open);
+  const flSave = f => { if (enSite()) { UI.fsa = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };
   const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // panneau de paquet : bouton proposé au départ
   const feGroup = (f, k) => f.order.filter(x => !f.hide.includes(x) && f.col.includes(x) === f.col.includes(k)); // barres voisines : même orientation
   const feCanDel = (f, k, b) => f[k].length > 1 && !(k === "acts" && b === "tags" && f.hide.includes("tags"));
@@ -82,14 +85,14 @@
   /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
   const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
   /* les barres d'une carte, dans l'agencement du joueur : fiche de WikiUI et fiche du site (13-site.js) */
-  function ficheBars(e, { pm, last, site }) { // site : dans la fiche du site, l'étoile se touche sur la carte ; sa place prend les enchères
+  function ficheBars(e, { pm, last }) {
     const c = e.card, r = rarOf(e), cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), f = fl(), ed = !!FED;
     // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
     const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
     const pst = (k, b, stack) => ed && FED.sel === k + "|" + b ? feBlk(f, k, b, stack) : "";
     const prop = autoTags(e), alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !prop.includes(t)) : []; // étiquettes auto proposées, comme au panneau de paquet
     const okb = prop.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
-    const acts = v => { const A = ficheActs(e, { pm, last }), l0 = site && f.acts.includes("sell") ? f.acts.filter(b => b !== "star") : f.acts, l = qMode && !l0.includes("price") ? l0.concat("price") : l0; if (site) A.star = A.sell; // ₩ toujours là en file de prix
+    const acts = v => { const A = ficheActs(e, { pm, last }), l = qMode && !f.acts.includes("price") ? f.acts.concat("price") : f.acts; // ₩ toujours là en file de prix
       return `<div class="facts ${v ? "fv" : "fb"}">${l.map(b => ed && f.acts.includes(b) ? `<div ${at("acts", b)}><div class="ebi" inert>${A[b]}</div>${pst("acts", b, v)}</div>` : A[b]).join("")}</div>`; };
     const tags = v => v ? `<div class="fcol${f.n > 1 ? " c2" : ""}">${okb}<div class="ftags">${ficheTags(e, prop, f.n > 1, alt)}</div></div>` : `<div class="ftags trow fb" style="--tn:${f.n}">${okb}${ficheTags(e, prop, false, alt)}</div>`;
     const style = v => `<section class="fstyle${v ? " fv" : ""}">

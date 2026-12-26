@@ -237,8 +237,8 @@
       /* fiche : personnalisation sur place (10-fiche.js) */
       case "fedit": FED = {}; break;
       case "fedok": FED = null; break;
-      case "sellno": if (FSTAR) { toast("Carte en favori : touche son étoile pour pouvoir la vendre", 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB("Mettre aux enchères") + ", plus bas dans la fiche", 3600); return;
-      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) delete UI.fpc; UI.fl = clone(FL0); saveUI(); break;
+      case "siteno": { const l = el.dataset.v === "disc" ? "Défausser" : "Mettre aux enchères"; if (FSTAR) { toast(`Carte en favori, donc verrouillée\nretire l'étoile pour ${el.dataset.v === "disc" ? "la défausser" : "la vendre"}`, 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB(l) + ", plus bas dans la fiche", 3600); return; }
+      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) { delete UI.fpc; delete UI.fsa; } UI.fl = clone(FL0); saveUI(); break;
       case "febar": { const k = el.dataset.k, f = fl(), g = feGroup(f, k), j = g[g.indexOf(k) + +el.dataset.d]; if (!j) return; const a = f.order.indexOf(k), b = f.order.indexOf(j); [f.order[a], f.order[b]] = [j, k]; flSave(f); break; }
       case "fehide": { const k = el.dataset.k, f = fl(); if (k === "acts") return; if (f.hide.includes(k)) f.hide = f.hide.filter(x => x !== k); else { f.hide.push(k); if (k === "tags" && !f.acts.includes("tags")) { f.acts.push("tags"); toast("Bouton Étiquettes remis dans la barre d'action :\nc'est le seul accès quand leur barre est masquée"); } } FED = {}; flSave(f); break; }
       case "fecol": { const k = el.dataset.k, f = fl(); f.col = f.col.includes(k) ? f.col.filter(x => x !== k) : flCols(f.col.concat(k)); FED = {}; flSave(f); break; }

@@ -96,6 +96,12 @@
   #wcx .pkp>*{transition:opacity .15s}
   #wcx .pkp.fi .pkcol{width:58px} /* fiche : la colonne ne déborde pas sur la carte, son étoile reste touchable */
   #wcx .pkp.fi .pkcol .ft{max-width:50px}
+  /* panneau accroché à la page : positions prises dans la page, pas sur l'écran */
+  #wcx.wcx-pk .pkp>*,#wcx.wcx-pk .pkp .pke{position:absolute;z-index:4}
+  #wcx.wcx-pk .pkp>.pkc,#wcx.wcx-pk .pkp .pke.sel{z-index:5}
+  #wcx.wcx-pk .pkp *{pointer-events:auto}
+  #wcx.wcx-pk .pkp .pkbg,#wcx.wcx-pk .pkp .pkbg *,#wcx.wcx-pk .pkp .ebi,#wcx.wcx-pk .pkp .ebi *,#wcx.wcx-pk .pkp .pk0,#wcx.wcx-pk .pkp [inert] *{pointer-events:none}
+  html[data-wcs-fi] [data-wcs-f=carte]{position:relative}
   #wcx .pkp.cache>*{opacity:0;visibility:hidden;pointer-events:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   /* colonnes et boutons : haut, bas et côtés posés par pkGeom() d'après la page du site ; data-w = côté à l'écran */
@@ -1092,7 +1098,18 @@
   html[data-wcs-fi] [data-wcs-f=panel][data-wcs-ed]>[data-wcs-f=x]{visibility:hidden} /* pendant la personnalisation, il couvrirait nos pastilles */
   html[data-wcs-fi] [data-wcs-f=panel]{overflow-x:hidden} /* jamais de défilement de côté */
   #wcx .facts .sell{color:var(--w-or);background:var(--w-or-14);border:1px solid var(--w-or-35)}
-  #wcx.wcx-fi .facts .sell[data-no]{opacity:.4}
+  #wcx.wcx-fi .facts [data-no]{opacity:.4}
+  #wcx.wcx-fi .facts .rcy{display:flex;align-items:center;justify-content:center;gap:3px}
+  #wcx.wcx-fi .facts .rcy small{font:700 11px Inter,sans-serif;color:var(--w-or)}
+  /* boutons du site gardés à leur place quand ils ne sont pas dans la barre : même style que les nôtres */
+  html[data-wcs-fi] [data-wcs-f=panel] :is([data-wcs-f=sell],[data-wcs-f=disc]):not([data-wcs-pose]){min-height:44px;border-radius:var(--w-r-act);border:1px solid var(--w-or-35);background:var(--w-or-14);color:var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=disc]:not([data-wcs-pose]){border-color:var(--w-rouge-35);background:var(--w-rouge-14);color:var(--w-rouge)}
+  /* ★ ajoutée à la barre : la vraie étoile est posée dessus, la carte en garde le dessin */
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose]){overflow:visible;z-index:3}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose])>:not(.wcx-in,[data-wcs-pose]){display:none}
+  .wst0{display:none;position:absolute;right:8px;top:8px;color:var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose]) .wst0{display:block}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt>.st{display:inline-flex}
   #wcx .pkcol .fok{align-self:center;margin:0;padding:0 7px;height:22px;font-size:11px}
   /* téléphone : le vrai bouton Fermer du site, fixe en bas côté pouce ; la fiche devient une grille où il occupe toute la hauteur du contenu, sinon il ne collerait pas en bas (sticky) quand on fait défiler */
   @media (max-width:767px){

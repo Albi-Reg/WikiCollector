@@ -65,6 +65,10 @@
       }
     } catch (e) {}
     try {
+      if (/\/api\/user-cards\/.*discard/.test(url)) { // carte défaussée avec le bouton du site : elle quitte aussi WikiUI (sinon, à la synchro suivante)
+        const ids = new Set(url.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) || []); try { const b = JSON.parse(init && init.body || "{}"); for (const v of Object.values(b).flat()) if (typeof v === "string") ids.add(v); } catch (e) {}
+        p.then(r => { if (!r.ok) return; let n = 0; for (const id of ids) if (DB[id]) { n++; if ((DB[id].count || 1) > 1) DB[id].count--; else delete DB[id]; } if (n) { saveCards(); render(); } }).catch(() => {});
+      }
       if (/\/api\/my-collection(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); if (UI.open) render(); }).catch(() => {});
       }

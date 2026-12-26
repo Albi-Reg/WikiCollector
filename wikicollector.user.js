@@ -632,7 +632,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return `<button class="pkb pka${x ? " ex" : ""}" ${at} style="--c:${esc(t && t.color || "#888")}" data-a="${pkSend() || x ? "pkexcl" : "pkautook"}" aria-pressed="${!!t && !x}" aria-label="${esc(lb)}" title="${esc(lb)}">${!t || ic === "#" ? IC.tag : `<span>${esc(ic)}</span>`}${L.length > 1 ? `<small>+${L.length - 1}</small>` : ""}${x ? "" : `<i>✓</i>`}</button>`;
   }
   function pkHTML() {
-    const e = pkCard(); if (!e) return "";
+    const e = pkCard(); if (!e) return ["", ""];
     const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; if (fi) { for (const k of PKS) s[k] = null; s.cols = fpCols(); } // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
     const hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
     const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
@@ -650,9 +650,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       const on = PKED.sel === k;
       return `<div class="eb pke${on ? " sel" : ""}" ${at} data-a="pksel" role="button" aria-pressed="${on}" aria-label="${PKB[b]}"><div class="ebi" inert>${pkBtn(b, e, "")}</div>${on ? pkPst(s, k) : ""}</div>`;
     };
-    return cols + PKS.map(cell).join("")
-      + (ed && PKED.add ? `<div class="pks">${addSheet("Bouton du panneau de paquet", pkFree(s).map(b => [b, PKB[b]]), "pkput", "pkaddx")}</div>` : "")
-      + (PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : "") + (PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : "") + (PKP.fi && FED && FED.add ? `<div class="pks">${feAddHTML()}</div>` : "");
+    return [cols + PKS.map(cell).join(""), "" + (ed && PKED.add ? `<div class="pks">${addSheet("Bouton du panneau de paquet", pkFree(s).map(b => [b, PKB[b]]), "pkput", "pkaddx")}</div>` : "")
+      + (PKP.tag && tagSheet ? `<div class="pks">${tagSheetHTML()}</div>` : "") + (PKP.th && thSheet ? `<div class="pks">${thSheetHTML()}</div>` : "") + (PKP.fi && FED && FED.add ? `<div class="pks">${feAddHTML().replace("Recycler", "Défausser")}</div>` : "")];
   }
   /* pastilles du bouton choisi, comme dans la fiche : déplacer, retirer */
   const pkOther = { lo: { v: "lu", h: "ro" }, lu: { v: "lo", h: "ru" }, ro: { v: "ru", h: "lo" }, ru: { v: "ro", h: "lu" } }; // v : place au-dessus ou au-dessous, h : même hauteur en face
@@ -676,17 +675,35 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
   }
   let PKW = load("pkw", {}); // largeur d'écran → plus grande largeur vue du bouton « Encore N cartes »
+  /* Panneau accroché à la page (0.48) : PKH, ajouté dans le bloc fixe qui entoure la carte (paquet : autour de la carte qui glisse ; fiche, sur téléphone : autour de la carte).
+     Il défile avec la page et ne bouge pas quand la carte s'anime. Bloc non reconnu, paquet terminé ou fiche sur ordinateur : panneau posé dans #wcx, comme avant. Les fenêtres (.pks) restent toujours dans #wcx */
+  let PKH = null;
+  function pkHost() {
+    if (PKP.fi) return innerWidth < 768 ? PKP.fi.parentNode : null;
+    if (!/^\/pulls/.test(location.pathname)) return null;
+    const f = document.querySelector('main [class*="animate-card-flip"]'), c = f && f.parentElement; return c && getComputedStyle(c).position === "relative" ? c : null;
+  }
+  function pkPanel() { // l'élément .pkp des colonnes et des boutons, au bon endroit
+    const w = pkHost(); let q = root.querySelector(":scope>.pkp"); if (!q) { q = document.createElement("div"); q.className = "pkp first"; root.appendChild(q); setTimeout(() => q.classList.remove("first"), 400); }
+    if (!w) { if (PKH) PKH.remove(); return q; }
+    if (!document.getElementById("wcx-site")) siteStyle();
+    if (!PKH) { PKH = document.createElement("div"); PKH.innerHTML = '<div class="pkp"></div>'; for (const [n, f, o] of HOSTL) PKH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) PKH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    PKH.className = "wcx-in wcx-pk" + (lefty() ? " lefty" : ""); if (PKH.parentNode !== w) w.appendChild(PKH); return PKH.firstElementChild;
+  }
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
      Boutons : le premier sur la ligne de « Continuer / Encore N cartes », le second au-dessus ; si un bouton du site est là, ils montent. */
   function pkGeom() {
-    const p = root && root.querySelector(".pkp"), e = pkCard(); if (!p || !e) return; if (PKP.fi) return pkGeomF(p); const W = innerWidth, H = innerHeight, G = 10, B = 44, X = 6; // G : écart en hauteur
+    const e = root && pkCard(), p = e && root.querySelector(":scope>.pkp") && pkPanel(); if (!p) return; if (!p.firstElementChild) return pkRender(); if (PKP.fi) return pkGeomF(p);
+    const H = innerHeight, G = 10, B = 44, X = 6, C = PKH && PKH.isConnected ? PKH.parentNode : null, mn = C && C.closest("main"), mr = mn && mn.getBoundingClientRect(), W0 = mr ? mr.left : 0, W = mr ? mr.left + mn.clientWidth : innerWidth, O = C ? PKH.getBoundingClientRect() : { left: 0, top: 0 }; // G : écart en hauteur ; O : origine du panneau ; W0 / W : bords de la page
+    if (C && mn && mn.scrollTop > 2 && PKP.geo === C) { pkSplit(p); return; } PKP.geo = C; // page défilée : le panneau défile avec elle, rien à recalculer
     const S = []; let cb = null, ct = null;
-    for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
+    for (const b of document.querySelectorAll("button,a,[role=button]")) { if (root.contains(b) || b.closest(".wcx-in") || C && C.contains(b)) continue; const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || r.height > 120 || r.bottom < 0 || r.top > H) continue; S.push(r); if (!cb && r.width > 60 && /^(Continuer|Encore \d+ cartes?)$/.test((b.textContent || "").trim())) cb = r; }
     // la carte : le bloc qui contient son titre ; à défaut, entre « Carte N / 5 » et le bouton du bas
     const t = e.card.wikipedia_title; let cd = null;
     // le premier bloc assez grand peut n'être que le texte, sous l'image : on remonte tant que la largeur reste la même et qu'on n'englobe ni le compteur ni un bouton placé plus bas
     const whole = (n, r) => { for (let m = n.parentElement; m && m !== document.body; m = m.parentElement) { const q = m.getBoundingClientRect(); if (Math.abs(q.width - r.width) > 12 || q.height > H * .8 || q.top < 30 || /Carte\s*\d+\s*\/\s*\d+/.test(m.textContent) || S.some(b => b.top >= r.bottom - 4 && b.bottom <= q.bottom + 4 && b.left >= q.left - 4 && b.right <= q.right + 4)) break; r = q; } return r; };
-    for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) {
+    if (C) { const f = C.querySelector('[class*="animate-card-flip"]'), c = f && (f.querySelector("[data-wcs-card]") || f.firstElementChild), q = C.getBoundingClientRect(); if (c && c.offsetHeight > 100) { const w = c.offsetWidth, h = c.offsetHeight, m = q.left + q.width / 2, t0 = q.top + (q.height - h) / 2; cd = { left: m - w / 2, right: m + w / 2, top: t0, bottom: t0 + h, width: w, height: h }; } } // taille de mise en page : l'animation de la carte n'y change rien
+    else for (const h of document.querySelectorAll("h1,h2,h3,h4,p,div,span")) {
       if (root.contains(h) || h.children.length > 2 || h.closest(".wcx-in")) continue; const x = (h.textContent || "").trim();
       if (!ct && /^Carte\s*\d+\s*\/\s*\d+$/.test(x)) { const r = h.getBoundingClientRect(); if (r.height) ct = r; }
       if (cd || x !== t) continue;
@@ -708,43 +725,44 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const P = new Map();
     for (const c of ["l", "r"]) {
       let n = 0; for (const el of [...p.querySelectorAll(":scope>[data-k]:not(.pst)")].filter(x => /^[lr][ou]$/.test(x.dataset.k) && sd(x.dataset.k) === c).sort((a, b) => a.dataset.k[1] < b.dataset.k[1] ? -1 : 1)) {
-        const w = el.offsetWidth, l = c === "l" ? X : W - X - w; if (el.dataset.k[1] === "u") n = Math.max(n, 1);
+        const w = el.offsetWidth, l = c === "l" ? W0 + X : W - X - w; if (el.dataset.k[1] === "u") n = Math.max(n, 1);
         while (n < 7 && hit(l, cy - (B + G) * n - B / 2, l + w, cy - (B + G) * n + B / 2)) n++;
         P.set(el, [l, cy - (B + G) * n - B / 2]); U[c] = n; n++;
       }
     }
-    for (const [el, [l, y]] of P) { el.style.left = Math.round(l) + "px"; el.style.top = Math.round(y) + "px"; }
+    for (const [el, [l, y]] of P) { el.style.left = Math.round(l - O.left) + "px"; el.style.top = Math.round(y - O.top) + "px"; }
     for (const c of ["l", "r"]) {
       const L = p.querySelectorAll(`[data-w="${c}"]`); if (!L.length) continue;
-      let a = c === "l" ? Math.max(50, fb + G) : top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
+      let a = c === "l" ? Math.max(50, fb + G) : top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? W0 + 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
       for (const q of S) if (q.left < x1 && q.right > x0 && q.bottom > a && q.top < b) { if ((q.top + q.bottom) / 2 < mid) a = Math.max(a, q.bottom + 8); else b = Math.min(b, q.top - 8); }
-      for (const el of L) { if (el.classList.contains("pkc")) { el.style.top = Math.round((a + b) / 2 - 15) + "px"; continue; } el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
+      for (const el of L) { const k = el.classList.contains("pkc"); if (C) { el.style.right = "auto"; el.style.left = Math.round((c === "l" ? W0 + (k ? 14 : 5) : W - (k ? 14 : 5) - el.offsetWidth) - O.left) + "px"; } if (k) { el.style.top = Math.round((a + b) / 2 - 15 - O.top) + "px"; continue; } el.style.top = Math.round(a - O.top) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
     pkSplit(p);
   }
   /* dans une fiche : deux colonnes identiques le long de la carte. Téléphone : aux bords de l'écran ; ordinateur : de chaque côté de la fenêtre.
-     Le panneau s'efface dès qu'on fait défiler la fiche, ou si une autre fenêtre du site passe devant : il ne couvre jamais un texte ni un bouton du site */
+     Téléphone : accroché à la fiche (PKH), il défile avec la carte. Ordinateur : il s'efface dès qu'on fait défiler, ou si une autre fenêtre du site passe devant */
   function pkGeomF(p) {
-    const z = PKP.fi.closest(".sheet-panel"), r = PKP.fi.getBoundingClientRect(), W = innerWidth; if (!z || !r.height) { p.classList.add("cache"); return; }
+    const z = PKP.fi.closest(".sheet-panel"), r = PKP.fi.getBoundingClientRect(), W = innerWidth, C = PKH && PKH.isConnected; if (!z || !r.height) { p.classList.add("cache"); return; }
     const q = z.getBoundingClientRect(), out = W >= 768, xl = out ? Math.max(0, q.left - 60) : 0, xr = out ? Math.min(W, q.right + 60) : W;
     let sc = 0; for (let n = PKP.fi.parentElement; n && n !== document.body; n = n.parentElement) sc += n.scrollTop; // fiche défilée
     const f = !PKP.tag && !PKP.th && !PKED && document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 4, Math.max(4, r.top + r.height / 2)));
-    p.classList.toggle("cache", !PKP.tag && !PKP.th && (sc > 12 || !!f && !z.contains(f) && !root.contains(f)));
-    const a = Math.max(r.top, 50), b = r.bottom; // les deux colonnes sont identiques : toute la hauteur de la carte
+    p.classList.toggle("cache", !C && !PKP.tag && !PKP.th && (sc > 12 || !!f && !z.contains(f) && !root.contains(f)));
+    const O = C ? PKH.getBoundingClientRect() : { left: 0, top: 0 }, a = C ? r.top - O.top : Math.max(r.top, 50), b = C ? a + r.height : r.bottom; // les deux colonnes sont identiques : toute la hauteur de la carte
     for (const c of ["l", "r"]) for (const el of p.querySelectorAll(`[data-w="${c}"]`)) {
-      const k = el.classList.contains("pkc"); if (out) el.style[c === "l" ? "left" : "right"] = (c === "l" ? xl : W - xr) + (k ? 14 : 5) + "px";
+      const k = el.classList.contains("pkc"); if (out) el.style[c === "l" ? "left" : "right"] = (c === "l" ? xl : W - xr) + (k ? 14 : 5) + "px"; else if (C) { el.style.right = "auto"; el.style.left = Math.round((c === "l" ? k ? 14 : 5 : W - (k ? 14 : 5) - el.offsetWidth) - O.left) + "px"; }
       if (k) el.style.top = Math.round((a + b) / 2 - 15) + "px"; else { el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
     pkSplit(p);
   }
   document.addEventListener("scroll", () => { if (PKP && PKP.fi) pkGeom(); }, { capture: true, passive: true });
   function pkRender() {
-    if (!root) return; let p = root.querySelector(".pkp");
+    if (!root) return;
     if (PKP && PKP.tag && !tagSheet) { PKP.tag = false; if (!PKP.fi) ficheId = null; } // fenêtre d'étiquettes refermée
-    if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); PKED = null; fabX(); return; }
-    if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
-    const Y = {}; for (const c of p.querySelectorAll(".pkcol")) Y[c.dataset.w] = c.scrollTop;
-    p.classList.toggle("fi", !!PKP.fi); p.innerHTML = pkHTML(); if (PKP.fi) ficheBarre(); pkGeom(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; fabX();
+    if (!PKP || !PKP.seen || UI.off) { const q = root.querySelector(":scope>.pkp"); if (q) q.remove(); if (PKH) { PKH.remove(); PKH.firstElementChild.innerHTML = ""; } PKED = null; fabX(); return; }
+    const p = pkPanel(), q = root.querySelector(":scope>.pkp"), [h, w] = pkHTML(), Y = {}; for (const c of p.querySelectorAll(".pkcol")) Y[c.dataset.w] = c.scrollTop;
+    for (const x of [p, q]) x.classList.toggle("fi", !!PKP.fi);
+    if (p === q) p.innerHTML = h + w; else { p.innerHTML = h; if (q.innerHTML !== w) q.innerHTML = w; q.classList.remove("cache"); }
+    if (PKP.fi) ficheBarre(); pkGeom(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; fabX();
   }
   /* ---------- marché : notifications, dernières ventes, origine des cartes (0.26) ----------
      Tout est capté au passage dans les réponses que le site charge déjà : aucune requête en plus. */
@@ -813,6 +831,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       }
     } catch (e) {}
     try {
+      if (/\/api\/user-cards\/.*discard/.test(url)) { // carte défaussée avec le bouton du site : elle quitte aussi WikiUI (sinon, à la synchro suivante)
+        const ids = new Set(url.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) || []); try { const b = JSON.parse(init && init.body || "{}"); for (const v of Object.values(b).flat()) if (typeof v === "string") ids.add(v); } catch (e) {}
+        p.then(r => { if (!r.ok) return; let n = 0; for (const id of ids) if (DB[id]) { n++; if ((DB[id].count || 1) > 1) DB[id].count--; else delete DB[id]; } if (n) { saveCards(); render(); } }).catch(() => {});
+      }
       if (/\/api\/my-collection(\?|$)/.test(url)) {
         p.then(r => r.clone().json()).then(j => { absorbCollection(j, false); absorbWish(url, j); if (UI.open) render(); }).catch(() => {});
       }
@@ -1833,9 +1855,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const f = { order: uniq(s.order, FLK), hide: uniq(s.hide, FLK).filter(k => k !== "acts"), col: flCols(uniq(s.col, FLK)), n: s.n === 2 ? 2 : 1, acts: uniq(s.acts, FLB.acts), mkt: uniq(s.mkt, FLB.mkt) };
     for (const k of FL0.order) if (!f.order.includes(k)) f.order.push(k);
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
+    if (enSite()) { const L = agListe(UI.fsa || f.acts.map(b => b === "star" ? "sell" : b), FLB.acts); if (L.length) f.acts = L; }
     return f;
   }
-  const flSave = f => { UI.fl = f; saveUI(); };
+  /* fiche du site : sa propre barre d'action (UI.fsa), tout le reste est commun avec la fiche de WikiUI. Au départ, les enchères y prennent la place de l'étoile, qui se touche déjà sur la carte */
+  const enSite = () => !!(PKP && PKP.fi && !UI.open);
+  const flSave = f => { if (enSite()) { UI.fsa = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };
   const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // panneau de paquet : bouton proposé au départ
   const feGroup = (f, k) => f.order.filter(x => !f.hide.includes(x) && f.col.includes(x) === f.col.includes(k)); // barres voisines : même orientation
   const feCanDel = (f, k, b) => f[k].length > 1 && !(k === "acts" && b === "tags" && f.hide.includes("tags"));
@@ -1892,14 +1917,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
   const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
   /* les barres d'une carte, dans l'agencement du joueur : fiche de WikiUI et fiche du site (13-site.js) */
-  function ficheBars(e, { pm, last, site }) { // site : dans la fiche du site, l'étoile se touche sur la carte ; sa place prend les enchères
+  function ficheBars(e, { pm, last }) {
     const c = e.card, r = rarOf(e), cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), f = fl(), ed = !!FED;
     // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
     const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
     const pst = (k, b, stack) => ed && FED.sel === k + "|" + b ? feBlk(f, k, b, stack) : "";
     const prop = autoTags(e), alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !prop.includes(t)) : []; // étiquettes auto proposées, comme au panneau de paquet
     const okb = prop.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
-    const acts = v => { const A = ficheActs(e, { pm, last }), l0 = site && f.acts.includes("sell") ? f.acts.filter(b => b !== "star") : f.acts, l = qMode && !l0.includes("price") ? l0.concat("price") : l0; if (site) A.star = A.sell; // ₩ toujours là en file de prix
+    const acts = v => { const A = ficheActs(e, { pm, last }), l = qMode && !f.acts.includes("price") ? f.acts.concat("price") : f.acts; // ₩ toujours là en file de prix
       return `<div class="facts ${v ? "fv" : "fb"}">${l.map(b => ed && f.acts.includes(b) ? `<div ${at("acts", b)}><div class="ebi" inert>${A[b]}</div>${pst("acts", b, v)}</div>` : A[b]).join("")}</div>`; };
     const tags = v => v ? `<div class="fcol${f.n > 1 ? " c2" : ""}">${okb}<div class="ftags">${ficheTags(e, prop, f.n > 1, alt)}</div></div>` : `<div class="ftags trow fb" style="--tn:${f.n}">${okb}${ficheTags(e, prop, false, alt)}</div>`;
     const style = v => `<section class="fstyle${v ? " fv" : ""}">
@@ -2406,7 +2431,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
     const big = ctx ? ctx.big : WCS && WCS.k === "paquet", mk = ctx ? ctx.other : WCS && (WCS.k === "marche" || WCS.k === "globale" || !!WCS.ami), own = s.own || !!(!ctx && WCS && (WCS.ami || WCS.k === "globale") && WCSix && WCSix.ti.has(s.t)), k = JSON.stringify([big, mk, own, s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.am, s.tags, !!s.src]);
     if (ours && o.k === k && !full) return;
-    const E = siteEntry(s, mk); let h = `<div class="tile">${card(E, !big)}${mk ? "" : wishPill(E, ctx || !WCS || WCS.k !== "echange" ? "" : amiName(WCS.z))}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
+    const E = siteEntry(s, mk); let h = `<div class="tile">${card(E, !big)}${mk ? "" : wishPill(E, ctx || !WCS || WCS.k !== "echange" ? "" : amiName(WCS.z))}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${ctx && !mk && s.star === false ? '<div class="wst0"><svg viewBox="0 0 24 24" width="22" height="22" fill="rgba(0,0,0,.25)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></div>' : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
@@ -2477,12 +2502,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   let WCSF = null;
   const fichePanel = () => { if (UI.off) return null; const t = document.querySelector('.sheet-panel [role="tablist"][aria-label="Vue de la carte"]'); return t && t.closest(".sheet-panel"); };
   /* Fiche d'une de MES cartes (0.47) : nos barres (ficheBars, même agencement que la fiche de WikiUI) dans FBAR, ajoutée à la fin de la fiche du site et rangée sous la carte par le CSS (order).
-     Marché et Mettre aux enchères : le VRAI bouton du site est posé, invisible, sur les nôtres ; c'est toujours lui que le doigt touche. L'étoile reste celle du site, sur la carte. Sur ₩, un toucher court est gardé pour nous (prix), un appui long passe au site (onglet Marché). */
-  let FBAR = null, FSTAR = null; // FSTAR : l'étoile telle que le site la montre
+     Marché, Mettre aux enchères, Défausser et ★ (si on l'ajoute) : le VRAI bouton du site est posé, invisible, sur le dessin du nôtre ; c'est toujours lui que le doigt touche. Retirés de la barre, ils restent à leur place dans la page, à notre style. Sur ₩, un toucher court est gardé pour nous (prix), un appui long passe au site (onglet Marché). */
+  let FBAR = null, FGAIN = "", FSTAR = null; // FGAIN : ce que rapporte la défausse, lu sur le bouton du site
+  // FSTAR : l'étoile telle que le site la montre
   function ficheBarre() {
     const e = PKP && PKP.fi && pkCard(), w = e && PKP.fi.parentNode && PKP.fi.parentNode.parentNode; if (!w || !WCSF) return ficheBarreOff();
     if (!FBAR) { FBAR = document.createElement("div"); for (const [n, f, o] of HOSTL) FBAR.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) FBAR.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
-    const B = ficheBars(FSTAR == null || FSTAR === !!e.starred ? e : Object.assign({}, e, { starred: FSTAR }), { pm: false, last: false, site: true }), K = B.f.order.filter(k => k !== "tags"), h = K.map(k => B.f.hide.includes(k) ? B.ed ? B.off(k) : "" : B.bar(k)).join("").replace(/ data-long="sellsite"/g, "").replace(/data-a="sellsite"/g, `data-a="sellno"${FSTAR ? ' data-no="1"' : ""}`).replace(/data-a="tagsheet"/g, 'data-a="pkall"').replace(/data-a="thsheet"/g, 'data-a="pkth"');
+    const B = ficheBars(FSTAR == null || FSTAR === !!e.starred ? e : Object.assign({}, e, { starred: FSTAR }), { pm: false, last: false }), K = B.f.order.filter(k => k !== "tags"), h = K.map(k => B.f.hide.includes(k) ? B.ed ? B.off(k) : "" : B.bar(k)).join("").replace(/ data-long="sellsite"/g, "").replace(/data-a="sellsite"/g, `data-a="siteno" data-v="sell"${FSTAR ? ' data-no="1"' : ""}`).replace(/<button class="ib rcy"[^>]*>♲<\/button>/g, `<button class="ib rcy" data-a="siteno" data-v="disc"${FSTAR ? ' data-no="1"' : ""} title="Défausser" aria-label="Défausser">${IC.trash}${FGAIN ? `<small>${esc(FGAIN)}</small>` : ""}</button>`).replace(/data-a="tagsheet"/g, 'data-a="pkall"').replace(/data-a="thsheet"/g, 'data-a="pkth"');
     FBAR.className = "wcx-in wcx-fi" + (lefty() ? " lefty" : "");
     if (FBAR._h !== h) { const s = FBAR.querySelector(".strip"), x = s ? s.scrollLeft : 0; FBAR._h = h; FBAR.innerHTML = h; const n = FBAR.querySelector(".strip"); if (n) n.scrollLeft = x; }
     if (FBAR.parentNode !== w) w.appendChild(FBAR);
@@ -2496,7 +2522,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (!el.hasAttribute("data-wcs-pose")) el.setAttribute("data-wcs-pose", ""); const q = el.offsetParent; if (!q) return false; const a = q.getBoundingClientRect(), r = on.getBoundingClientRect(), S = { "--px": r.left - a.left - q.clientLeft + q.scrollLeft, "--py": r.top - a.top - q.clientTop + q.scrollTop, "--pw": r.width, "--ph": r.height };
       for (const k in S) { const v = Math.round(S[k]) + "px"; if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); } return true; };
     pose(p.querySelector("[data-wcs-f=mk]"), lib && FBAR.querySelector(".facts .pw"));
-    pose(p.querySelector("[data-wcs-f=sell]"), !FED && !p.hasAttribute("data-wcs-vb") && FBAR.querySelector(".facts .sell"));
+    const vb = !FED && !p.hasAttribute("data-wcs-vb"); for (const [k, c] of [["sell", ".sell"], ["disc", ".rcy"]]) pose(p.querySelector(`[data-wcs-f=${k}]`), vb && FBAR.querySelector(".facts " + c));
+    const s = [...p.querySelectorAll('[data-wcs-card] button[aria-label*="favoris"]')].find(x => !x.closest(".wcx-in")); pose(s && s.parentNode, !FED && FBAR.querySelector(".facts .star"));
   }
   { let t0 = 0, lt = 0, lg = false; const mk = ev => { const x = ev.target.closest && ev.target.closest("[data-wcs-f=mk][data-wcs-pose]"); return x && FBAR ? x : null; }, nous = () => FBAR && FBAR.querySelector(".facts .pw");
     document.addEventListener("pointerdown", ev => { clearTimeout(lt); lg = false; if (!mk(ev)) return; t0 = Date.now(); lt = setTimeout(() => { lg = true; haptic(); const b = nous(); if (b) b.classList.add("lp"); }, 550); }, true);
@@ -2532,11 +2559,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       const i = p.querySelector('input[placeholder^="Ajouter une étiquette"]'), T = p.querySelector("h2"); let b = i; while (b && b.parentElement && b.parentElement !== p && !(T && b.parentElement.contains(T)) && !(q && b.parentElement.contains(q)) && !(a && b.parentElement.contains(a)) && !(FBAR && b.parentElement.contains(FBAR)) && !non.test(tx(b.parentElement))) b = b.parentElement; if (b) { M.set(b, "vu"); const t = b.previousElementSibling; if (t && /^étiquettes$/i.test(tx(t))) M.set(t, "vu"); }
       const c = o.card.category && F.find(x => !x.children.length && tx(x) === o.card.category); if (c) M.set(c, "vu");
     }
-    if (o) { // boutons du site : Mettre aux enchères (posé sur le nôtre), Défausser (doublon de ♲)
-      const A = fl().acts, B = [...p.querySelectorAll("button")].filter(x => !x.closest(".wcx-in,[data-wcs-card]")), v = B.find(x => /^Mettre aux enchères$/.test(tx(x))), d = B.find(x => /^Défausser\b/.test(tx(x)));
-      if (v && (A.includes("star") || A.includes("sell"))) M.set(v, "sell"); if (d && A.includes("rcy")) M.set(d, "vu");
+    if (o) { // boutons du site : Mettre aux enchères et Défausser
+      const B = [...p.querySelectorAll("button")].filter(x => !x.closest(".wcx-in,[data-wcs-card]")), v = B.find(x => /^Mettre aux enchères$/.test(tx(x))), d = B.find(x => /^Défausser\b/.test(tx(x)));
+      if (v) M.set(v, "sell"); if (d) M.set(d, "disc"); FGAIN = d ? (tx(d).match(/\+\s*\d+/) || [""])[0] : "";
     }
-    for (const x of p.querySelectorAll("[data-wcs-f=sell]")) if (!M.has(x)) { x.removeAttribute("data-wcs-f"); x.removeAttribute("data-wcs-pose"); }
+    for (const x of p.querySelectorAll("[data-wcs-f=sell],[data-wcs-f=disc]")) if (!M.has(x)) { x.removeAttribute("data-wcs-f"); x.removeAttribute("data-wcs-pose"); }
     for (const x of p.querySelectorAll("[data-wcs-f=vu]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
     for (const [x, k] of M) m(x, k);
   }
@@ -2605,7 +2632,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function siteStyle() {
     let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
     const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
-    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}:is(#wcx-0,.wcx-in).wcx-in.wcx-pk{inset:0 auto auto 50%;width:0;height:0;z-index:20}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
   }
   const amiBtn = () => WCS && WCS.ami && AMIS[WCS.ami] ? `<button class="mt" data-a="amiopen" data-v="${esc(WCS.ami)}" aria-label="Créer un thème d'après les étiquettes de ${esc(WCS.ami)}">${IC.book}</button>` : "";
   const siteBtn = () => WCS && WCS.k !== "paquet" && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>${amiBtn()}` : amiBtn();
@@ -2850,8 +2877,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       /* fiche : personnalisation sur place (10-fiche.js) */
       case "fedit": FED = {}; break;
       case "fedok": FED = null; break;
-      case "sellno": if (FSTAR) { toast("Carte en favori : touche son étoile pour pouvoir la vendre", 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB("Mettre aux enchères") + ", plus bas dans la fiche", 3600); return;
-      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) delete UI.fpc; UI.fl = clone(FL0); saveUI(); break;
+      case "siteno": { const l = el.dataset.v === "disc" ? "Défausser" : "Mettre aux enchères"; if (FSTAR) { toast(`Carte en favori, donc verrouillée\nretire l'étoile pour ${el.dataset.v === "disc" ? "la défausser" : "la vendre"}`, 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB(l) + ", plus bas dans la fiche", 3600); return; }
+      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) { delete UI.fpc; delete UI.fsa; } UI.fl = clone(FL0); saveUI(); break;
       case "febar": { const k = el.dataset.k, f = fl(), g = feGroup(f, k), j = g[g.indexOf(k) + +el.dataset.d]; if (!j) return; const a = f.order.indexOf(k), b = f.order.indexOf(j); [f.order[a], f.order[b]] = [j, k]; flSave(f); break; }
       case "fehide": { const k = el.dataset.k, f = fl(); if (k === "acts") return; if (f.hide.includes(k)) f.hide = f.hide.filter(x => x !== k); else { f.hide.push(k); if (k === "tags" && !f.acts.includes("tags")) { f.acts.push("tags"); toast("Bouton Étiquettes remis dans la barre d'action :\nc'est le seul accès quand leur barre est masquée"); } } FED = {}; flSave(f); break; }
       case "fecol": { const k = el.dataset.k, f = fl(); f.col = f.col.includes(k) ? f.col.filter(x => x !== k) : flCols(f.col.concat(k)); FED = {}; flSave(f); break; }
@@ -3028,6 +3055,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pkp>*{transition:opacity .15s}
   #wcx .pkp.fi .pkcol{width:58px} /* fiche : la colonne ne déborde pas sur la carte, son étoile reste touchable */
   #wcx .pkp.fi .pkcol .ft{max-width:50px}
+  /* panneau accroché à la page : positions prises dans la page, pas sur l'écran */
+  #wcx.wcx-pk .pkp>*,#wcx.wcx-pk .pkp .pke{position:absolute;z-index:4}
+  #wcx.wcx-pk .pkp>.pkc,#wcx.wcx-pk .pkp .pke.sel{z-index:5}
+  #wcx.wcx-pk .pkp *{pointer-events:auto}
+  #wcx.wcx-pk .pkp .pkbg,#wcx.wcx-pk .pkp .pkbg *,#wcx.wcx-pk .pkp .ebi,#wcx.wcx-pk .pkp .ebi *,#wcx.wcx-pk .pkp .pk0,#wcx.wcx-pk .pkp [inert] *{pointer-events:none}
+  html[data-wcs-fi] [data-wcs-f=carte]{position:relative}
   #wcx .pkp.cache>*{opacity:0;visibility:hidden;pointer-events:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   /* colonnes et boutons : haut, bas et côtés posés par pkGeom() d'après la page du site ; data-w = côté à l'écran */
@@ -4024,7 +4057,18 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-fi] [data-wcs-f=panel][data-wcs-ed]>[data-wcs-f=x]{visibility:hidden} /* pendant la personnalisation, il couvrirait nos pastilles */
   html[data-wcs-fi] [data-wcs-f=panel]{overflow-x:hidden} /* jamais de défilement de côté */
   #wcx .facts .sell{color:var(--w-or);background:var(--w-or-14);border:1px solid var(--w-or-35)}
-  #wcx.wcx-fi .facts .sell[data-no]{opacity:.4}
+  #wcx.wcx-fi .facts [data-no]{opacity:.4}
+  #wcx.wcx-fi .facts .rcy{display:flex;align-items:center;justify-content:center;gap:3px}
+  #wcx.wcx-fi .facts .rcy small{font:700 11px Inter,sans-serif;color:var(--w-or)}
+  /* boutons du site gardés à leur place quand ils ne sont pas dans la barre : même style que les nôtres */
+  html[data-wcs-fi] [data-wcs-f=panel] :is([data-wcs-f=sell],[data-wcs-f=disc]):not([data-wcs-pose]){min-height:44px;border-radius:var(--w-r-act);border:1px solid var(--w-or-35);background:var(--w-or-14);color:var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=disc]:not([data-wcs-pose]){border-color:var(--w-rouge-35);background:var(--w-rouge-14);color:var(--w-rouge)}
+  /* ★ ajoutée à la barre : la vraie étoile est posée dessus, la carte en garde le dessin */
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose]){overflow:visible;z-index:3}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose])>:not(.wcx-in,[data-wcs-pose]){display:none}
+  .wst0{display:none;position:absolute;right:8px;top:8px;color:var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has(>[data-wcs-pose]) .wst0{display:block}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt>.st{display:inline-flex}
   #wcx .pkcol .fok{align-self:center;margin:0;padding:0 7px;height:22px;font-size:11px}
   /* téléphone : le vrai bouton Fermer du site, fixe en bas côté pouce ; la fiche devient une grille où il occupe toute la hauteur du contenu, sinon il ne collerait pas en bas (sticky) quand on fait défiler */
   @media (max-width:767px){
@@ -4146,7 +4190,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     on("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(ftT), true));
     on("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
-    on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
+    on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el) || PKH && PKH.contains(el))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
     on("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
     on("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
