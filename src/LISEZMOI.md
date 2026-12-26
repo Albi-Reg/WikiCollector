@@ -27,6 +27,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 13-profil.js | page Profil |
 | 13-amis.js | thèmes d'après les étiquettes d'un ami (retenues au passage dans un échange) |
 | 13-site.js | habillage des pages de WikiMasters : Collection, Échanges, Marché, fenêtres d'échange |
+| 13-barre.js | barre du bas des pages du site : recherche, sélection, filtres (0.49) |
 | 14-interactions.js | act / act0 (toutes les actions) |
 | 15-montage.js | mount(), écouteurs, chargement, fermeture de la fonction |
 | styles.css | tous les styles (#wcx …) |

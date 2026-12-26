@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.48.0
+// @version      0.49.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -1484,7 +1484,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.48.0";
+  const APPV = "0.49.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -2226,7 +2226,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      SOUH (wcx:souhaits, sur cet appareil seulement) = { ami : { at, c : { id de carte : rareté } } }. SOB : lecture en cours, page après page ; elle ne remplace la liste qu'une fois complète. */
   let SOUH = load("souhaits", {}), SOB = null;
   const SOUHPG = 50, SOUHN = 30; // cartes par page du site, amis retenus
-  function absorbWish(url, json) {
+  function absorbWish(url, json, own) { // own : lu par le bouton Relire
     const q = new URL(url, location.href).searchParams, n = q.get("wishlisted_by"), L = json && json.collection; if (!n || !Array.isArray(L)) return;
     const pg = +q.get("page") || 0, R = q.get("rarity") || "", part = !!(q.get("q") || q.get("tag_id")), key = n + "\u0001" + R, m = SOUH[n] || { at: 0, c: {} };
     const ids = {}; for (const e of L) if (e && e.card) ids[e.card.id] = rarOf(e);
@@ -2237,8 +2237,21 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const A = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at); for (const x of A.slice(SOUHN)) delete SOUH[x];
     store("souhaits", SOUH); siteDirty();
     const k = end ? Object.keys(SOB.c).length : pg * SOUHPG + L.length;
-    if (!part && (end || !pg)) toast("Souhaits de " + mB(n) + (R ? " · " + R : "") + "\n" + (end ? (k ? nf(k) + " de tes cartes" : "aucune de tes cartes") : nf(k) + " cartes lues, la suite en changeant de page"));
+    if (!part && (end || !pg)) toast("Souhaits de " + mB(n) + (R ? " · " + R : "") + "\n" + (end ? (k ? nf(k) + " de tes cartes" : "aucune de tes cartes") : nf(k) + (own ? " cartes lues, touche Lire la suite" : " cartes lues, la suite en changeant de page")));
     if (end) SOB = null;
+  }
+  /* bouton Relire (0.49, Réglages > Thèmes) : le même appel que le filtre du site, une page de 50 par toucher */
+  let WRT = 0, WRB = "";
+  const wishNext = n => SOB && SOB.own && SOB.key === n + "\u0001" ? SOB.pg + 1 : 0;
+  async function wishRead(n) {
+    if (WRB || !SOUH[n]) return; const now = Date.now(); if (now < pricePauseUntil) { toast("⏸ WikiMasters demande une pause : réessaie dans " + Math.ceil((pricePauseUntil - now) / 1000) + " s."); return; } if (now - WRT < 1500) return;
+    WRT = now; WRB = n; render(); const url = `/api/my-collection?sort=rarity&wishlisted_by=${encodeURIComponent(n)}&page=${wishNext(n)}&stats=0&owned_by=${encodeURIComponent(n)}`;
+    try {
+      const r = await nativeFetch(url, { credentials: "same-origin" }); if (r.status === 429) { const ra = +(r.headers.get("retry-after") || 0); pricePauseUntil = Date.now() + (ra > 0 && ra < 3600 ? ra : 60) * 1000; throw new Error("Trop de demandes : pause d'une minute"); }
+      const j = await r.json().catch(() => null); if (!r.ok || !j || !Array.isArray(j.collection)) throw new Error("lecture impossible (" + r.status + ")");
+      absorbWish(url, j, true); if (SOB) SOB.own = true;
+    } catch (e) { toast("✕ Souhaits de " + mB(n) + "\n" + e.message, 4000); }
+    WRB = ""; render();
   }
   const wishBy = (c, first) => c && c.id ? Object.keys(SOUH).filter(n => SOUH[n].c[c.id]).sort((a, b) => (b === first) - (a === first) || SOUH[b].at - SOUH[a].at) : [];
   const WISHI = '<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3.5h12V21l-6-4.5L6 21z"/></svg>';
@@ -2264,7 +2277,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function amiPick() { AMIW = AMI && AMI.tags.length ? amiWords(AMI.n, AMI.tags) : null; const M = all().length; if (AMI) AMI.kw = (AMIW || []).filter(x => x.n > 1 && x.my <= M * .15).slice(0, 8).map(x => x.w); }
   function amisHTML() {
     const S = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at), L = Object.keys(AMIS).sort((x, y) => AMIS[y].at - AMIS[x].at), n = AMI && AMIS[AMI.n] ? AMI.n : "";
-    const head = `<h5>Souhaits de tes amis</h5><p class="sm">Dans un échange, onglet Mes cartes, touche Filtre puis Souhaits de ton ami : WikiUI retient lesquelles de tes cartes il souhaite et les marque partout. À rouvrir de temps en temps pour rester à jour.</p>${S.length ? `<p class="sm">${S.map(x => `<b>${esc(x)}</b> · ${Object.keys(SOUH[x].c).length} · lu le ${esc(dshort(SOUH[x].at))}`).join("<br>")}</p>` : ""}<h5>D'après les étiquettes d'un ami</h5>`;
+    const head = `<h5>Souhaits de tes amis</h5><p class="sm">Dans un échange, onglet Mes cartes, touche Filtre puis Souhaits de ton ami : WikiUI retient lesquelles de tes cartes il souhaite et les marque partout. Ensuite, Relire suffit pour mettre sa liste à jour.</p>${S.length ? `<div class="wrl">${S.map(x => `<div><span><b>${esc(x)}</b><small>${nCart(Object.keys(SOUH[x].c).length)} · lu le ${esc(dshort(SOUH[x].at))}</small></span><button class="btn ghost" data-a="wishre" data-v="${esc(x)}" ${WRB ? "disabled" : ""}>${wishNext(x) ? "Lire la suite" : "Relire"}</button></div>`).join("")}</div>` : ""}<h5>D'après les étiquettes d'un ami</h5>`;
     if (!L.length) return head + `<p class="sm">Ouvre un échange avec un ami, puis son onglet : WikiUI retient ses étiquettes et t'aide à en faire un thème, pour trouver chez toi les cartes qui lui plairaient.</p>`;
     const T = n ? amiTags(n) : [], k = AMI ? AMI.kw : [];
     return head + `<div class="row">${L.map(x => `<button class="chip${x === n ? " on" : ""}" data-a="amisel" data-v="${esc(x)}" aria-pressed="${x === n}">${esc(x)}</button>`).join("")}</div>` + (!n ? "" : `<div class="amb">
@@ -2288,6 +2301,67 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; AMI = null; AMIW = null; THEDIT = t.id; toast("Thème créé : " + mTheme(t) + "\n" + nf(themeCount(t)) + " de tes cartes");
     }
   }
+  /* ---------- barre du bas des pages de WikiMasters (0.49) ----------
+     Recherche, ☑ et ☰ en bas, comme dans Ma collection, sur toute page du site qui a un champ de recherche : Collection, Collection Globale, Marché (Parcourir), choix des cartes d'un échange. Téléphone seulement.
+     C'est le VRAI bloc de recherche et de filtres du site : rien n'est déplacé dans la page, le CSS le range en dernier (order) et le colle en bas (sticky). ☰ (à nous, BARH) montre ou cache ses filtres.
+     data-wcs-dk sur <html> = barre posée, data-wcs-bo = filtres ouverts ; data-wcs-d = rôle de chaque élément :
+       page (conteneur), dock (le bloc), row (rangée intermédiaire, effacée : display contents), q (le champ), go (Rechercher), opt (filtres), wb (wikibidous offerts, toujours visibles), sel (Sélectionner), menu (liste ouverte, vers le haut).
+     Bloc non reconnu = page laissée comme avant. */
+  let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
+  const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); } };
+  function dockOff() {
+    if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
+    const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
+    de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d");
+  }
+  /* repère le bloc ; null s'il n'a pas la forme attendue */
+  function dockFind(k, z) {
+    if (innerWidth >= 500 || !["collection", "globale", "marche", "echange"].includes(k)) return null;
+    const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in")); if (!i) return null;
+    let S = i.parentNode; while (S && S !== document.body && !/auto|scroll/.test(getComputedStyle(S).overflowY)) S = S.parentNode; if (!S || S === document.body || !z.contains(S)) return null;
+    const t = k !== "echange" && z.querySelector('[data-wcs-el="titre"]'), P = k === "echange" ? [...S.children].find(x => x.contains(i)) : t && t.parentNode, D = P && P !== i && [...P.children].find(x => x.contains(i));
+    if (!D || D === i || P.children.length < 2 || !D.querySelector("button,select") || D.querySelector('h1,h2,[class*="glow-"]')) return null;
+    return { S, P, D, i, sel: t && t.querySelector('[data-wcs-el="sel"]') };
+  }
+  function dockScan(k, z) {
+    const F = dockFind(k, z); if (!F) return dockOff();
+    const { S, P, D, i } = F, M = new Map([[P, "page"], [D, "dock"]]), q = i.parentNode !== D && i.parentNode.classList.contains("relative") ? i.parentNode : i, R = [D], tx = x => x.textContent.trim();
+    if (F.sel) M.set(F.sel, "sel"); M.set(q, "q");
+    for (let e = q.parentNode; e !== D; e = e.parentNode) { M.set(e, "row"); R.push(e); }
+    for (const r of R) for (const x of r.children) if (!M.has(x) && !x.classList.contains("wcx-in")) {
+      if ([x, ...x.querySelectorAll("span,p,label,h3,h4")].some(y => /^Wikibidous que /.test(tx(y)))) M.set(x, "wb");
+      else if (x.tagName === "BUTTON" && tx(x) === "Rechercher") M.set(x, "go");
+      else if (/^(BUTTON|SELECT)$/.test(x.tagName) || x.querySelector("button,select")) M.set(x, "opt");
+    }
+    for (const b of D.querySelectorAll("button")) { const m = b.nextElementSibling; if (m && !m.closest(".wcx-in") && !M.has(m) && m.tagName !== "BUTTON" && m.querySelector("button,[role=option],li") && getComputedStyle(m).position === "absolute") M.set(m, "menu"); } // liste ouverte
+    for (const x of document.querySelectorAll("[data-wcs-d]")) if (!M.has(x)) x.removeAttribute("data-wcs-d");
+    for (const [x, v] of M) if (x.getAttribute("data-wcs-d") !== v) x.setAttribute("data-wcs-d", v);
+    const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) de.setAttribute("data-wcs-dk", "");
+    if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
+    DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
+    if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
+    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale();
+  }
+  /* un filtre du site est actif : ☰ doré */
+  function dockActive() {
+    const D = DOCK.D; return !!D.querySelector('[data-wcs-r]:not([class*="opacity-50"]),[aria-label="Retirer le filtre"]') || [...D.querySelectorAll("button")].some(b => { const t = b.textContent.trim(); return b.getAttribute("aria-label") === "Filtrer par étiquette" ? t !== "Toutes les étiquettes" : t === "Liste de souhaits" && !/opacity-[57]0/.test(b.className.replace(/hover:\S+/g, "")); });
+  }
+  function dockBtn(sel) {
+    if (sel != null) BARH.toggleAttribute("data-sel", sel);
+    const o = document.documentElement.hasAttribute("data-wcs-bo"), a = dockActive(), h = `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">☰</button>`;
+    BARH.className = "wcx-in wcx-dk" + (lefty() ? " lefty" : ""); if (BARH._h !== h) { BARH._h = h; BARH.innerHTML = h; }
+  }
+  /* hauteur : au-dessus de la barre du bas du site, de sa barre de sélection ou du clavier ; corrigée d'après la vraie place de la barre */
+  function dockCale() {
+    if (!DOCK || !DOCK.D.isConnected) return; const { S, D, P, bar, pan } = DOCK, pb = parseFloat(getComputedStyle(S).paddingBottom) || 0, H = Math.max(0, Math.floor(S.clientHeight - pb - (P.getBoundingClientRect().top - S.getBoundingClientRect().top + S.scrollTop))) + "px";
+    if (S.style.getPropertyValue("--wcs-dh") !== H) S.style.setProperty("--wcs-dh", H); // peu de cartes : la page garde la hauteur de l'écran, la barre reste en bas
+    const mx = S.scrollHeight - S.clientHeight; if ((mx > 160 && S.scrollTop > mx - 160)) return; // tout en bas, elle est à sa place dans la page
+    const nav = !pan && [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect(), v = window.visualViewport, kb = v && innerHeight - v.height - v.offsetTop > 60 ? v.offsetTop + v.height : innerHeight;
+    const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, S.getBoundingClientRect().bottom, kb) - 8, o = parseFloat(S.style.getPropertyValue("--wcs-db")) || 0, d = Math.round(D.getBoundingClientRect().bottom - y);
+    if (Math.abs(d) > 1) S.style.setProperty("--wcs-db", Math.max(-pb, o + d) + "px");
+  }
+  try { for (const n of ["resize", "scroll"]) window.visualViewport.addEventListener(n, () => dockCale()); } catch (_) {}
   /* ---------- mini page Profil ---------- */
   const avatarHTML = () => { const a = ACC || {}; return a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : `<span>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</span>`; };
   const SYNCI = () => syncing ? `<i class="los"></i>` : `<svg class="sy" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -2442,6 +2516,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* « Sélectionner » flottant en bas à droite. position:fixed suivrait la page (bloc du site en will-change) : le bouton est « collant » (sticky), et --wcs-fb corrige sa hauteur d'après sa vraie place,
      juste au-dessus de la barre du bas du site, ou de sa barre de sélection quand elle est là */
   function siteFloat(z, b, bar) {
+    if (b.getAttribute("data-wcs-d") === "sel") return; // il est dans la barre du bas (13-barre.js)
     const mx = z.scrollHeight - z.clientHeight; if (innerWidth >= 500 || (mx > 160 && z.scrollTop > mx - 160)) return; // tout en bas, il s'arrête avec la page
     const nav = [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect();
     const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, z.getBoundingClientRect().bottom) - 10, o = parseFloat(z.style.getPropertyValue("--wcs-fb")) || 0, d = Math.round(b.getBoundingClientRect().bottom - y);
@@ -2578,7 +2653,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (de.style.getPropertyValue("--wcs-n") !== String(siteCols(k))) de.style.setProperty("--wcs-n", siteCols(k));
     de.toggleAttribute("data-wcs-g", lefty());
     if (full) WCSix = null; if (!WCSix) WCSix = siteIndex();
-    markSite(k, Z[1]); WCS.ami = k === "echange" ? amiTab(Z[1]) : "";
+    markSite(k, Z[1]); try { dockScan(k, Z[1]); } catch (e) { dockOff(); } WCS.ami = k === "echange" ? amiTab(Z[1]) : "";
     const S = new Set(); // cartes : dans une case de la grille (collection) ou dans un bouton (choix des cartes)
     for (const h of Z[1].querySelectorAll("h3")) { if (h.closest(".wcx-in")) continue; const el = h.closest('[class*="glow-"]'), p = el && el.parentNode; if (k === "paquet") { if (el) S.add(el); continue; } if (k === "detail") { if (p) { S.add(el); siteMark(p, "grid"); } continue; } if (!p || (k === "echange" ? p.tagName !== "BUTTON" : k === "marche" ? p.getAttribute("data-wcs-el") !== "case" : !p.classList.contains("group"))) continue; S.add(el); if (k !== "marche") { const g = p.parentNode, a = g.previousElementSibling; siteMark(g, a && /^Sélectionnées/.test(a.textContent.trim()) ? "picked" : "grid"); } if (k !== "marche") siteMark(p, "case"); }
     if (WCS.ami) { const L = []; for (const el of S) { const x = siteRead(el); if (x) L.push(x); } amiSee(WCS.ami, L); }
@@ -2622,7 +2697,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* doré de WikiUI à la place du vert de WikiMasters, sur toutes les pages du site (la variable --color-accent du site) ; ✕ rend le vert */
   const siteGold = () => document.documentElement.toggleAttribute("data-wcs-or", !UI.off);
   function siteOff() {
-    if (!WCS) return; WCS = null;
+    if (!WCS) return; WCS = null; dockOff();
     for (const x of document.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.remove(); }
     for (const a of ["data-wcs-card", "data-wcs-el", "data-wcs-r"]) for (const x of document.querySelectorAll(`[${a}]`)) { x.removeAttribute(a); x.style.removeProperty("--wcs-pt"); }
     for (const m of document.querySelectorAll("main")) m.style.removeProperty("--wcs-fb");
@@ -2632,7 +2707,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function siteStyle() {
     let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
     const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
-    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}:is(#wcx-0,.wcx-in).wcx-in.wcx-pk{inset:0 auto auto 50%;width:0;height:0;z-index:20}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}:is(#wcx-0,.wcx-in).wcx-in.wcx-dk{position:relative;inset:auto;z-index:auto;display:flex}:is(#wcx-0,.wcx-in).wcx-in.wcx-pk{inset:0 auto auto 50%;width:0;height:0;z-index:20}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
   }
   const amiBtn = () => WCS && WCS.ami && AMIS[WCS.ami] ? `<button class="mt" data-a="amiopen" data-v="${esc(WCS.ami)}" aria-label="Créer un thème d'après les étiquettes de ${esc(WCS.ami)}">${IC.book}</button>` : "";
   const siteBtn = () => WCS && WCS.k !== "paquet" && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>${amiBtn()}` : amiBtn();
@@ -2904,6 +2979,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "amisel": case "amitag": case "amikw": case "amidel": case "amimk": amiAct(a, el.dataset.v); break;
       case "amiopen": amiAct(a, el.dataset.v); /* puis le Profil, ✕ revient à l'échange */
       case "openprof": SMP = {}; UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
+      case "sitedock": dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
+      case "wishre": wishRead(el.dataset.v); return;
       case "sitecols": if (!WCS) return; UI.site = Object.assign({}, UI.site, { [WCS.k]: siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
       case "ovtoggle": UI.off = !UI.off; saveUI(); siteGold(); siteScan(true); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
@@ -4042,6 +4119,49 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   .wcx-in.wcx-fi .ebi,.wcx-in.wcx-fi .ebi *,.wcx-in.wcx-fi .eb>:not(.pst){pointer-events:none}
   #wcx.wcx-fi>:first-child{margin-top:0}
   #wcx.wcx-fi>.fe:first-child{margin-top:20px}
+  /* ---------- 0.49 : barre du bas (13-barre.js), le vrai bloc de recherche et de filtres du site, rangé en dernier et collé en bas ---------- */
+  @media (max-width:499px){
+    html[data-wcs-dk] [data-wcs-d=page][data-wcs-d][data-wcs-d]{display:flex;flex-direction:column;box-sizing:border-box;min-height:var(--wcs-dh,0px);padding-bottom:8px}
+    html[data-wcs-dk][data-wcs=echange] [data-wcs-d=page][data-wcs-d][data-wcs-d]{padding-bottom:0}
+    html[data-wcs-dk] [data-wcs-d=page]>*{flex:none;min-width:0}
+    html[data-wcs-dk] [data-wcs-d=page]::after{content:"";order:80;flex:none;height:14px}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock][data-wcs-d]{order:90;position:sticky;bottom:var(--wcs-db,80px);z-index:45;display:flex;flex-flow:row wrap;align-items:center;gap:var(--w-ec-bar);margin:auto -4px 0;padding:8px;border-radius:var(--w-r-bloc);background:var(--w-panneau);box-shadow:var(--w-ombre),inset 0 0 0 1px var(--w-trait);animation:none}
+    html[data-wcs-dk][data-wcs-g] [data-wcs-d=dock][data-wcs-d]{flex-direction:row-reverse}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=row][data-wcs-d]{display:contents}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock] :is([data-wcs-d=opt],[data-wcs-d=wb]),html[data-wcs-dk] [data-wcs-d=dock]>:not([data-wcs-d],.wcx-in){order:1;flex:1 1 100%;min-width:0;margin:0}
+    html[data-wcs-dk=""][data-wcs]:not([data-wcs-bo]) [data-wcs-d=dock] [data-wcs-d=opt]{display:none}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock] [data-wcs-d=q]{order:8;flex:1 1 0;width:auto;min-width:0;height:44px;margin:0}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=q]:not(input)>input{width:100%;height:44px}
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock] :is(input[data-wcs-d=q],[data-wcs-d=q]>input){padding-top:0;padding-bottom:0;background:var(--w-fond);border-color:var(--w-trait);color:var(--w-texte);font-size:16px;text-overflow:ellipsis} /* 16 px : en dessous, l'iPhone zoome la page quand on touche le champ */
+    html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock] [data-wcs-d=q] ::placeholder,html[data-wcs-dk=""][data-wcs] [data-wcs-d=dock] [data-wcs-d=q]::placeholder{font-size:14px;color:var(--w-doux)}
+    html[data-wcs-dk=""][data-wcs] main [data-wcs-d=dock] [data-wcs-d=go]{order:9;flex:none;position:relative;width:44px;height:44px;margin:0;padding:0;border-radius:var(--w-r-btn);font-size:0}
+    html[data-wcs-dk=""][data-wcs] main [data-wcs-d=dock] [data-wcs-d=go]:disabled{display:none} /* rien à chercher : le champ prend la place */
+    html[data-wcs-dk] [data-wcs-d=go]>*{display:none}
+    html[data-wcs-dk] [data-wcs-d=go]::before{content:"";position:absolute;inset:12px;background:currentColor;-webkit-mask:var(--ti) center/contain no-repeat;mask:var(--ti) center/contain no-repeat;--ti:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%272.4%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M16.5 16.5L21 21%27/%3E%3C/svg%3E")}
+    html[data-wcs-dk] [data-wcs-d=dock] [data-wcs-el=rars],html[data-wcs-dk] [data-wcs-d=dock] :has(>[data-wcs-r]){display:flex;flex-wrap:nowrap;gap:var(--w-ec-pil)}
+    html[data-wcs-dk] [data-wcs-d=dock] :has(>[data-wcs-el=wish]){flex-wrap:wrap}
+    html[data-wcs-dk] [data-wcs-d=dock] [data-wcs-el=wish]{flex:1 1 100%;justify-content:center;min-height:34px;border-radius:var(--w-r-pil)}
+    html[data-wcs-dk] main [data-wcs-d=dock] [data-wcs-el=wish][class*=opacity-70]{background:var(--w-bouton)}
+    html[data-wcs-dk] [data-wcs-d=page]>.card-frame+*+*{margin-top:12px}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=dock] [data-wcs-r][class*=opacity-50]{background:var(--w-bouton)!important}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=dock] [data-wcs-r]{min-height:34px}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=dock] select{width:100%;height:42px;background-color:var(--w-bouton)}
+    html[data-wcs-dk][data-wcs] [data-wcs-d=dock] [data-wcs-d=menu]{top:auto;bottom:calc(100% + 6px);max-height:min(46vh,340px);overflow-y:auto} /* la liste s'ouvre vers le haut */
+    html[data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{order:95;flex:none;position:sticky;top:auto;bottom:calc(var(--wcs-db,80px) + 8px);z-index:46;align-self:flex-end;width:44px;height:44px;margin:-52px 56px 8px 0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);box-shadow:none}
+    html[data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{align-self:flex-start;margin:-52px 0 8px 56px}
+    html[data-wcs-dk][data-wcs] [data-wcs-el=pagerb]{padding:0}
+  }
+  html[data-wcs-dk] #wcx.wcx-dk{order:10;flex:none;width:44px;margin:0;justify-content:flex-end}
+  html[data-wcs-dk] #wcx.wcx-dk[data-sel]{width:96px}
+  html[data-wcs-dk] #wcx.wcx-dk.lefty{justify-content:flex-start}
+  html[data-wcs-dk] #wcx.wcx-dk .ic,html[data-wcs-dk] #wcx.wcx-dk .ic *{pointer-events:auto}
+  #wcx.wcx-dk .ic{width:44px;height:44px;background:var(--w-bouton);color:var(--w-texte)}
+  #wcx.wcx-dk .ic.on{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  #wcx .wrl{display:flex;flex-direction:column;gap:var(--w-ec-bar);margin:8px 0 12px}
+  #wcx .wrl>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  #wcx .wrl span{display:flex;flex-direction:column;min-width:0}
+  #wcx .wrl small{color:var(--w-doux);font-size:12px}
+  #wcx .wrl .btn{flex:none}
   #wcx.wcx-fi [data-a=fecol]{display:none} /* ici, tout est sous la carte */
   #wcx.wcx-fi .facts .ib,#wcx.wcx-fi .chip,#wcx.wcx-fi .finfo{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   #wcx.wcx-fi .facts .pw.lp{background:var(--w-or);color:var(--w-fond)}
@@ -4190,7 +4310,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     on("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(ftT), true));
     on("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
-    on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el) || PKH && PKH.contains(el))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
+    on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el) || PKH && PKH.contains(el) || BARH && BARH.contains(el))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
     on("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
     on("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });

@@ -25,7 +25,7 @@
      SOUH (wcx:souhaits, sur cet appareil seulement) = { ami : { at, c : { id de carte : rareté } } }. SOB : lecture en cours, page après page ; elle ne remplace la liste qu'une fois complète. */
   let SOUH = load("souhaits", {}), SOB = null;
   const SOUHPG = 50, SOUHN = 30; // cartes par page du site, amis retenus
-  function absorbWish(url, json) {
+  function absorbWish(url, json, own) { // own : lu par le bouton Relire
     const q = new URL(url, location.href).searchParams, n = q.get("wishlisted_by"), L = json && json.collection; if (!n || !Array.isArray(L)) return;
     const pg = +q.get("page") || 0, R = q.get("rarity") || "", part = !!(q.get("q") || q.get("tag_id")), key = n + "\u0001" + R, m = SOUH[n] || { at: 0, c: {} };
     const ids = {}; for (const e of L) if (e && e.card) ids[e.card.id] = rarOf(e);
@@ -36,8 +36,21 @@
     const A = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at); for (const x of A.slice(SOUHN)) delete SOUH[x];
     store("souhaits", SOUH); siteDirty();
     const k = end ? Object.keys(SOB.c).length : pg * SOUHPG + L.length;
-    if (!part && (end || !pg)) toast("Souhaits de " + mB(n) + (R ? " · " + R : "") + "\n" + (end ? (k ? nf(k) + " de tes cartes" : "aucune de tes cartes") : nf(k) + " cartes lues, la suite en changeant de page"));
+    if (!part && (end || !pg)) toast("Souhaits de " + mB(n) + (R ? " · " + R : "") + "\n" + (end ? (k ? nf(k) + " de tes cartes" : "aucune de tes cartes") : nf(k) + (own ? " cartes lues, touche Lire la suite" : " cartes lues, la suite en changeant de page")));
     if (end) SOB = null;
+  }
+  /* bouton Relire (0.49, Réglages > Thèmes) : le même appel que le filtre du site, une page de 50 par toucher */
+  let WRT = 0, WRB = "";
+  const wishNext = n => SOB && SOB.own && SOB.key === n + "\u0001" ? SOB.pg + 1 : 0;
+  async function wishRead(n) {
+    if (WRB || !SOUH[n]) return; const now = Date.now(); if (now < pricePauseUntil) { toast("⏸ WikiMasters demande une pause : réessaie dans " + Math.ceil((pricePauseUntil - now) / 1000) + " s."); return; } if (now - WRT < 1500) return;
+    WRT = now; WRB = n; render(); const url = `/api/my-collection?sort=rarity&wishlisted_by=${encodeURIComponent(n)}&page=${wishNext(n)}&stats=0&owned_by=${encodeURIComponent(n)}`;
+    try {
+      const r = await nativeFetch(url, { credentials: "same-origin" }); if (r.status === 429) { const ra = +(r.headers.get("retry-after") || 0); pricePauseUntil = Date.now() + (ra > 0 && ra < 3600 ? ra : 60) * 1000; throw new Error("Trop de demandes : pause d'une minute"); }
+      const j = await r.json().catch(() => null); if (!r.ok || !j || !Array.isArray(j.collection)) throw new Error("lecture impossible (" + r.status + ")");
+      absorbWish(url, j, true); if (SOB) SOB.own = true;
+    } catch (e) { toast("✕ Souhaits de " + mB(n) + "\n" + e.message, 4000); }
+    WRB = ""; render();
   }
   const wishBy = (c, first) => c && c.id ? Object.keys(SOUH).filter(n => SOUH[n].c[c.id]).sort((a, b) => (b === first) - (a === first) || SOUH[b].at - SOUH[a].at) : [];
   const WISHI = '<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3.5h12V21l-6-4.5L6 21z"/></svg>';
@@ -63,7 +76,7 @@
   function amiPick() { AMIW = AMI && AMI.tags.length ? amiWords(AMI.n, AMI.tags) : null; const M = all().length; if (AMI) AMI.kw = (AMIW || []).filter(x => x.n > 1 && x.my <= M * .15).slice(0, 8).map(x => x.w); }
   function amisHTML() {
     const S = Object.keys(SOUH).sort((x, y) => SOUH[y].at - SOUH[x].at), L = Object.keys(AMIS).sort((x, y) => AMIS[y].at - AMIS[x].at), n = AMI && AMIS[AMI.n] ? AMI.n : "";
-    const head = `<h5>Souhaits de tes amis</h5><p class="sm">Dans un échange, onglet Mes cartes, touche Filtre puis Souhaits de ton ami : WikiUI retient lesquelles de tes cartes il souhaite et les marque partout. À rouvrir de temps en temps pour rester à jour.</p>${S.length ? `<p class="sm">${S.map(x => `<b>${esc(x)}</b> · ${Object.keys(SOUH[x].c).length} · lu le ${esc(dshort(SOUH[x].at))}`).join("<br>")}</p>` : ""}<h5>D'après les étiquettes d'un ami</h5>`;
+    const head = `<h5>Souhaits de tes amis</h5><p class="sm">Dans un échange, onglet Mes cartes, touche Filtre puis Souhaits de ton ami : WikiUI retient lesquelles de tes cartes il souhaite et les marque partout. Ensuite, Relire suffit pour mettre sa liste à jour.</p>${S.length ? `<div class="wrl">${S.map(x => `<div><span><b>${esc(x)}</b><small>${nCart(Object.keys(SOUH[x].c).length)} · lu le ${esc(dshort(SOUH[x].at))}</small></span><button class="btn ghost" data-a="wishre" data-v="${esc(x)}" ${WRB ? "disabled" : ""}>${wishNext(x) ? "Lire la suite" : "Relire"}</button></div>`).join("")}</div>` : ""}<h5>D'après les étiquettes d'un ami</h5>`;
     if (!L.length) return head + `<p class="sm">Ouvre un échange avec un ami, puis son onglet : WikiUI retient ses étiquettes et t'aide à en faire un thème, pour trouver chez toi les cartes qui lui plairaient.</p>`;
     const T = n ? amiTags(n) : [], k = AMI ? AMI.kw : [];
     return head + `<div class="row">${L.map(x => `<button class="chip${x === n ? " on" : ""}" data-a="amisel" data-v="${esc(x)}" aria-pressed="${x === n}">${esc(x)}</button>`).join("")}</div>` + (!n ? "" : `<div class="amb">
