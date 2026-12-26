@@ -235,6 +235,10 @@
   const mTheme = (t, a, prop) => mref(`<span class="mtg th${a ? " tt2" : ""}" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span>${a ? `<em>&gt;</em>${tagPill(a, prop ? " prop" : "")}` : ""}</span>`);
   /* nom d'une carte (ou autre nom propre) en gras, tronqué ; montant dans la pilule des prix. Jamais de guillemets ni de coche dans un texte */
   const mB = s => mref(`<b class="mn">${esc(s)}</b>`), mCard = e => mB(e.card.wikipedia_title), mW = n => mref(`<span class="mw">${nf(n)} W</span>`);
+  /* règle (Gabriel, 26/12) : dans un éditeur, enregistrer, créer, renommer ou supprimer donne toujours un message court */
+  const nCart = n => nf(n) + " carte" + (n > 1 ? "s" : "");
+  const blurN = () => { const b = UI.blur; UI.blur = true; BLURW = null; const n = all().filter(e => hasImg(e) && blurOf(e.card)).length; UI.blur = b; BLURW = null; return n; }; // cartes dont l'image est masquée par les mots-clés
+  const blurToast = (w, add, n0) => { const n = blurN(), d = n - n0; toast(`${mB(w)} ${add ? "ajouté aux" : "retiré des"} images floutées\n${nCart(n)} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600); };
   function thToast(t, w, add, before) { // before = nombre de cartes du thème avant la modif
     const n = themeCount(t), d = n - before, a = t.auto && tagById(t.auto);
     toast(`${mB(w)} ${add ? "ajouté à" : "retiré de"} ${mTheme(t, a)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""}` : "dans le thème"} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600);
@@ -295,7 +299,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.47.1";
+  const APPV = "0.47.2";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.47.1
+// @version      0.47.2
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -1400,6 +1400,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const mTheme = (t, a, prop) => mref(`<span class="mtg th${a ? " tt2" : ""}" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span>${a ? `<em>&gt;</em>${tagPill(a, prop ? " prop" : "")}` : ""}</span>`);
   /* nom d'une carte (ou autre nom propre) en gras, tronqué ; montant dans la pilule des prix. Jamais de guillemets ni de coche dans un texte */
   const mB = s => mref(`<b class="mn">${esc(s)}</b>`), mCard = e => mB(e.card.wikipedia_title), mW = n => mref(`<span class="mw">${nf(n)} W</span>`);
+  /* règle (Gabriel, 26/12) : dans un éditeur, enregistrer, créer, renommer ou supprimer donne toujours un message court */
+  const nCart = n => nf(n) + " carte" + (n > 1 ? "s" : "");
+  const blurN = () => { const b = UI.blur; UI.blur = true; BLURW = null; const n = all().filter(e => hasImg(e) && blurOf(e.card)).length; UI.blur = b; BLURW = null; return n; }; // cartes dont l'image est masquée par les mots-clés
+  const blurToast = (w, add, n0) => { const n = blurN(), d = n - n0; toast(`${mB(w)} ${add ? "ajouté aux" : "retiré des"} images floutées\n${nCart(n)} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600); };
   function thToast(t, w, add, before) { // before = nombre de cartes du thème avant la modif
     const n = themeCount(t), d = n - before, a = t.auto && tagById(t.auto);
     toast(`${mB(w)} ${add ? "ajouté à" : "retiré de"} ${mTheme(t, a)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""}` : "dans le thème"} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600);
@@ -1460,7 +1464,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.47.1";
+  const APPV = "0.47.2";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1708,7 +1712,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (tab === "fond") to.fond = clone(from.fond); if (tab === "cadre") to.cadre = clone(from.cadre);
   }
   const drPrune = () => { for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; saveDR(); };
-  function lkSave() { if (dFin) { if (!FDR[dFin]) return; finBy(dFin).look = FDR[dFin]; delete FDR[dFin]; saveDesign(); saveFDR(); applyDesign(); return; } if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); }
+  function lkSave() { if (dFin) { if (!FDR[dFin]) return; finBy(dFin).look = FDR[dFin]; delete FDR[dFin]; saveDesign(); saveFDR(); applyDesign(); toast(`Finition ${mB(finBy(dFin).nom)} enregistrée`); return; } if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); toast(`Apparence ${mB(RN[dRar])} enregistrée\n${nCart(all().filter(e => rarOf(e) === dRar).length)}`); }
   function lkSaveAll() {
     if (dFin || !TABN[dTab]) return;
     if (!confirm(`Appliquer l'onglet ${TABN[dTab]} de ${dRar} (grande carte et vignette) aux 6 raretés ?${dTab === "cadre" ? "\nToutes les raretés auront le même cadre." : ""}`)) return;
@@ -1718,14 +1722,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function lkReset() {
     if (dFin) {
       const f = finBy(dFin), o = FINS[dFin] && finDef(dFin).look;
-      if (FDR[dFin]) { if (!confirm(`Annuler les modifs pas enregistrées de cette finition ?\n\n${f.nom}`)) return; delete FDR[dFin]; saveFDR(); applyDesign(); return; }
+      if (FDR[dFin]) { if (!confirm(`Annuler les modifs pas enregistrées de cette finition ?\n\n${f.nom}`)) return; delete FDR[dFin]; saveFDR(); applyDesign(); toast(`Modifs annulées : ${mB(f.nom)}`); return; }
       if (!o) { toast("Rien à annuler : cette finition est enregistrée telle quelle"); return; }
       if (same(f.look, o)) { toast(`${mB(f.nom)} a déjà son apparence d'origine`); return; }
-      if (!confirm(`Remettre cette finition à son apparence d'origine ?\n\n${f.nom}\n\nSes liens et son nom ne changent pas.`)) return; f.look = o; saveDesign(); applyDesign(); return;
+      if (!confirm(`Remettre cette finition à son apparence d'origine ?\n\n${f.nom}\n\nSes liens et son nom ne changent pas.`)) return; f.look = o; saveDesign(); applyDesign(); toast(`${mB(f.nom)} : apparence d'origine remise`); return;
     }
-    if (DR[dRar]) { if (!confirm(`Annuler les modifs pas enregistrées de ${dRar} ?`)) return; delete DR[dRar]; saveDR(); applyDesign(); return; }
+    if (DR[dRar]) { if (!confirm(`Annuler les modifs pas enregistrées de ${dRar} ?`)) return; delete DR[dRar]; saveDR(); applyDesign(); toast(`Modifs annulées : ${mB(RN[dRar])}`); return; }
     if (same(D.look[dRar], defLook(dRar))) { toast(`${dRar} a déjà l'apparence WikiUI d'origine`); return; }
-    if (!confirm(`Remettre ${dRar} à l'apparence WikiUI d'origine ?`)) return; D.look[dRar] = defLook(dRar); saveDesign(); applyDesign();
+    if (!confirm(`Remettre ${dRar} à l'apparence WikiUI d'origine ?`)) return; D.look[dRar] = defLook(dRar); saveDesign(); applyDesign(); toast(`${mB(RN[dRar])} : apparence d'origine remise`);
   }
   function lkResetAll() {
     if (dFin) return;
@@ -1739,13 +1743,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const s of ["big", "mini"]) { const z = look[s] = {}, on = s === "mini" ? D.badges.mini : D.badges.big; for (const k of Object.values(ZTAB).flat()) { const v = L[s][k] !== undefined ? L[s][k] : k === "bq" || k === "bv" ? bmode(L[s], k, on) : def[k]; if (v !== undefined) z[k] = v; } }
     let n = 1; const nom = () => "Ma finition" + (n > 1 ? " " + n : ""); while (D.fins.some(f => f.nom === nom())) n++;
     const f = { id: "x" + Date.now().toString(36), nom: nom(), look: finLook(look), tags: [], themes: [] };
-    D.fins.push(f); saveDesign(); dFin = f.id; dTab = FTAB; applyDesign();
+    D.fins.push(f); saveDesign(); dFin = f.id; dTab = FTAB; applyDesign(); toast(`Finition créée : ${mB(f.nom)}\ndonne-lui un nom`);
   }
   function finDel(id) {
     const f = finBy(id); if (!f || FINS[id]) return; const L = Object.keys(CS).filter(c => CS[c].fin === id);
     if (!confirm(`Supprimer cette finition ?\n\n${f.nom}${L.length ? `\n\n${L.length} carte(s) l'ont choisie : elles reprennent l'apparence par défaut.` : ""}`)) return;
     for (const c of L) { delete CS[c].fin; if (!Object.keys(CS[c]).length) delete CS[c]; } saveCS();
-    D.fins = D.fins.filter(x => x !== f); delete FDR[id]; saveFDR(); saveDesign(); dFin = ""; if (dTab === FTAB) dTab = "img"; applyDesign();
+    D.fins = D.fins.filter(x => x !== f); delete FDR[id]; saveFDR(); saveDesign(); dFin = ""; if (dTab === FTAB) dTab = "img"; applyDesign(); toast(`Finition ${mB(f.nom)} supprimée`);
   }
   /* pastille d'une finition, à ses couleurs */
   const finSw = F => { const t = texLayer(F.fond); return `background:${t ? t + "," : ""}${F.fond.alpha < 0.5 ? (lum(F.fond.ink) > 0.5 ? "#4B5563" : "#DCE3EA") : F.fond.alpha < 0.9 ? "linear-gradient(120deg,#FFC9E6,#CDE6FF,#D8FFD0,#FFF0C2)" : F.fond.paper};color:${F.fond.ink}`; };
@@ -2643,20 +2647,20 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "view": UI.view = el.dataset.id; SELALL = false; DRAFT = null; saveUI(); break;
       case "vrevert": DRAFT = null; toast("Réglages enregistrés de la vue rétablis"); break;
       case "vsave": { const s0 = saved(), d = DRAFT && DRAFT.v;
-        if (s0.id === "tous") { if (!dispDirty()) return; for (const k of Object.keys(d)) if (!FILTK.includes(k) && !VMETA.includes(k)) s0[k] = JSON.parse(JSON.stringify(d[k])); saveViews(); if (!dirty()) DRAFT = null; if (sheet) renderSheet(); break; } // filtres de « Toutes » : brouillon temporaire
-        if (!dirty()) return; for (const k of Object.keys(s0)) if (!(k in d)) delete s0[k]; Object.assign(s0, clone(d)); DRAFT = null; saveViews(); if (sheet) { renderSheet(); } break; }
-      case "saveview": { hintOnce("saveview");
+        if (s0.id === "tous") { if (!dispDirty()) return; for (const k of Object.keys(d)) if (!FILTK.includes(k) && !VMETA.includes(k)) s0[k] = JSON.parse(JSON.stringify(d[k])); saveViews(); if (!dirty()) DRAFT = null; toast(`Affichage de ${mB(s0.name)} enregistré${dirty() ? "\nles filtres restent temporaires" : ""}`); if (sheet) renderSheet(); break; } // filtres de « Toutes » : brouillon temporaire
+        if (!dirty()) return; for (const k of Object.keys(s0)) if (!(k in d)) delete s0[k]; Object.assign(s0, clone(d)); DRAFT = null; saveViews(); toast(`Vue ${mB(s0.name)} enregistrée\n${nCart(listFor(s0).length)}`); if (sheet) { renderSheet(); } break; }
+      case "saveview": {
         const name = prompt("Nom de la nouvelle vue :", v.id === "tous" ? "Ma vue" : v.name + " (2)"); if (!name || !name.trim()) return;
         const nv = Object.assign(clone(v), { id: "v" + Date.now().toString(36), name: name.trim() });
-        VIEWS.push(nv); DRAFT = null; UI.view = nv.id; saveViews(); saveUI(); break;
+        VIEWS.push(nv); DRAFT = null; UI.view = nv.id; saveViews(); saveUI(); toast(`Vue ${mB(nv.name)} créée\n${nCart(listFor(nv).length)}`); break;
       }
-      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; vmeta("name", name.trim()); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
+      case "renview": { const name = prompt("Nouveau nom de la vue :", v.name); if (!name || !name.trim()) return; vmeta("name", name.trim()); toast(`Vue renommée : ${mB(name.trim())}`); if (sheet) { renderSheet(); const c = root.querySelector('.views'); if (c) render(); } break; }
       case "vicon": { let x = el.dataset.v; if (x === "?") { x = prompt("Emoji ou symbole pour la vue " + v.name + " :", v.icon || ""); if (x == null) return; x = x.trim().slice(0, 8); } vmeta("icon", x || ""); render(); return; }
       case "sec": { UI.sec = UI.sec || {}; UI.sec[el.dataset.v] = UI.sec[el.dataset.v] === false; saveUI(); renderSheet(); return; }
       case "vdisp": vmeta("disp", el.dataset.v); render(); return;
       case "vbg": { const d = draftV(), k = el.dataset.v; if (k) d.bg = { k, c: [...VBG[k][1]] }; else delete d.bg; render(); if (sheet) renderSheet(); return; }
       case "vbgreset": { const d = draftV(); if (d.bg && VBG[d.bg.k]) d.bg.c = [...VBG[d.bg.k][1]]; render(); if (sheet) renderSheet(); return; }
-      case "delview": if (!confirm(`Supprimer cette vue ?\n\n${v.name}`)) return; { const s0 = saved(); VIEWS = VIEWS.filter(x => x !== s0); } DRAFT = null; UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
+      case "delview": if (!confirm(`Supprimer cette vue ?\n\n${v.name}`)) return; { const s0 = saved(); VIEWS = VIEWS.filter(x => x !== s0); toast(`Vue ${mB(s0.name)} supprimée`); } DRAFT = null; UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
         const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
         v = draftV();
@@ -2794,7 +2798,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tedit": TEDIT = el.dataset.id && TEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "tcol": { const b = el.closest(".tedit"); b.querySelectorAll(".sw button").forEach(x => x.classList.toggle("on", x === el)); b.style.setProperty("--c", el.dataset.v); b.dataset.col = el.dataset.v; return; }
       case "tsave": { const b = el.closest(".tedit"), t = tagById(el.dataset.id); if (!t || busy) return; busy = true;
-        tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; const x = tagById(t.id) || t; toast(`${mTag(x)} enregistrée\n${nCart(all().filter(e => (e.tags || []).some(g => g.id === t.id)).length)}`, 3200); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (busy || !A) return;
         if (TSRC !== "merge") { // dupliquer (cartes d'une autre étiquette) ou créer à partir d'un thème : la source n'est pas modifiée
           const th = TSRC === "theme" && (UI.themes || []).find(x => x.id === to); if (TSRC === "theme" ? !th : !B) { toast(TSRC === "theme" ? "Choisis d'abord un thème." : "Choisis d'abord l'étiquette à copier."); return; }
@@ -2808,7 +2812,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         tagMerge(A.id, B.id).then(n => { toast(`${n} carte(s) passées dans ${mTag(B)}`); TEDIT = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
       case "tdel": { const A = tagById(el.dataset.id); if (!A || !confirm(`Supprimer cette étiquette ?\n\n${A.name}\n\nElle sera retirée de ses ${A.n} carte(s). Irréversible.`)) return; busy = true;
         tagDelete(A.id).then(n => { toast(`${mTag(A)} supprimée (${n} carte(s))`); TEDIT = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
-      case "thnew": { const i = root.querySelector(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; break; }
+      case "thnew": { const i = root.querySelector(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; toast(`Thème créé : ${mTheme(t)}\n${nCart(themeCount(t))}`, 3200); break; }
       case "thedit": THDR = null; if (thSheet) thSheet.ed = null;  THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "thcol": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.color = el.dataset.v; saveUI(); break; }
       case "thkwadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), i = root.querySelector(".thkw"), w = (i && i.value || "").trim(); if (!t || !w) return; if ((t.kw || []).some(k => normT(k).trim() === normT(w).trim())) { toast(`${mB(w)} est déjà dans ${mTheme(t)}`); return; } const n0 = themeCount(t); t.kw = [...(t.kw || []), w]; saveUI(); THK = null; thToast(t, w, true, n0); break; }
@@ -2816,7 +2820,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "thsave": { THDR = null; const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim();
         const i = b.querySelector(".thkw"), w = (i && i.value || "").trim(), n0 = themeCount(t), plus = w && !(t.kw || []).some(k => normT(k).trim() === normT(w).trim()); if (plus) t.kw = [...(t.kw || []), w]; // mot tapé sans toucher Ajouter : pas perdu
         saveUI(); THK = null; THEDIT = null; const n = themeCount(t), d = n - n0; toast(`${mTheme(t)} enregistré${plus ? `, avec ${mB(w)}` : ""}\n${nf(n)} carte${n > 1 ? "s" : ""} dans le thème${plus ? " · " + (d ? "+" + nf(d) : "aucune en plus") : ""}`, 3600); break; }
-      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer ce thème ?\n\n${t.name}\n\nLes cartes et les étiquettes ne sont pas touchées.`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); finRelink("themes", t.id); saveViews(); saveUI(); THK = null; THEDIT = null; break; }
+      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer ce thème ?\n\n${t.name}\n\nLes cartes et les étiquettes ne sont pas touchées.`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); finRelink("themes", t.id); saveViews(); saveUI(); THK = null; THEDIT = null; toast(`Thème ${mTheme(t)} supprimé`); break; }
       case "th2tag": { const s0 = root.querySelector(".nthsel"), t = (UI.themes || []).find(x => x.id === (s0 && s0.value)); if (busy) return; if (!t) { toast("Choisis d'abord un thème."); return; }
         const typed = ((root.querySelector(".ntag") || {}).value || "").trim().slice(0, 48), name = typed || ((t.emo ? t.emo + " " : "") + t.name).slice(0, 48), same = x => x.trim().toLowerCase();
         const ex = allTagsUse().find(x => same(x.name) === same(name) || (!typed && same(x.name) === same(t.name)));
@@ -2854,10 +2858,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "feaddx": FED = {}; break;
       case "feput": { const k = FED && FED.add, b = el.dataset.b, f = fl(); if (!k || !FLB[k][b] || f[k].includes(b)) return; f[k].push(b); FED = { sel: k + "|" + b }; flSave(f); break; }
       case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
-      case "bluradd": { const i = root.querySelector(".nblur"), w = (i && i.value || "").trim(); if (!w) return; UI.blurw = [...new Set([...(UI.blurw || []), w])]; UI.blur = true; saveUI(); BLURW = null; break; }
-      case "blurdel": { UI.blurw = (UI.blurw || []).filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; break; }
+      case "bluradd": { const i = root.querySelector(".nblur"), w = (i && i.value || "").trim(); if (!w) return; if ((UI.blurw || []).some(x => norm(x) === norm(w))) { toast(`${mB(w)} est déjà dans la liste`); return; } const n0 = blurN(); UI.blurw = [...(UI.blurw || []), w]; UI.blur = true; saveUI(); BLURW = null; blurToast(w, true, n0); break; }
+      case "blurdel": { const w = (UI.blurw || [])[+el.dataset.k], n0 = blurN(); if (w == null) return; UI.blurw = UI.blurw.filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; blurToast(w, false, n0); break; }
       case "reveal": REVEAL.add(el.dataset.id); break;
-      case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); } }).catch(err => toast(err.message, 0, err)).finally(render); return; }
+      case "newtag": { const i = root.querySelector(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); toast(`Étiquette créée : ${mTag(t)}`); } }).catch(err => toast(err.message, 0, err)).finally(render); return; }
       case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); fontLooks("Ma police"); break;
       case "fontdel": if (!confirm(`Supprimer cette police ?\n\n${FONT}`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; fontLooks("Actuel"); break;
       case "netlog": UI.netlog = el.dataset.v === "on"; saveUI(); toast(UI.netlog ? "● Journal réseau activé" : "Journal réseau arrêté"); break;
@@ -2898,8 +2902,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "thsed": if (!thSheet) return; thSheet.ed = el.dataset.id; THEDIT = el.dataset.id; THDR = null; break;
       case "thsw": thSheet.ed = null; thSheet.t = thSheet.t === el.dataset.id ? null : el.dataset.id; thSheet.q = ""; break;
       case "thsword": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = el.dataset.w; if (!t || !w) return; const n0 = themeCount(t), has = (t.kw || []).some(k => normT(k) === w); t.kw = has ? (t.kw || []).filter(k => normT(k) !== w) : [...(t.kw || []), w]; saveUI(); THK = null; thToast(t, w, !has, n0); break; }
-      case "thsadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = (thSheet.q || "").trim(); if (!t || !w) return; const n0 = themeCount(t); t.kw = [...new Set([...(t.kw || []), w])]; thSheet.q = ""; saveUI(); THK = null; thToast(t, w, true, n0); break; }
-      case "thsnew": { const name = (thSheet.q || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [] }; UI.themes = [...(UI.themes || []), t]; thSheet = { q: "", t: t.id }; saveUI(); THK = null; break; }
+      case "thsadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = (thSheet.q || "").trim(); if (!t || !w) return; if ((t.kw || []).some(k => normT(k).trim() === normT(w).trim())) { toast(`${mB(w)} est déjà dans ${mTheme(t)}`); return; } const n0 = themeCount(t); t.kw = [...(t.kw || []), w]; thSheet.q = ""; saveUI(); THK = null; thToast(t, w, true, n0); break; }
+      case "thsnew": { const name = (thSheet.q || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [] }; UI.themes = [...(UI.themes || []), t]; thSheet = { q: "", t: t.id }; saveUI(); THK = null; toast(`Thème créé : ${mTheme(t)}\nchoisis ses mots-clés`, 3200); break; }
       case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tagtoggle": {
         if (busy) return; const ids = ficheId ? [ficheId] : [...SEL];
@@ -2912,7 +2916,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tagnew": {
         if (busy) return; const name = (tagSheet.q || "").trim(); if (!name) return; const ids = ficheId ? [ficheId] : [...SEL];
         busy = true; render();
-        createTag(name).then(t => t && setTag(ids, t, true)).then(() => { tagSheet.q = ""; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
+        createTag(name).then(t => t && setTag(ids, t, true).then(() => toast(`Étiquette créée : ${mTag(t)}\nposée sur ${ids.length > 1 ? nCart(ids.length) : mCard(DB[ids[0]])}`, 3200))).then(() => { if (tagSheet) tagSheet.q = ""; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
     }
@@ -3572,11 +3576,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ft.prop.alt{animation:none;opacity:.55;background:transparent!important}
   #wcx .kwh b{color:var(--w-or)}
   /* messages (toasts) : toujours en haut, un seul à la fois ; WikiUI fermée (pages du site) : sous la barre du haut du site, en pleine largeur */
-  #wcx .toast{position:absolute;width:max-content;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:var(--w-r-bloc);transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:color-mix(in srgb,var(--w-bouton) 95%,transparent);color:#fff;font-weight:500;font-size:12px;line-height:1.5;padding:9px 14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 6px 20px rgba(0,0,0,.4);pointer-events:none}
+  #wcx .toast{position:absolute;width:max-content;z-index:2147483647;left:50%;top:calc(8px + env(safe-area-inset-top));max-width:calc(100% - 32px);white-space:pre-line;text-align:center;border-radius:var(--w-r-bloc);transform:translateX(-50%) translateY(-12px);opacity:0;transition:.25s;background:color-mix(in srgb,var(--w-bouton) 95%,transparent);color:#fff;font-weight:500;font-size:11px;line-height:1.5;padding:7px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 6px 20px rgba(0,0,0,.4);pointer-events:none}
   /* verre dépoli gris foncé ; presque opaque si le flou n'existe pas */
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#wcx .toast{background:color-mix(in srgb,var(--w-bouton) 76%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}}
   #wcx .toast.on{transform:translateX(-50%);opacity:1}
-  #wcx:not(.open) .toast{font-size:11px;padding:7px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
+  #wcx:not(.open) .toast{font-size:10px;padding:6px 10px;top:calc(48px + env(safe-area-inset-top));width:max-content}
   /* 0.30 : message de WikiMasters relayé tel quel (rond « W ») */
   #wcx .toast .twm{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:var(--w-r-rond);border:1.5px solid var(--w-vert);color:var(--w-vert);font:800 10px Inter,sans-serif;vertical-align:-3px}
   /* 0.30 : éditeur de thème = corps qui défile + barre fixe 🗑 · 💾 ✕ (miroir en gaucher) */
@@ -3608,11 +3612,17 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .mtg.tt2>.mtg{height:20px;background:color-mix(in srgb,var(--c) 28%,var(--w-bouton))}
   #wcx .mtg.tt2>.mtg.prop{box-shadow:none;border:1.5px dashed var(--c)}
   #wcx .toast .mn{display:inline-block;max-width:100%;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-  #wcx .toast .mw{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:var(--w-r-pil);box-shadow:inset 0 0 0 1.5px var(--w-or);background:color-mix(in srgb,var(--w-fond) 84%,transparent);color:var(--w-or);font-weight:700;font-size:11px;line-height:1;vertical-align:middle}
+  #wcx .toast .mw{display:inline-flex;align-items:center;height:17px;padding:0 6px;border-radius:var(--w-r-pil);box-shadow:inset 0 0 0 1.5px var(--w-or);background:color-mix(in srgb,var(--w-fond) 84%,transparent);color:var(--w-or);font-weight:700;font-size:1em;line-height:1;vertical-align:middle}
   #wcx .mtg>i{font-style:normal;flex:none}
   #wcx .mtg>span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
   #wcx .mtg.th{border-radius:7px;box-shadow:none;padding:0 8px 0 3px;background:color-mix(in srgb,var(--c) 46%,var(--w-bouton))}
   #wcx .mtg.th>i{display:grid;place-items:center;min-width:17px;height:17px;border-radius:5px;background:rgba(0,0,0,.2);font-size:11px}
+  /* messages plus petits (Gabriel, 26/12) : 11 px dans WikiUI, 10 px sur les pages du site ; exception voulue au minimum de 11 px */
+  #wcx .toast .mtg{height:18px;padding:0 7px;font-size:1em}
+  #wcx .toast .mtg.th{padding:0 7px 0 2px}
+  #wcx .toast .mtg.th>i{min-width:14px;height:14px;font-size:.95em}
+  #wcx .toast .mtg.th.tt2{height:23px;padding:0 3px;gap:4px}
+  #wcx .toast .mtg.tt2>.mtg{height:17px}
   /* 0.32 : bloc fixe en haut de la collection (titre, synchro, vues), ombre à la place du dégradé */
   #wcx .ctop{flex:none;position:relative;z-index:6;background:var(--w-fond);box-shadow:var(--w-ombre)}
   #wcx .tmg.thl{border-radius:0;overflow:visible}
@@ -4093,7 +4103,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       const t = ev.target;
       if (t.dataset && t.dataset.c === "tagfirst") { UI.tagfirst = t.checked; saveUI(); return; }
       if (t.dataset && t.dataset.c === "favc") { dset("fav.c", t.value); render(); return; }
-      if (t.dataset && t.dataset.c === "finnom") { const f = finBy(dFin), n = t.value.trim().slice(0, 24); if (f && n) { f.nom = n; saveDesign(); } render(); return; }
+      if (t.dataset && t.dataset.c === "finnom") { const f = finBy(dFin), n = t.value.trim().slice(0, 24); if (f && n && f.nom !== n) { f.nom = n; saveDesign(); toast(`Finition renommée : ${mB(n)}`); } render(); return; }
       if (t.dataset && t.dataset.c === "finlk") { const f = finBy(dFin), k = t.dataset.k; if (f && t.value && !f[k].includes(t.value)) { f[k].push(t.value); saveDesign(); } render(); return; }
       if (t.dataset && t.dataset.c === "fcol") { act("set", { dataset: { k: t.dataset.k, v: t.value, col: "1" } }); return; }
       if (t.dataset && t.dataset.c === "tact") { TSRC = TSRCS[t.value] ? t.value : "merge"; const b = t.closest(".tedit"); b.querySelector(".tmerge").innerHTML = tsrcOpts(t.dataset.id); b.querySelector(".tgo").textContent = TSRCS[TSRC][1]; return; } // sur place : garde le nom et la couleur en cours de saisie
