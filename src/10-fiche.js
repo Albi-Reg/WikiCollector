@@ -4,7 +4,7 @@
      Ajouter un bouton ou un bloc = l'ajouter dans FLB, puis dans ficheActs ou ficheMkt. */
   const FLK = { tags: "Étiquettes", acts: "Barre d'action", style: "Personnalisation", mkt: "Commerce" };
   const FLB = {
-    acts: { art: "Article Wikipédia", rcy: "Recycler", price: "Prix ₩", star: "Favori", tags: "Étiquettes", themes: "Thèmes" },
+    acts: { art: "Article Wikipédia", rcy: "Recycler", price: "Prix ₩", star: "Favori", tags: "Étiquettes", themes: "Thèmes", sell: "Mettre aux enchères" },
     mkt: { pdate: "Date du prix", avg: "Valeur moyenne", got: "Date d'obtention", copies: "Exemplaires", min: "Prix min", q: "Qualité", id: "Identifiant", max: "Prix max", views: "Vues/mois", others: "Prix des autres raretés", buy: "Achat", sales: "Dernières ventes" }
   };
   const FL0 = { order: ["tags", "acts", "style", "mkt"], hide: [], col: ["tags"], n: 1, acts: ["art", "rcy", "price", "star", "tags"], mkt: Object.keys(FLB.mkt) };
@@ -39,7 +39,8 @@
       price: o.pm ? (o.last ? `<button class="ib pnext" data-a="packquit">Terminer</button>` : `<button class="ib pnext" data-a="nav" data-d="1">Carte suivante ›</button>`) : `<button class="ib pw${qMode ? " pulse" : ""}" data-a="price" data-long="sellsite" data-id="${c.id}" title="Actualiser le prix moyen" aria-label="Actualiser le prix">₩</button>`,
       star: `<button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori">★</button>`,
       tags: `<button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button>`,
-      themes: `<button class="ib tgb thb" data-a="thsheet" title="Ranger la carte dans un thème" aria-label="Thèmes">${IC.book}</button>`
+      themes: `<button class="ib tgb thb" data-a="thsheet" title="Ranger la carte dans un thème" aria-label="Thèmes">${IC.book}</button>`,
+      sell: `<button class="ib sell" data-a="sellsite" title="Mettre aux enchères sur WikiMasters" aria-label="Mettre aux enchères">${IC.gavel}</button>`
     };
   }
   /* blocs du commerce : s = dans le gros bouton [petit titre, valeur] ; t = en tuile(s) [titre, valeur, classe, à la suite, classe de la valeur, titre court pour la colonne] ; no = rien à montrer pour cette carte */
@@ -81,14 +82,14 @@
   /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
   const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
   /* les barres d'une carte, dans l'agencement du joueur : fiche de WikiUI et fiche du site (13-site.js) */
-  function ficheBars(e, { pm, last }) {
+  function ficheBars(e, { pm, last, site }) { // site : dans la fiche du site, l'étoile se touche sur la carte ; sa place prend les enchères
     const c = e.card, r = rarOf(e), cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), f = fl(), ed = !!FED;
     // en édition, chaque bloc devient une case à toucher ; son contenu est inactif (pas de recyclage par erreur)
     const at = (k, b, cl) => { const on = FED.sel === k + "|" + b; return `class="${cl ? cl + " " : ""}eb${on ? " sel" : ""}" data-a="fesel" data-k="${k}" data-b="${b}" role="button" aria-pressed="${on}" aria-label="${FLB[k][b]}"`; };
     const pst = (k, b, stack) => ed && FED.sel === k + "|" + b ? feBlk(f, k, b, stack) : "";
     const prop = autoTags(e), alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !prop.includes(t)) : []; // étiquettes auto proposées, comme au panneau de paquet
     const okb = prop.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
-    const acts = v => { const A = ficheActs(e, { pm, last }), l = qMode && !f.acts.includes("price") ? f.acts.concat("price") : f.acts; // ₩ toujours là en file de prix
+    const acts = v => { const A = ficheActs(e, { pm, last }), l0 = site && f.acts.includes("sell") ? f.acts.filter(b => b !== "star") : f.acts, l = qMode && !l0.includes("price") ? l0.concat("price") : l0; if (site) A.star = A.sell; // ₩ toujours là en file de prix
       return `<div class="facts ${v ? "fv" : "fb"}">${l.map(b => ed && f.acts.includes(b) ? `<div ${at("acts", b)}><div class="ebi" inert>${A[b]}</div>${pst("acts", b, v)}</div>` : A[b]).join("")}</div>`; };
     const tags = v => v ? `<div class="fcol${f.n > 1 ? " c2" : ""}">${okb}<div class="ftags">${ficheTags(e, prop, f.n > 1, alt)}</div></div>` : `<div class="ftags trow fb" style="--tn:${f.n}">${okb}${ficheTags(e, prop, false, alt)}</div>`;
     const style = v => `<section class="fstyle${v ? " fv" : ""}">
@@ -101,7 +102,7 @@
         return T.map(([l0, x, cl, more, bc, sh]) => { const l = v && sh || l0; return `<div ${ed ? at("mkt", b, cl) : cl ? `class="${cl}"` : ""}>${v && b === "avg" && M.H ? sparkSVG(M.H) : ""}<span>${l}</span>${x == null ? "" : `<b${bc ? ` class="${bc}"` : ""}>${x}</b>`}${more || ""}${pst("mkt", b, v)}</div>`; }).join(""); }).join("");
       if (v) return `<div class="fcol c2 fmk"><div class="fmore">${tiles}</div></div>`;
       const chev = rest.length && !ed ? (top.includes("avg") ? "avg" : top[1] || top[0]) : "", pos = top.length > 2 ? ["fl", "fc", "fr"] : top.length > 1 ? ["fl", "fr"] : ["fc"], hh = top.includes("avg") && M.H; // la courbe accompagne la valeur moyenne
-      const inn = (hh ? sparkSVG(M.H) : "") + mir(top).map((b, n) => { const [l, x] = M.b[b].s, cl = pos[n] + (b === "avg" ? " av" : ""), sm = `<small>${l}${chev === b ? (open ? " ▴" : " ▾") : ""}</small>`; return `<span ${ed ? at("mkt", b, cl) : `class="${cl}"`}>${b === "avg" ? x + sm : sm + x}${pst("mkt", b)}</span>`; }).join("");
+      const inn = (hh ? sparkSVG(M.H) : "") + mir(top).map((b, n) => { const [l1, x] = M.b[b].s, l = b === "avg" && pos[n] !== "fc" ? "prix moyen" : l1, cl = pos[n] + (b === "avg" ? " av" : ""), sm = `<small>${l}${chev === b ? (open ? " ▴" : " ▾") : ""}</small>`; return `<span ${ed ? at("mkt", b, cl) : `class="${cl}"`}>${b === "avg" ? x + sm : sm + x}${pst("mkt", b)}</span>`; }).join("");
       const cl = `finfo n${top.length}${open ? " open" : ""}${hh ? " hh" : ""}`;
       return (ed ? `<div class="${cl}">${inn}</div>` : `<button class="${cl}" data-a="info" ${rest.length ? `aria-expanded="${open}"` : "disabled"}>${inn}</button>`) + (open && tiles ? `<div class="fmore">${tiles}</div>` : "");
     };

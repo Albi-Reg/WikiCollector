@@ -108,7 +108,7 @@
       case "pkadd": PKED = { add: el.dataset.k }; pkRender(); return;
       case "pkaddx": PKED = {}; pkRender(); return;
       case "pkput": { const s = pkl(), k = PKED && PKED.add, b = el.dataset.b; if (!k || !pkFree(s).includes(b)) return; s[k] = b; pkSave(s); PKED = { sel: PKS.find(x => s[x] === b) }; pkRender(); return; }
-      case "pkcol": { const s = pkl(), k = el.dataset.k; s.cols = s.cols.includes(k) ? s.cols.filter(c => c !== k) : [...s.cols, k]; pkSave(s); pkRender(); return; }
+      case "pkcol": { if (PKP && PKP.fi) { const k = el.dataset.k, L = fpCols(); UI.fpc = L.includes(k) ? L.filter(c => c !== k) : [...L, k]; saveUI(); pkRender(); return; } const s = pkl(), k = el.dataset.k; s.cols = s.cols.includes(k) ? s.cols.filter(c => c !== k) : [...s.cols, k]; pkSave(s); pkRender(); return; }
       case "pkautook": {
         const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; const prop = autoTags(e); if (!prop.length) return; busy = true; pkRender();
         (async () => { for (const tag of prop) await setTag([e.id], { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, true); })().then(() => toast(`Étiquette${prop.length > 1 ? "s" : ""} auto posée${prop.length > 1 ? "s" : ""} : ${prop.map(mTag).join(" ")}`)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); });
@@ -237,7 +237,8 @@
       /* fiche : personnalisation sur place (10-fiche.js) */
       case "fedit": FED = {}; break;
       case "fedok": FED = null; break;
-      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; UI.fl = clone(FL0); saveUI(); break;
+      case "sellno": if (FSTAR) { toast("Carte en favori : touche son étoile pour pouvoir la vendre", 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB("Mettre aux enchères") + ", plus bas dans la fiche", 3600); return;
+      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) delete UI.fpc; UI.fl = clone(FL0); saveUI(); break;
       case "febar": { const k = el.dataset.k, f = fl(), g = feGroup(f, k), j = g[g.indexOf(k) + +el.dataset.d]; if (!j) return; const a = f.order.indexOf(k), b = f.order.indexOf(j); [f.order[a], f.order[b]] = [j, k]; flSave(f); break; }
       case "fehide": { const k = el.dataset.k, f = fl(); if (k === "acts") return; if (f.hide.includes(k)) f.hide = f.hide.filter(x => x !== k); else { f.hide.push(k); if (k === "tags" && !f.acts.includes("tags")) { f.acts.push("tags"); toast("Bouton Étiquettes remis dans la barre d'action :\nc'est le seul accès quand leur barre est masquée"); } } FED = {}; flSave(f); break; }
       case "fecol": { const k = el.dataset.k, f = fl(); f.col = f.col.includes(k) ? f.col.filter(x => x !== k) : flCols(f.col.concat(k)); FED = {}; flSave(f); break; }

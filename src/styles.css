@@ -1,6 +1,6 @@
   /* 9 couleurs, pas une de plus : --w-or doré (accent) · --w-fond fond de l'interface et des panneaux ouverts · --w-panneau blocs · --w-bouton boutons · --w-trait bordures · --w-texte texte · --w-doux texte secondaire et légendes · --w-rouge alerte, suppression · --w-vert succès.
      Teintes calculées, jamais choisies à la main : --w-or-14 (fond) et --w-or-35 (bord), idem rouge et vert. Hors palette : raretés, finitions, étiquettes et thèmes du joueur, bleu des favoris, contour multicolore du bouton Étiquettes, blanc sur image et messages. --w-los losange, --w-logo ◈. */
-  #wcx,html[data-wcs],html[data-wcs-fi],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:'WikiUI Titre',Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
+  #wcx,html[data-wcs],html[data-wcs-fi],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:'WikiUI Titre',Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-fleche:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4M11 5l-7 7 7 7'/%3E%3C/svg%3E");--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 92%,transparent);color:var(--w-or);font:700 12px Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--w-or) 33%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -94,6 +94,8 @@
   #wcx .pkp.first>*{animation:wcxin .25s ease}
   #wcx.open .pkp{display:none}
   #wcx .pkp>*{transition:opacity .15s}
+  #wcx .pkp.fi .pkcol{width:58px} /* fiche : la colonne ne déborde pas sur la carte, son étoile reste touchable */
+  #wcx .pkp.fi .pkcol .ft{max-width:50px}
   #wcx .pkp.cache>*{opacity:0;visibility:hidden;pointer-events:none}
   @keyframes wcxin{from{opacity:0;transform:translateY(-8px)}}
   /* colonnes et boutons : haut, bas et côtés posés par pkGeom() d'après la page du site ; data-w = côté à l'écran */
@@ -1085,12 +1087,25 @@
   html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=mk]{display:none}
   html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=det]{font-size:0}
   html[data-wcs-fi] [data-wcs-f=panel]:not([data-wcs-fc]) [data-wcs-f=det]::before{content:"‹  Carte";font-size:12px}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-pose][data-wcs-pose][data-wcs-pose][data-wcs-pose]{position:absolute;inset:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);margin:0;padding:0;z-index:50;opacity:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-pose][data-wcs-pose][data-wcs-pose][data-wcs-pose]{position:absolute;inset:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);min-width:0;max-width:var(--pw);margin:0;padding:0;z-index:50;opacity:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-pose][data-wcs-pose]>button{width:100%;height:100%;opacity:0}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has([data-wcs-pose]){overflow:visible;z-index:3}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:has([data-wcs-pose])>:not(.wcx-in,[data-wcs-pose]){pointer-events:none}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt{margin-right:0}
-  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fm] [data-wcs-card]:has(>[data-wcs-pose] button) .trt>.st{display:inline-flex}
+  html[data-wcs-fi] [data-wcs-f=panel][data-wcs-ed]>[data-wcs-f=x]{visibility:hidden} /* pendant la personnalisation, il couvrirait nos pastilles */
+  html[data-wcs-fi] [data-wcs-f=panel]{overflow-x:hidden} /* jamais de défilement de côté */
+  #wcx .facts .sell{color:var(--w-or);background:var(--w-or-14);border:1px solid var(--w-or-35)}
+  #wcx.wcx-fi .facts .sell[data-no]{opacity:.4}
+  #wcx .pkcol .fok{align-self:center;margin:0;padding:0 7px;height:22px;font-size:11px}
+  /* téléphone : le vrai bouton Fermer du site, fixe en bas côté pouce ; la fiche devient une grille où il occupe toute la hauteur du contenu, sinon il ne collerait pas en bas (sticky) quand on fait défiler */
+  @media (max-width:767px){
+    html[data-wcs-fi] [data-wcs-f=panel]{display:grid;grid-template:repeat(7,auto) minmax(58px,1fr)/minmax(0,1fr) 0;gap:0}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-lf]{grid-template-columns:0 minmax(0,1fr)}
+    html[data-wcs-fi] [data-wcs-f=panel]>*{grid-column:1;min-width:0}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-lf]>*{grid-column:2}
+    html[data-wcs-fi] [data-wcs-f=panel]>.absolute:not([data-wcs-f=x]){grid-column:auto}
+    html[data-wcs-fi] [data-wcs-f=panel]>[data-wcs-f=x]{position:sticky;inset:auto;bottom:calc(6px + env(safe-area-inset-bottom));grid-area:1/2/-1/3;align-self:end;justify-self:end;margin:0 -10px 0 0;width:52px;height:52px;z-index:60;display:flex;align-items:center;justify-content:center;border-radius:var(--w-r-act);background:var(--w-bouton);color:var(--w-texte);box-shadow:inset 0 0 0 1px var(--w-trait),var(--w-ombre)}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-lf]>[data-wcs-f=x]{grid-column:1;justify-self:start;margin:0 0 0 -10px}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc]>[data-wcs-f=x]>*{display:none}
+    html[data-wcs-fi] [data-wcs-f=panel][data-wcs-fc]>[data-wcs-f=x]::before{content:"";width:22px;height:22px;background:currentColor;-webkit-mask:var(--w-fleche) center/contain no-repeat;mask:var(--w-fleche) center/contain no-repeat}
+  }
   html[data-wcs=collection] main [data-wcs-el=wish]{height:28px;opacity:1}
   .wcx-in>.wam{position:absolute;left:6%;max-width:88%;bottom:21%;display:flex;align-items:center;gap:3px;padding:2px 7px 2px 5px;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 88%,transparent);color:var(--w-texte);font:600 10px/14px Inter,sans-serif}
   .wcx-in>.wam>svg{flex:none}

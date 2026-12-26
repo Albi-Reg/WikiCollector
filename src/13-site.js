@@ -133,18 +133,18 @@
   let WCSF = null;
   const fichePanel = () => { if (UI.off) return null; const t = document.querySelector('.sheet-panel [role="tablist"][aria-label="Vue de la carte"]'); return t && t.closest(".sheet-panel"); };
   /* Fiche d'une de MES cartes (0.47) : nos barres (ficheBars, même agencement que la fiche de WikiUI) dans FBAR, ajoutée à la fin de la fiche du site et rangée sous la carte par le CSS (order).
-     Marché et l'étoile : le VRAI bouton du site est posé, invisible, sur notre ₩ et notre ★ ; c'est toujours lui que le doigt touche. Sur ₩, un toucher court est gardé pour nous (prix), un appui long passe au site (onglet Marché). */
+     Marché et Mettre aux enchères : le VRAI bouton du site est posé, invisible, sur les nôtres ; c'est toujours lui que le doigt touche. L'étoile reste celle du site, sur la carte. Sur ₩, un toucher court est gardé pour nous (prix), un appui long passe au site (onglet Marché). */
   let FBAR = null, FSTAR = null; // FSTAR : l'étoile telle que le site la montre
   function ficheBarre() {
     const e = PKP && PKP.fi && pkCard(), w = e && PKP.fi.parentNode && PKP.fi.parentNode.parentNode; if (!w || !WCSF) return ficheBarreOff();
     if (!FBAR) { FBAR = document.createElement("div"); for (const [n, f, o] of HOSTL) FBAR.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) FBAR.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
-    const B = ficheBars(FSTAR == null || FSTAR === !!e.starred ? e : Object.assign({}, e, { starred: FSTAR }), { pm: false, last: false }), K = B.f.order.filter(k => k !== "tags"), h = K.map(k => B.f.hide.includes(k) ? B.ed ? B.off(k) : "" : B.bar(k)).join("").replace(/ data-long="sellsite"/g, "").replace(/data-a="tagsheet"/g, 'data-a="pkall"').replace(/data-a="thsheet"/g, 'data-a="pkth"');
+    const B = ficheBars(FSTAR == null || FSTAR === !!e.starred ? e : Object.assign({}, e, { starred: FSTAR }), { pm: false, last: false, site: true }), K = B.f.order.filter(k => k !== "tags"), h = K.map(k => B.f.hide.includes(k) ? B.ed ? B.off(k) : "" : B.bar(k)).join("").replace(/ data-long="sellsite"/g, "").replace(/data-a="sellsite"/g, `data-a="sellno"${FSTAR ? ' data-no="1"' : ""}`).replace(/data-a="tagsheet"/g, 'data-a="pkall"').replace(/data-a="thsheet"/g, 'data-a="pkth"');
     FBAR.className = "wcx-in wcx-fi" + (lefty() ? " lefty" : "");
     if (FBAR._h !== h) { const s = FBAR.querySelector(".strip"), x = s ? s.scrollLeft : 0; FBAR._h = h; FBAR.innerHTML = h; const n = FBAR.querySelector(".strip"); if (n) n.scrollLeft = x; }
     if (FBAR.parentNode !== w) w.appendChild(FBAR);
-    WCSF.toggleAttribute("data-wcs-fm", true); ficheCale();
+    WCSF.toggleAttribute("data-wcs-fm", true); WCSF.toggleAttribute("data-wcs-ed", !!FED); if (WCSF.scrollLeft) WCSF.scrollLeft = 0; ficheCale();
   }
-  function ficheBarreOff() { if (FBAR) { FBAR.remove(); FBAR._h = null; } for (const p of document.querySelectorAll("[data-wcs-fm]")) { p.removeAttribute("data-wcs-fm"); p.removeAttribute("data-wcs-mk"); } for (const x of document.querySelectorAll("[data-wcs-pose]")) { x.removeAttribute("data-wcs-pose"); x.style.removeProperty("--px"); x.style.removeProperty("--py"); x.style.removeProperty("--pw"); x.style.removeProperty("--ph"); } }
+  function ficheBarreOff() { if (FBAR) { FBAR.remove(); FBAR._h = null; } for (const p of document.querySelectorAll("[data-wcs-fm]")) { for (const k of ["fm", "mk", "vb", "ed"]) p.removeAttribute("data-wcs-" + k); } for (const x of document.querySelectorAll("[data-wcs-pose]")) { x.removeAttribute("data-wcs-pose"); x.style.removeProperty("--px"); x.style.removeProperty("--py"); x.style.removeProperty("--pw"); x.style.removeProperty("--ph"); } }
   /* pose les vrais boutons du site sur les nôtres (position mesurée, rien n'est déplacé dans la page) */
   function ficheCale() {
     const p = WCSF; if (!p || !FBAR) return; const lib = !FED && !p.hasAttribute("data-wcs-mk");
@@ -152,7 +152,7 @@
       if (!el.hasAttribute("data-wcs-pose")) el.setAttribute("data-wcs-pose", ""); const q = el.offsetParent; if (!q) return false; const a = q.getBoundingClientRect(), r = on.getBoundingClientRect(), S = { "--px": r.left - a.left - q.clientLeft + q.scrollLeft, "--py": r.top - a.top - q.clientTop + q.scrollTop, "--pw": r.width, "--ph": r.height };
       for (const k in S) { const v = Math.round(S[k]) + "px"; if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); } return true; };
     pose(p.querySelector("[data-wcs-f=mk]"), lib && FBAR.querySelector(".facts .pw"));
-    const s = [...p.querySelectorAll('[data-wcs-card] button[aria-label*="favoris"]')].find(x => !x.closest(".wcx-in")); pose(s && s.parentNode, !FED && FBAR.querySelector(".facts .star"));
+    pose(p.querySelector("[data-wcs-f=sell]"), !FED && !p.hasAttribute("data-wcs-vb") && FBAR.querySelector(".facts .sell"));
   }
   { let t0 = 0, lt = 0, lg = false; const mk = ev => { const x = ev.target.closest && ev.target.closest("[data-wcs-f=mk][data-wcs-pose]"); return x && FBAR ? x : null; }, nous = () => FBAR && FBAR.querySelector(".facts .pw");
     document.addEventListener("pointerdown", ev => { clearTimeout(lt); lg = false; if (!mk(ev)) return; t0 = Date.now(); lt = setTimeout(() => { lg = true; haptic(); const b = nous(); if (b) b.classList.add("lp"); }, 550); }, true);
@@ -164,14 +164,14 @@
     if (!WCSF) return; const p = WCSF; ficheBarreOff(); WCSF = null; document.documentElement.removeAttribute("data-wcs-fi");
     for (const x of p.querySelectorAll(".wcx-in")) { delete x.parentNode._wcs; x.parentNode.removeAttribute("data-wcs-card"); x.remove(); }
     for (const x of [p, ...p.querySelectorAll("[data-wcs-f]")]) x.removeAttribute("data-wcs-f");
-    p.removeAttribute("data-wcs-fc"); pkFiche(null);
+    p.removeAttribute("data-wcs-fc"); p.removeAttribute("data-wcs-lf"); pkFiche(null);
   }
   function ficheScan(full) {
     const p = fichePanel(); if (WCSF && WCSF !== p) ficheOff(); if (!p) return;
     WCSF = p; if (!document.getElementById("wcx-site")) siteStyle(); if (full) WCSix = null;
     const de = document.documentElement, m = (el, v) => { if (el && el.getAttribute("data-wcs-f") !== v) el.setAttribute("data-wcs-f", v); }; if (!de.hasAttribute("data-wcs-fi")) de.setAttribute("data-wcs-fi", "");
     const T = p.querySelector('[role="tablist"]'); m(p, "panel"); m(T, "tabs"); for (const b of T.children) { const k = { Cadre: "cadre", "Marché": "mk", "Détails": "det" }[b.textContent.trim()]; if (k) m(b, k); } m(p.querySelector(':scope>button[aria-label="Fermer"]'), "x");
-    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); p.toggleAttribute("data-wcs-fc", !!el);
+    const h = [...p.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = h && h.closest('[class*="glow-"]'); p.toggleAttribute("data-wcs-fc", !!el); p.toggleAttribute("data-wcs-lf", lefty());
     if (!el) { ficheBarreOff(); return pkFiche(null); } // onglet Marché : le site retire la carte
     m(el.parentNode, "carte"); const s = siteRead(el), mine = !!s && s.star != null, e = mine && siteEntry(s), o = e && e.id && DB[e.id]; // pas de bouton favori : carte d'un autre joueur
     if (o && !!o.starred !== s.star && !all().some(x => x.id !== o.id && dkey(x) === dkey(o))) { o.starred = s.star; saveCards(); } // l'étoile vient d'être touchée sur le site
@@ -188,6 +188,11 @@
       const i = p.querySelector('input[placeholder^="Ajouter une étiquette"]'), T = p.querySelector("h2"); let b = i; while (b && b.parentElement && b.parentElement !== p && !(T && b.parentElement.contains(T)) && !(q && b.parentElement.contains(q)) && !(a && b.parentElement.contains(a)) && !(FBAR && b.parentElement.contains(FBAR)) && !non.test(tx(b.parentElement))) b = b.parentElement; if (b) { M.set(b, "vu"); const t = b.previousElementSibling; if (t && /^étiquettes$/i.test(tx(t))) M.set(t, "vu"); }
       const c = o.card.category && F.find(x => !x.children.length && tx(x) === o.card.category); if (c) M.set(c, "vu");
     }
+    if (o) { // boutons du site : Mettre aux enchères (posé sur le nôtre), Défausser (doublon de ♲)
+      const A = fl().acts, B = [...p.querySelectorAll("button")].filter(x => !x.closest(".wcx-in,[data-wcs-card]")), v = B.find(x => /^Mettre aux enchères$/.test(tx(x))), d = B.find(x => /^Défausser\b/.test(tx(x)));
+      if (v && (A.includes("star") || A.includes("sell"))) M.set(v, "sell"); if (d && A.includes("rcy")) M.set(d, "vu");
+    }
+    for (const x of p.querySelectorAll("[data-wcs-f=sell]")) if (!M.has(x)) { x.removeAttribute("data-wcs-f"); x.removeAttribute("data-wcs-pose"); }
     for (const x of p.querySelectorAll("[data-wcs-f=vu]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
     for (const [x, k] of M) m(x, k);
   }

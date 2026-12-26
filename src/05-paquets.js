@@ -78,6 +78,8 @@
     o.cols = ["l", "r"].filter(c => (s.cols || []).includes(c)); if (!o.cols.length) o.cols = ["r"];
     return o;
   }
+  /* colonnes d'étiquettes de la fiche du site : réglées à part de celles des paquets, chacune se masque (les deux aussi) */
+  const fpCols = () => Array.isArray(UI.fpc) ? ["l", "r"].filter(c => UI.fpc.includes(c)) : pkl().cols;
   const pkSave = s => { UI.pkl = s; saveUI(); };
   const pkFree = s => agLibres(s, PKS, PKB); // boutons encore disponibles
   const pkCard = () => PKP && DB[PKP.ids[PKP.i]] || null;
@@ -115,15 +117,16 @@
   }
   function pkHTML() {
     const e = pkCard(); if (!e) return "";
-    const s = pkl(), ed = !!PKED, lf = lefty(); if (PKP.fi) { const A = fl().acts; for (const k of PKS) if (s[k] && s[k] !== "auto" && !((s[k] === "tags" || s[k] === "themes") && !A.includes(s[k]))) s[k] = null; if (!A.includes("tags") && !PKS.some(k => s[k] === "tags")) s[PKS.find(k => k === "ro" && !s[k] || k === "ru" && !s[k]) || "ro"] = "tags"; } // fiche : ce qui est déjà dans la barre d'action n'est pas répété
+    const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; if (fi) { for (const k of PKS) s[k] = null; s.cols = fpCols(); } // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
     const hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
     const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
+    const okb = fi && pp.L.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
     const main = s.cols.includes("r") ? "r" : "l"; // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
-    const cols = (ed ? ["r", "l"] : s.cols).map(c => {
-      const on = s.cols.includes(c), sd = side(c), tg = ed ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && s.cols.length < 2 ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>` : "";
+    const cols = (edc ? ["r", "l"] : s.cols).map(c => {
+      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && s.cols.length < 2 && !fi ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>` : "";
       if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
-      return `<div class="pkbg${ed ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main ? " main" : ""}" data-w="${sd}" ${ed ? "inert" : ""}>${c === main ? ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
+      return `<div class="pkbg${edc ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main ? " main" : ""}" data-w="${sd}" ${edc ? "inert" : ""}>${c === main ? okb + ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
     }).join("");
     const cell = k => {
       const b = s[k], at = `data-k="${k}"`; if (!ed) return b ? pkBtn(b, e, at) : "";
@@ -203,24 +206,18 @@
     }
     pkSplit(p);
   }
-  /* dans une fiche : colonnes le long de la carte, boutons à partir du bas de la carte. Téléphone : aux bords de l'écran ; ordinateur : de chaque côté de la fenêtre.
+  /* dans une fiche : deux colonnes identiques le long de la carte. Téléphone : aux bords de l'écran ; ordinateur : de chaque côté de la fenêtre.
      Le panneau s'efface dès qu'on fait défiler la fiche, ou si une autre fenêtre du site passe devant : il ne couvre jamais un texte ni un bouton du site */
   function pkGeomF(p) {
-    const z = PKP.fi.closest(".sheet-panel"), r = PKP.fi.getBoundingClientRect(), W = innerWidth, B = 44, G = 10, X = 6; if (!z || !r.height) { p.classList.add("cache"); return; }
+    const z = PKP.fi.closest(".sheet-panel"), r = PKP.fi.getBoundingClientRect(), W = innerWidth; if (!z || !r.height) { p.classList.add("cache"); return; }
     const q = z.getBoundingClientRect(), out = W >= 768, xl = out ? Math.max(0, q.left - 60) : 0, xr = out ? Math.min(W, q.right + 60) : W;
     let sc = 0; for (let n = PKP.fi.parentElement; n && n !== document.body; n = n.parentElement) sc += n.scrollTop; // fiche défilée
     const f = !PKP.tag && !PKP.th && !PKED && document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 4, Math.max(4, r.top + r.height / 2)));
     p.classList.toggle("cache", !PKP.tag && !PKP.th && (sc > 12 || !!f && !z.contains(f) && !root.contains(f)));
-    const S = [...z.querySelectorAll("button,a,[role=button]")].filter(b => !PKP.fi.contains(b)).map(b => b.getBoundingClientRect()).filter(b => b.width > 7 && b.height > 7), cy = r.bottom - B / 2, lf = lefty(), sd = k => (k[0] === "r") !== lf ? "r" : "l", U = { l: 0, r: 0 };
-    const hit = (l, t, w) => S.some(b => b.left < l + w + 3 && b.right > l - 3 && b.top < t + B + 3 && b.bottom > t - 3);
-    for (const c of ["l", "r"]) { let n = 0; for (const el of [...p.querySelectorAll(":scope>[data-k]:not(.pst)")].filter(x => /^[lr][ou]$/.test(x.dataset.k) && sd(x.dataset.k) === c).sort((a, b) => a.dataset.k[1] < b.dataset.k[1] ? -1 : 1)) {
-      const w = el.offsetWidth, l = c === "l" ? xl + X : xr - X - w;
-      while (n < 5 && hit(l, cy - (B + G) * n - B / 2, w)) n++;
-      el.style.left = Math.round(l) + "px"; el.style.top = Math.round(cy - (B + G) * n - B / 2) + "px"; U[c] = n; n++;
-    } }
+    const a = Math.max(r.top, 50), b = r.bottom; // les deux colonnes sont identiques : toute la hauteur de la carte
     for (const c of ["l", "r"]) for (const el of p.querySelectorAll(`[data-w="${c}"]`)) {
-      const has = [...p.querySelectorAll(':scope>[data-k]:not(.pst)')].some(x => sd(x.dataset.k) === c && x.offsetWidth), x0 = c === "l" ? xl + 5 : xr - 53, xx = z.querySelector("[data-wcs-f=x]"), xb = xx && xx.getBoundingClientRect(), a = Math.max(r.top, 50, xb && xb.left < x0 + 48 && xb.right > x0 ? xb.bottom + 8 : 0), b = has ? Math.min(r.bottom, cy - (B + G) * U[c] - B / 2 - G) : r.bottom, o = el.classList.contains("pkc") ? 14 : 5; if (out) el.style[c === "l" ? "left" : "right"] = (c === "l" ? xl : W - xr) + o + "px";
-      if (el.classList.contains("pkc")) el.style.top = Math.round((a + b) / 2 - 15) + "px"; else { el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
+      const k = el.classList.contains("pkc"); if (out) el.style[c === "l" ? "left" : "right"] = (c === "l" ? xl : W - xr) + (k ? 14 : 5) + "px";
+      if (k) el.style.top = Math.round((a + b) / 2 - 15) + "px"; else { el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
     pkSplit(p);
   }
@@ -231,5 +228,5 @@
     if (!PKP || !PKP.seen || UI.off) { if (p) p.remove(); PKED = null; fabX(); return; }
     if (!p) { p = document.createElement("div"); p.className = "pkp first"; root.appendChild(p); setTimeout(() => p.classList.remove("first"), 400); } // animation seulement à l'apparition
     const Y = {}; for (const c of p.querySelectorAll(".pkcol")) Y[c.dataset.w] = c.scrollTop;
-    p.innerHTML = pkHTML(); if (PKP.fi) ficheBarre(); pkGeom(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; fabX();
+    p.classList.toggle("fi", !!PKP.fi); p.innerHTML = pkHTML(); if (PKP.fi) ficheBarre(); pkGeom(); if (!PKP.jump) for (const c of p.querySelectorAll(".pkcol")) c.scrollTop = Y[c.dataset.w] || 0; PKP.jump = false; fabX();
   }
