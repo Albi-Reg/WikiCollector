@@ -18,8 +18,8 @@
   function act0(a, el) {
     let v = cur();
     switch (a) {
-      case "open": UI.open = true; saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && (saleDue() || Date.now() - (META.syncedAt || 0) > 15 * 60e3)) setTimeout(() => sync(false), 600); break;
-      case "close": UI.open = false; ficheId = null; sheet = null; actSheet = null; saleSheet = false; designOpen = false; saveUI(); break;
+      case "open": UI.open = true; try { sessionStorage.setItem("wcx:coll", "1"); } catch (_) {} saveUI(); if (dbReady && !all().length) setTimeout(() => sync(true), 300); else if (dbReady && (saleDue() || Date.now() - (META.syncedAt || 0) > 15 * 60e3)) setTimeout(() => sync(false), 600); break;
+      case "close": UI.open = false; try { sessionStorage.removeItem("wcx:coll"); } catch (_) {} ficheId = null; sheet = null; actSheet = null; saleSheet = false; designOpen = false; saveUI(); break;
       case "sync": hintOnce("sync"); sync(false); return;
       case "fullsync": sheet = null; sync(true); return;
       case "sales": saleSheet = true; break;
@@ -251,10 +251,6 @@
       case "feadd": FED = { add: el.dataset.k }; break;
       case "feaddx": FED = {}; break;
       case "feput": { const k = FED && FED.add, b = el.dataset.b, f = fl(); if (!k || !FLB[k][b] || f[k].includes(b)) return; f[k].push(b); FED = { sel: k + "|" + b }; flSave(f); break; }
-      case "blur": UI.blur = el.dataset.v === "1"; saveUI(); BLURW = null; break;
-      case "bluradd": { const i = $R(".nblur"), w = (i && i.value || "").trim(); if (!w) return; if ((UI.blurw || []).some(x => norm(x) === norm(w))) { toast(`${mB(w)} est déjà dans la liste`); return; } const n0 = blurN(); UI.blurw = [...(UI.blurw || []), w]; UI.blur = true; saveUI(); BLURW = null; blurToast(w, true, n0); break; }
-      case "blurdel": { const w = (UI.blurw || [])[+el.dataset.k], n0 = blurN(); if (w == null) return; UI.blurw = UI.blurw.filter((_, k) => k !== +el.dataset.k); saveUI(); BLURW = null; blurToast(w, false, n0); break; }
-      case "reveal": REVEAL.add(el.dataset.id); break;
       case "newtag": { const i = $R(".ntag"), name = (i && i.value || "").trim(); if (!name) return; if (allTagsUse().some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("Cette étiquette existe déjà."); return; } createTag(name).then(t => { if (t) { UI.tagmine = [...(UI.tagmine || []), t.id]; saveUI(); toast(`Étiquette créée : ${mTag(t)}`); } }).catch(err => toast(err.message, 0, err)).finally(render); return; }
       case "fontall": UI.fontAll = !UI.fontAll; saveUI(); fontPreset(); fontLooks("Ma police"); break;
       case "fontdel": if (!confirm(`Supprimer cette police ?\n\n${FONT}`)) return; FONT = null; idbSet("font", null).catch(() => {}); delete TPRE["Ma police"]; fontLooks("Actuel"); break;
@@ -267,7 +263,6 @@
       case "amiopen": amiAct(a, el.dataset.v); /* puis le Profil, ✕ revient à l'échange */
       case "openprof": SMP = {}; UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
       case "wvset": case "wvrev": case "wvg": case "wvre": case "wvpan": case "wvqo": case "wvsale": case "wvq": case "wvf": case "wval": wvAct(a, el); return;
-      case "colsite": UI.colsite = el.dataset.v === "1"; saveUI(); break;
       case "siteacts": document.documentElement.toggleAttribute("data-wcs-sa"); siteScan(); return;
       case "sitedock": if (dockQ()) { dockQset(false); return; } alSet(false); if (document.documentElement.hasAttribute("data-wcs-ow")) { wvAct("wvpan", el); return; } dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
       case "wishre": wishRead(el.dataset.v); return;

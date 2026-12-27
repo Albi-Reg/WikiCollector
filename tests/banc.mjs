@@ -21,7 +21,7 @@ const appuiLong = (p, sel) => p.locator(sel).first().evaluate(el => new Promise(
 const choisir = (p, sel, val) => p.locator(sel).first().evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, val);
 const ouvrirProfil = async p => { await p.evaluate(() => { const b = document.createElement("button"); b.dataset.a = "openprof"; document.querySelector("#wcx .fabs").appendChild(b); b.click(); b.remove(); }); await p.waitForSelector("#wcx .prof", { timeout: 8000 }); await pause(p, 700); };
 const ouvrirFiche = async (p, n = 0) => { await ouvrirCollection(p); await p.locator('#wcx [data-a="fiche"]').nth(n).evaluate(el => el.click()); await pause(p, 600); };
-async function ouvrirCollection(p) { await clic(p, 'nav a[href="/collection"]'); await p.waitForSelector("#wcx .tile", { timeout: 8000 }); await pause(p, 900); }
+async function ouvrirCollection(p) { await p.locator('nav a[href="/collection"]').evaluate(async e => { e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await new Promise(r => setTimeout(r, 700)); e.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); e.click(); }); await p.waitForSelector("#wcx .tile", { timeout: 8000 }); await pause(p, 900); }
 
 // chaque écran : réglages enregistrés au départ (localStorage wcx:…), page de départ, puis gestes dans la surcouche
 const SCENES = {

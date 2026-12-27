@@ -59,6 +59,7 @@ const PACK = {
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 export async function installMaquette(ctx) {
+  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("wcx:essai")) { sessionStorage.setItem("wcx:essai", "1"); sessionStorage.setItem("wcx:coll", "1"); } } catch (_) {} }); // les essais ouvrent Ma collection d'office (0.51.1)
   await ctx.route(/^https:\/\/img\.test\//, r => r.fulfill({ contentType: "image/svg+xml", body: svg(+(/c(\d+)/.exec(r.request().url()) || [0, 0])[1]) }));
   await ctx.route(/supabase\.co\//, r => {
     const u = r.request().url();

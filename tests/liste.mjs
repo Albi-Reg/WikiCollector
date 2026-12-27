@@ -13,7 +13,7 @@ async function ouvrir(script, vue) {
   await ctx.addInitScript(v => { if (localStorage.getItem("wcx:views")) return; localStorage.setItem("wcx:ui", JSON.stringify({ view: "tous", open: false, hints: { selmode: 1, sheet: 1, sync: 1 } })); localStorage.setItem("wcx:views", JSON.stringify([Object.assign({ id: "tous", name: "Toutes", group: "none", sort: "recent", rar: [], tags: [], fav: false, priced: false, cols: 4, q: "", img: "all", per: 2500 }, v)])); }, vue || {});
   await ctx.addInitScript(fs.readFileSync(script, "utf8"));
   const p = await ctx.newPage(); p.err = []; p.on("pageerror", e => p.err.push(String(e))); await p.clock.setFixedTime(NOW);
-  await p.goto("https://www.wiki-masters.com/"); await p.locator('nav a[href="/collection"]').evaluate(e => e.click());
+  await p.goto("https://www.wiki-masters.com/"); await p.locator('nav a[href="/collection"]').evaluate(async e => { e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await new Promise(r => setTimeout(r, 700)); e.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); e.click(); });
   await p.waitForSelector("#wcx .tile, #wcx .gh", { timeout: 30000 }); await p.waitForFunction(n => /\/ /.test(document.querySelector("#wcx .tt small").textContent) && +document.querySelector("#wcx .tt small").textContent.split("/")[1].replace(/\D/g, "") === n, N, { timeout: 60000 }); await p.waitForTimeout(1200); return p;
 }
 const lire = p => p.evaluate(() => { // chaque vignette est-elle là où la liste complète la placerait, et l'écran est-il rempli ?

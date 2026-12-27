@@ -13,7 +13,7 @@ const w = (n = 250) => p.waitForTimeout(n), clic = async (s, n = 0) => { await p
 const champ = async (s, v, ev = "change") => { await p.locator("#wcx " + s).first().evaluate((e, [v, ev]) => { e.value = v; e.dispatchEvent(new Event(ev, { bubbles: true })); }, [v, ev]); await w(); };
 const design = () => p.evaluate(() => JSON.parse(localStorage.getItem("wcx:design"))), fin = async id => (await design()).fins.find(f => f.id === id);
 const profil = async () => { await p.evaluate(() => { const b = document.createElement("button"); b.dataset.a = "openprof"; document.querySelector("#wcx .fabs").appendChild(b); b.click(); b.remove(); }); await p.waitForSelector("#wcx .ced"); await w(600); await p.locator("#wcx .ced").evaluate(e => e.scrollIntoView({ block: "start" })); await w(); };
-const coll = async () => { await p.locator('nav a[href="/collection"]').evaluate(e => e.click()); await p.waitForSelector("#wcx .tile"); await w(500); };
+const coll = async () => { await p.locator('nav a[href="/collection"]').evaluate(async e => { e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await new Promise(r => setTimeout(r, 700)); e.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); e.click(); }); await p.waitForSelector("#wcx .tile"); await w(500); };
 const cls = titre => p.evaluate(t => { const x = [...document.querySelectorAll("#wcx .tile")].find(x => x.querySelector(".nm").textContent === t); return [...x.querySelector(".cd").classList].filter(c => c.startsWith("f-")).join(); }, titre);
 const tuiles = () => p.evaluate(() => [...document.querySelectorAll("#wcx .tile .cd")].map(c => [...c.classList].find(x => x.startsWith("f-"))));
 await p.goto("https://www.wiki-masters.com/"); await w(500); await coll();

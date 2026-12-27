@@ -106,14 +106,14 @@
     on("pointerleave", ev => { const c = root.querySelector(".fcard .cd"); if (c) c.style.transform = ""; }, true);
     render();
   }
-  /* bouton « Collection » de la barre WikiMasters : toucher = collection WikiUI, appui long = page du site.
+  /* bouton « Collection » de la barre WikiMasters : toucher = la page du site, comme toujours ; appui long = Ma collection de WikiUI, gardée pour comparer et dépanner (0.51.1).
      Seuls nos propres écouteurs : on n'appuie jamais à la place du joueur. */
   (() => {
     let t = null, lp = false, sx = 0, sy = 0;
     const link = x => { const a = x && x.closest && x.closest("a[href]"); if (!a || (root && root.contains(a))) return null; try { return /^\/collection\/?$/.test(new URL(a.href, location.href).pathname) ? a : null; } catch (e) { return null; } };
-    document.addEventListener("pointerdown", ev => { if (UI.off) return; const a = link(ev.target); if (!a) return; lp = false; sx = ev.clientX; sy = ev.clientY; clearTimeout(t); t = setTimeout(() => { lp = true; haptic(); if (UI.colsite) { designOpen = false; PROFX = false; act("open"); } else location.assign(a.href); }, 550); }, true); // UI.colsite : le bouton ouvre la Collection de WikiMasters, l'appui long Ma collection
+    document.addEventListener("pointerdown", ev => { if (UI.off) return; const a = link(ev.target); if (!a) return; lp = false; sx = ev.clientX; sy = ev.clientY; clearTimeout(t); t = setTimeout(() => { lp = true; haptic(); designOpen = false; PROFX = false; act("open"); }, 550); }, true);
     ["pointerup", "pointercancel", "pointermove"].forEach(n => document.addEventListener(n, ev => { if (n === "pointermove" && (ev.clientX - sx) ** 2 + (ev.clientY - sy) ** 2 < 100) return; clearTimeout(t); }, true));
-    document.addEventListener("click", ev => { if (UI.off) return; const a = link(ev.target); if (!a || UI.colsite && !lp) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (lp) { lp = false; return; } designOpen = false; PROFX = false; act("open"); }, true);
+    document.addEventListener("click", ev => { if (!lp || !link(ev.target)) return; lp = false; ev.preventDefault(); ev.stopImmediatePropagation(); }, true);
     document.addEventListener("contextmenu", ev => { if (!UI.off && link(ev.target)) ev.preventDefault(); }, true);
     const st = document.createElement("style"); st.textContent = 'a[href="/collection"],a[href$="/collection"]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}'; const put = () => (document.head || document.documentElement).appendChild(st); if (document.head) put(); else document.addEventListener("DOMContentLoaded", put);
   })();

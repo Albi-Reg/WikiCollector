@@ -19,7 +19,7 @@ async function ouvrir(ls = {}, cap = 1000) {
   const p = await ctx.newPage(); p.S = S; p.err = []; p.on("pageerror", e => p.err.push(String(e))); p.on("dialog", d => d.accept()); await p.clock.setFixedTime(NOW);
   await p.goto("https://www.wiki-masters.com/"); await p.waitForTimeout(500); await coll(p); await p.waitForTimeout(1200); return p;
 }
-const coll = async p => { await p.locator('nav a[href="/collection"]').evaluate(e => e.click()); await p.waitForSelector("#wcx .tile"); await p.waitForTimeout(400); };
+const coll = async p => { await p.locator('nav a[href="/collection"]').evaluate(async e => { e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await new Promise(r => setTimeout(r, 700)); e.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); e.click(); }); await p.waitForSelector("#wcx .tile"); await p.waitForTimeout(400); };
 const clic = async (p, s, t = 300) => { await p.locator("#wcx " + s).first().evaluate(e => e.click()); await p.waitForTimeout(t); };
 const synchro = async (p, full) => { await p.evaluate(f => { const b = document.createElement("button"); b.dataset.a = f ? "fullsync" : "sync"; document.querySelector("#wcx .toast").after(b); b.click(); b.remove(); }, full); await p.waitForTimeout(1600); return p.locator("#wcx .toast").innerText(); };
 const la = (p, id) => p.locator(`#wcx .body .tile[data-id="${id}"]`).count(), total = async p => +(await p.locator("#wcx .tt small").textContent()).split("/")[1].replace(/\D.*$/, "").trim() || +(/\/ (\d+)/.exec(await p.locator("#wcx .tt small").textContent())[1]);
