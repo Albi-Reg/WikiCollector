@@ -159,6 +159,7 @@
     star: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>',
     staro: ico('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'),
     recy: ico('<path d="M7.5 9.5L10 5.2a2.3 2.3 0 0 1 4 0l1.2 2"/><path d="M16.8 5.6l-1.6 1.6-2.2-.6"/><path d="M18.3 12.5l2.1 3.7a2.3 2.3 0 0 1-2 3.4h-2.6"/><path d="M17.3 21.2l-1.5-1.6.6-2.2"/><path d="M9 19.6H5.6a2.3 2.3 0 0 1-2-3.4l1.4-2.4"/><path d="M3.5 13.4l2.2-.3 1.1 2"/>'),
+    x: ico('<path d="M6 6l12 12M18 6 6 18"/>', 20), menu: ico('<path d="M4 7h16M4 12h16M4 17h16"/>', 20), sel: ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>', 20), undo: ico('<path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/><path d="M8 5 4 9l4 4"/>', 14),
     unsel: ico('<circle cx="12" cy="12" r="8.5"/>'),
     qx: ico('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>'),
     globe: ico('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>', 22),
@@ -218,7 +219,7 @@
       <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="${tcol(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${esc(t.name)}</button>`).join("")}
       ${f && !list.some(t => t.name.toLowerCase() === f) ? `<button class="chip add" data-a="tagnew">＋ Créer ${esc(tagSheet.q)}</button>` : ""}</div>
       ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
-      <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="btn" data-a="tagx">Terminé</button></div></div>`;
+      <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="ic" data-a="tagx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
   /* fenêtre « Thèmes » de la carte : ajouter un mot-clé de la carte à un thème, sans passer par les Réglages */
   let thSheet = null;
@@ -235,7 +236,7 @@
   const tagPill = (t, cl) => { const [ic, lb] = tagFace(t.name || ""); return `<span class="mtg${cl || ""}" style="--c:${esc(t.color || "#888")}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}${lb ? `<span>${esc(lb)}</span>` : ""}</span>`; };
   const mTheme = (t, a, prop) => mref(`<span class="mtg th${a ? " tt2" : ""}" style="--c:${esc(t.color || "#888")}"><i>${esc(t.emo || "◆")}</i><span>${esc(t.name)}</span>${a ? `<em>&gt;</em>${tagPill(a, prop ? " prop" : "")}` : ""}</span>`);
   /* nom d'une carte (ou autre nom propre) en gras, tronqué ; montant dans la pilule des prix. Jamais de guillemets ni de coche dans un texte */
-  const mB = s => mref(`<b class="mn">${esc(s)}</b>`), mCard = e => mB(e.card.wikipedia_title), mW = n => mref(`<span class="mw">${nf(n)} W</span>`);
+  const mB = s => mref(`<b class="mn">${esc(s)}</b>`), mCard = e => mB(e.card.wikipedia_title), mW = n => mref(n == null ? '<span class="mw" role="img" aria-label="aucune vente récente">— W</span>' : `<span class="mw">${nf(n)} W</span>`);
   /* règle (Gabriel, 26/12) : dans un éditeur, enregistrer, créer, renommer ou supprimer donne toujours un message court */
   const nCart = n => nf(n) + " carte" + (n > 1 ? "s" : "");
   const blurN = () => { const b = UI.blur; UI.blur = true; BLURW = null; const n = all().filter(e => hasImg(e) && blurOf(e.card)).length; UI.blur = b; BLURW = null; return n; }; // cartes dont l'image est masquée par les mots-clés
@@ -252,10 +253,10 @@
     return `<div class="scrim" data-a="thx"></div><div class="sheet tsh ths"><div class="grab"></div>
       <h4>Thèmes de <b>${esc(c.wikipedia_title)}</b></h4>
       <div class="row tsl">${TH.map(t => `<button class="chip tagc${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="thsw" data-long="thsed" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
-      ${thSheet.ed && TH.some(t => t.id === thSheet.ed) ? themeEditHTML(TH.find(t => t.id === thSheet.ed)) : sel ? `<div class="thw"><h5>Ajouter à ${esc(sel.emo || "")} ${esc(sel.name)} · <b>${themeCount(sel)}</b> carte(s)</h5>
+      ${thSheet.ed && TH.some(t => t.id === thSheet.ed) ? themeEditHTML(TH.find(t => t.id === thSheet.ed)) : sel ? `<div class="thw"><h5>Ajouter à ${esc(sel.emo || "")} ${esc(sel.name)} · <b>${nCart(themeCount(sel))}</b></h5>
         <div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${esc(w)}</button>`; }).join("")}</div>
         <p class="sm">Toucher un mot l'ajoute aux mots-clés du thème (ou le retire). Mots entiers ; <b>*</b> à la fin d'un mot tapé = début de mot (<b>act*</b>).</p></div>` : `<p class="sm">Touche un thème pour lui ajouter un mot de cette carte ; appui long pour le personnaliser.</p>`}
-      <div class="tsb"><input class="q thq" placeholder="${sel ? `Autre mot-clé pour ${esc(sel.name)}…` : "Nom d'un nouveau thème…"}" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="${sel ? "thsadd" : "thsnew"}" data-id="${sel ? sel.id : ""}">${sel ? "Ajouter" : "Créer"}</button><button class="btn" data-a="thx">Terminé</button></div></div>`;
+      <div class="tsb"><input class="q thq" placeholder="${sel ? `Autre mot-clé pour ${esc(sel.name)}…` : "Nom d'un nouveau thème…"}" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="${sel ? "thsadd" : "thsnew"}" data-id="${sel ? sel.id : ""}">${sel ? "Ajouter" : "Créer"}</button><button class="ic" data-a="thx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
   function pagerHTML(PI, total) {
     if (PI.pages < 2) return "";
@@ -300,7 +301,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.50.0";
+  const APPV = "0.51.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -329,9 +330,10 @@
     for (const id of v.tags) { const m = (TAGN.get(id) || "").match(EMO); if (m) return m[0]; }
     return "";
   }
-  function viewChip(x, on) {
+  const revBtn = (a, l, t) => `<button class="btn ghost vrev" data-a="${a}" aria-label="${t}">${IC.undo}${l}</button>`; // action : rectangle neutre, à côté de la vue modifiée (point doré)
+  function viewChip(x, on, mod) {
     const ic = viewIcon(x), mode = x.disp || UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
-    return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
+    return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}${mod ? " mod" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}${mod ? ", modifiée" : ""}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
   }
   const tileHTML = (e, v) => `<button class="tile${SEL && SEL.has(e.id) ? " sel" : ""}" data-a="${SEL ? "pick" : "fiche"}" data-id="${e.id}">${card(e, v.cols > 1)}${wishPill(e, (v.wi || [])[0])}${v.dup && LASTDUP && LASTDUP.members.has(e.id) ? `<i class="kp${LASTDUP.keep.has(e.id) ? " k" : ""}">${LASTDUP.keep.has(e.id) ? "Gardé" : "En trop"} · ${esc(dshort(e.obtained_at))}</i>` : ""}</button>`;
   // en vue regroupée, la sélection « tout » ne prend que les cartes des groupes dépliés
@@ -355,6 +357,14 @@
   }
   let lastFiche = null;
   const layHTML = () => `${ficheId ? ficheHTML() : ""}${tagSheet ? tagSheetHTML() : ""}${thSheet ? thSheetHTML() : ""}${actSheet ? actSheetHTML() : ""}${saleSheet ? saleSheetHTML() : ""}${ficheId && FED && FED.add ? feAddHTML() : ""}`;
+  /* même écran, contenu mis à jour sur place : les listes défilantes internes (étiquettes, thèmes) gardent leur position */
+  function designPut(old, nw) {
+    const ys = [...old.querySelectorAll(".tmg")].map(x => [x.classList.contains("thl") ? "thl" : "tags", x.scrollTop]);
+    [...nw.children].forEach((c, i) => { const o = old.children[i]; if (c.classList.contains("dbody") && o.classList.contains("dbody")) o.innerHTML = c.innerHTML; else o.replaceWith(c.cloneNode(true)); });
+    for (const [k, y] of ys) { const x = old.querySelector(k === "thl" ? ".tmg.thl" : ".tmg:not(.thl)"); if (x) x.scrollTop = y; }
+    const ed = old.querySelector(".tedit"); if (ed && SHOWED !== (TEDIT || THEDIT)) { SHOWED = TEDIT || THEDIT; const row = ed.previousElementSibling || ed; const L = ed.closest(".tmg"); if (L) { const lb = L.getBoundingClientRect(), rb = row.getBoundingClientRect(), eb = ed.getBoundingClientRect(); if (rb.top < lb.top) L.scrollTop += rb.top - lb.top - 4; else if (eb.bottom > lb.bottom) L.scrollTop += Math.min(eb.bottom - lb.bottom + 6, rb.top - lb.top - 4); } }
+    if (!ed) SHOWED = null;
+  }
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
   function render() {
     if (!root) return;
@@ -366,22 +376,17 @@
     edSync();
     const SNAP = UI.open ? snapScroll() : [];
     TAGN = null;
-    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", lefty()); root.classList.toggle("off", !!UI.off); { const ob = root.querySelector(".ofb"); if (ob) ob.innerHTML = UI.off ? IC.tag : ""; }
+    root.classList.toggle("open", !!UI.open); root.classList.toggle("lefty", lefty()); root.classList.toggle("off", !!UI.off); { const fb = root.querySelector(".fabs>.fab"); if (fb) fb.setAttribute("aria-pressed", String(!UI.off)); }
     pkRender(); if (PKP && PKP.fi && !UI.open) { siteDirty(); try { siteDress(PKP.fi, true, { big: true, other: false }); } catch (e) {} }
     lockPage(!!UI.open); if (!UI.open) themeColor(false);
-    if (!UI.open) return;
+    if (!UI.open) { setRender(); return; }
     { const a = root.querySelector(".app"), st = designOpen || WBACK ? "" : vbgStyle(cur().bg); if (a) a.classList.toggle("solo", !!WBACK && !ficheId && !designOpen); if (a && a.dataset.bg !== st) { a.dataset.bg = st; a.setAttribute("style", st); a.classList.toggle("vbg", !!st); } themeColor(true); }
     if (designOpen) {
       const old = root.querySelector(".app > .design"), key = String(designOpen), t = document.createElement("div"); t.innerHTML = designHTML();
       const nw = t.firstElementChild; nw.dataset.m = key;
       // même panneau, même onglet : mise à jour sur place, la zone qui défile reste le même élément
       if (old && old.dataset.m === key && old.children.length === nw.children.length) {
-        // listes défilantes internes (étiquettes, thèmes) : on garde leur position
-        const ys = [...old.querySelectorAll(".tmg")].map(x => [x.classList.contains("thl") ? "thl" : "tags", x.scrollTop]);
-        [...nw.children].forEach((c, i) => { const o = old.children[i]; if (c.classList.contains("dbody") && o.classList.contains("dbody")) o.innerHTML = c.innerHTML; else o.replaceWith(c.cloneNode(true)); });
-        for (const [k, y] of ys) { const x = old.querySelector(k === "thl" ? ".tmg.thl" : ".tmg:not(.thl)"); if (x) x.scrollTop = y; }
-        const ed = old.querySelector(".tedit"); if (ed && SHOWED !== (TEDIT || THEDIT)) { SHOWED = TEDIT || THEDIT; const row = ed.previousElementSibling || ed; const L = ed.closest(".tmg"); if (L) { const lb = L.getBoundingClientRect(), rb = row.getBoundingClientRect(), eb = ed.getBoundingClientRect(); if (rb.top < lb.top) L.scrollTop += rb.top - lb.top - 4; else if (eb.bottom > lb.bottom) L.scrollTop += Math.min(eb.bottom - lb.bottom + 6, rb.top - lb.top - 4); } }
-        if (!ed) SHOWED = null;
+        designPut(old, nw);
       }
       else { const y = old && old.dataset.m === key ? (old.querySelector(".dbody") || {}).scrollTop || 0 : 0; const a = root.querySelector(".app"); a.innerHTML = ""; a.appendChild(nw); if (y) { const b = nw.querySelector(".dbody"); if (b) b.scrollTop = y; } }
       return;
@@ -399,14 +404,14 @@
     root.querySelector(".app").innerHTML = `
       <div class="ctop"><header class="hd"><button class="ic pfb" data-a="design" aria-label="Profil et réglages">${avatarHTML()}</button>
         <div class="tt"><b>Ma collection</b><small>${n ? `${L.length} / ${n} cartes` : "pas encore synchronisée"}${META.syncedAt ? " · synchro " + ago(META.syncedAt) : ""}</small></div>
-        <button class="ic xr" data-a="close" aria-label="Revenir à WikiMasters">✕</button></header>
+        <button class="ic xr" data-a="close" aria-label="Revenir à WikiMasters">${IC.x}</button></header>
       ${syncing ? `<div class="bar sbar">${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues</div>` : !dbReady ? `<div class="bar">Chargement de ta collection…</div>` : ""}
-      <div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${salePill()}${VIEWS.map(x => viewChip(x, x.id === v.id) + (x.id === v.id && dirty() ? `<button class="chip vmod" data-a="vrevert" aria-label="Revenir aux réglages enregistrés">modifiée • ↺ Revenir</button>` : "")).join("")}</div></div>
+      <div class="views"><button class="chip bst" data-a="gopulls" aria-label="Ouvrir des paquets sur WikiMasters" title="Paquets">${IC.booster}</button>${QUEUE.length ? `<button class="chip qchip" data-a="qopen">₩ File de prix · ${QUEUE.length}</button><button class="chip" data-a="qclear" aria-label="Vider la file de prix">✕</button>` : ""}${salePill()}${VIEWS.map(x => viewChip(x, x.id === v.id, x.id === v.id && dirty()) + (x.id === v.id && dirty() ? revBtn("vrevert", "Revenir", "Revenir aux réglages enregistrés") : "")).join("")}</div></div>
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         !L.length ? `<div class="empty"><p>Aucune carte ne correspond.</p><p class="sm">Change la recherche ou les filtres de cette vue.</p></div>` :
         G.map(([t, arr, k, shown, gp, gps], gi) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `${virt ? vGrid(gi, v) : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>`}${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
-      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">✕</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
-        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">☑</button>`}<button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">☰</button></div></div>${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
+      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">${IC.x}</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
+        <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">${IC.sel}</button>`}<button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">${IC.menu}</button></div></div>${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     vMount(G.map(g => g[3]), v, y);
     restore(); vFill();
   }
@@ -455,14 +460,14 @@
         <h4>Trier et regrouper</h4><div class="row">${li("sort", SORTS[v.sort] || SORTS.recent)}${li("group", v.group && v.group !== "none" ? "Par " + GROUPS[v.group].toLowerCase() : "Sans groupe", v.group && v.group !== "none")}</div>
         <h4>Cartes par ligne</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${cols === c}">${IC.dens(c)}</button>`).join("")}</div>
         <div class="row">${li("plus", "Plus de filtres" + (nplus ? " · " + nplus : ""), !!nplus)}${v.id !== "tous" ? li("perso", "Personnaliser") : ""}</div>`}</div>
-        <div class="sfoot">${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : ""}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><button class="btn" data-a="sheetx">Appliquer · ${nCart(n)}</button><button class="ic" data-a="wvx" aria-label="Fermer sans appliquer" title="Fermer sans appliquer">✕</button></div></div></div>`;
+        <div class="sfoot">${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : ""}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><button class="btn" data-a="sheetx">Appliquer · ${nCart(n)}</button><button class="ic" data-a="wvx" aria-label="Fermer sans appliquer" title="Fermer sans appliquer">${IC.x}</button></div></div></div>`;
     }
     return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${vi ? esc(vi) + " " : ""}${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div></div><div class="sbody">
       ${sec("tri", "Tri", `<div class="sg"><div><h4><i>${IC.sort}</i>Trier par</h4><div class="colb">${Object.entries(SORTS).map(([k, l]) => chip("sort", k, l, v.sort === k, SI[k])).join("")}</div></div>
         <div><h4><i>${IC.group}</i>Regrouper</h4><div class="colb">${Object.entries(GROUPS).map(([k, l]) => chip("group", k, l, v.group === k, GI[k])).join("")}</div></div></div>`, [SORTS[v.sort], v.group === "none" ? "" : GROUPS[v.group]].filter(Boolean).join(" · "))}
       ${sec("filt", "Filtres", `
-      ${v.rarx ? `<div class="hrow"><h4>Rareté</h4>${incx("rarx")}</div>` : ""}<div class="row rl${v.rarx ? " ex" : ""}" role="group" aria-label="Rareté">${RAR.map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
-      <div class="tiers"><div role="group" aria-label="Palier de qualité"><i title="Qualité">${IC.q}</i>${RAR.map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div role="group" aria-label="Palier de popularité"><i title="Popularité">${IC.v}</i>${RAR.map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
+      ${v.rarx ? `<div class="hrow"><h4>Rareté</h4>${incx("rarx")}</div>` : ""}<div class="row rl${v.rarx ? " ex" : ""}" role="group" aria-label="Rareté">${[...RAR].reverse().map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
+      <div class="tiers"><div role="group" aria-label="Palier de qualité"><i title="Qualité">${IC.q}</i>${[...RAR].reverse().map(r => rchip("qt", r, r, (v.qt || []).includes(r))).join("")}</div><div role="group" aria-label="Palier de popularité"><i title="Popularité">${IC.v}</i>${[...RAR].reverse().map(r => rchip("vt", r, r, (v.vt || []).includes(r))).join("")}</div></div>
       <div class="hrow"><h4><i>${IC.tag}</i>Étiquettes</h4>${incx("tagx")}</div><div class="row tags${v.tagx ? " ex" : ""}">${chip("notag", "1", "Sans étiquette", v.notag, "", "sans")}${tags.map(t => `<button class="chip tagc${v.tags.includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="tags" data-v="${t.id}">${esc(t.name)} <small>${t.n}</small></button>`).join("")}</div>
       ${(UI.themes || []).length ? `<div class="hrow"><h4><i>${IC.book}</i>Thèmes</h4>${incx("thex")}</div><div class="row ths${v.thex ? " ex" : ""}">${chip("noth", "1", "Sans thème", v.noth, "", "sans")}${UI.themes.map(t => `<button class="chip tagc${(v.th || []).includes(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="set" data-k="th" data-v="${t.id}">${t.emo ? esc(t.emo) + " " : ""}${esc(t.name)}</button>`).join("")}</div>` : ""}
       ${wishRow(v)}
@@ -472,7 +477,7 @@
       ${`<h4><i>${IC.pages}</i>Cartes par page</h4><div class="row">${[50, 100, 500, 1000, 2500].map(c => chip("per", c, nf(c), (v.per || 100) === c)).join("")}</div>`}`)}
       ${sec("perso", "Personnalisation de la vue", `
       ${persoHTML(v, vi)}`)}
-      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : WBACK ? "" : `<button class="ic vsv" data-a="vsave" ${dispDirty() ? "" : "disabled"} aria-label="Enregistrer l'affichage de Toutes" title="Enregistrer l'affichage (pas les filtres)">${IC.disk}</button>`}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><span class="sp"></span><button class="ic" data-a="sheetx" aria-label="Fermer" title="Fermer">✕</button>
+      </div><div class="sfoot">${v.id !== "tous" ? `<button class="ic" data-a="renview" aria-label="Renommer la vue" title="Renommer">${IC.edit}</button><button class="ic" data-a="delview" aria-label="Supprimer la vue" title="Supprimer">${IC.trash}</button>` : ""}${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : WBACK ? "" : `<button class="ic vsv" data-a="vsave" ${dispDirty() ? "" : "disabled"} aria-label="Enregistrer l'affichage de Toutes" title="Enregistrer l'affichage (pas les filtres)">${IC.disk}</button>`}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><span class="sp"></span><button class="ic" data-a="sheetx" aria-label="Fermer" title="Fermer">${IC.x}</button>
         ${dirty() ? `<p class="sm svn">${v.id !== "tous" ? `Non enregistré : <i>${IC.disk}</i> cette vue · ＋ nouvelle vue` : WBACK ? `Réglages temporaires : ＋ nouvelle vue pour les garder` : dispDirty() ? `Non enregistré : <i>${IC.disk}</i> affichage · ＋ nouvelle vue` : `Filtres temporaires : ＋ nouvelle vue pour les garder`}</p>` : ""}</div></div></div>`;
   }
   /* ordre des étiquettes dans la colonne de la fiche (réglage joueurs) */

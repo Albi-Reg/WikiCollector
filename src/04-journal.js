@@ -23,7 +23,7 @@
   function pushNet(rec) {
     NETLOG.push(rec); if (NETLOG.length > NET_MAX) NETLOG.splice(0, NETLOG.length - NET_MAX);
     clearTimeout(netT); netT = setTimeout(() => idbSet("netlog", NETLOG).catch(() => {}), 500);
-    if (designOpen && dTab === "dev") { const c = root && root.querySelector(".netc"); if (c) c.textContent = NETLOG.length; }
+    if ((designOpen || setOn()) && dTab === "dev") { const c = root && $R(".netc"); if (c) c.textContent = NETLOG.length; }
   }
   function exportNet() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "WikiUI", v: APPV, at: new Date().toISOString(), entries: NETLOG }, null, 2)], { type: "application/json" })); a.download = "wcx-journal.json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

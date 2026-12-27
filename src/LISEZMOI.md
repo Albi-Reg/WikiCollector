@@ -29,6 +29,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 13-site.js | habillage des pages de WikiMasters : Collection, Échanges, Marché, fenêtres d'échange |
 | 13-vues.js | vues de WikiUI servies dans la Collection du site (0.50) |
 | 13-barre.js | barre du bas des pages du site : recherche, sélection, filtres (0.49) |
+| 13-parametres.js | rubriques de WikiUI dans la page Paramètres du site (0.51) |
 | 14-interactions.js | act / act0 (toutes les actions) |
 | 15-montage.js | mount(), écouteurs, chargement, fermeture de la fonction |
 | styles.css | tous les styles (#wcx …) |

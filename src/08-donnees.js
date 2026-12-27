@@ -2,7 +2,7 @@
   const RAR = ["C", "PC", "R", "SR", "UR", "L"];
   const RN = { C: "Commune", PC: "Peu commune", R: "Rare", SR: "Super rare", UR: "Ultra rare", L: "Légendaire" };
   const SORTS = { recent: "Plus récentes", rarity: "Rareté", atk: "Attaque", def: "Défense", q: "Qualité", views: "Popularité", price: "Prix moyen", pdate: "Date du prix", name: "Nom" };
-  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Tag", scat: "Catégorie", qtier: "Qualité", vtier: "Popularité", price: "Prix" };
+  const GROUPS = { none: "Aucun", rarity: "Rareté", type: "Type", theme: "Thème", tag: "Étiquette", scat: "Catégorie", qtier: "Qualité", vtier: "Popularité", price: "Prix" };
   /* regroupement par prix moyen connu : [clé, minimum, libellé] ; puis aucune vente, puis jamais vérifié (à mettre en file de prix) */
   const PTIERS = [["500", 500, "500 W et plus"], ["100", 100, "100 à 499 W"], ["50", 50, "50 à 99 W"], ["20", 20, "20 à 49 W"], ["0", 0, "Moins de 20 W"], ["vide", null, "Aucune vente"], ["∅", null, "Prix jamais vérifié"]];
   const ptierOf = e => { const p = priceOf(e); return p ? PTIERS.find(t => t[1] !== null && p.avg >= t[1])[0] : checkedAt(e) ? "vide" : "∅"; };

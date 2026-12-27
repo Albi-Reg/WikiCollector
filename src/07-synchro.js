@@ -2,6 +2,7 @@
   let syncing = null;
   /* pendant la synchro, seul le bandeau d'état est mis à jour : on ne recrée pas les zones qui défilent (sinon Safari iPhone les fige) */
   function syncUI() {
+    if (setOn() && syncing) { const b = $R(".psync .sm"); if (b) b.textContent = `${syncing.full ? "Synchro complète" : "Synchro"}… page ${syncing.page} · ${syncing.n} cartes`; }
     if (!root || !UI.open) return;
     const b = root.querySelector(".app .sbar");
     if (b && syncing) { b.textContent = `${syncing.full ? "Synchro complète" : "Synchro rapide"}… page ${syncing.page} · ${syncing.n} cartes lues`; return; }
@@ -77,8 +78,7 @@
       }
       absorbPrice(cardId, await r.json());
       const x = (PRICES[cardId] || {})[rar];
-      const px = x ? nf(x.avg) + " W" : "aucune vente récente";
-      const pm = x ? mW(x.avg) : px;
+      const pm = mW(x ? x.avg : null); // sans vente récente : même pilule, « — » à la place du prix
       if (qe) { const T = themesOf(qe.card), ok1 = t => t.auto && tagById(t.auto) && ((qe.tags || []).some(x => x.id === t.auto) || autoOk(qe, t.auto)); toast(`${mCard(qe)}\n${pm} · ${T.map(t => ok1(t) ? mTheme(t, tagById(t.auto), !(qe.tags || []).some(x => x.id === t.auto)) : mTheme(t)).join(" ") || "aucun thème"}`, 3200); } else toast("Prix actualisé : " + pm);
       ok = true;
     } catch (e) { toast("✕ Prix indisponible pour le moment."); }

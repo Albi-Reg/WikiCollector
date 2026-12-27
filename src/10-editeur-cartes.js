@@ -27,7 +27,7 @@
   let DRN = false; // un brouillon a changé depuis l'ouverture de l'éditeur
   /* l'aperçu montre les brouillons tant que le Profil est ouvert ; ailleurs, les cartes gardent l'apparence enregistrée */
   function edSync() {
-    const on = !!(UI.open && designOpen); if (on === edOn) return;
+    const on = !!(UI.open && designOpen) || setOn(); if (on === edOn) return;
     edOn = on; const n = RAR.filter(r => DR[r]).reverse().concat(D.fins.filter(f => FDR[f.id]).map(f => f.nom)); if (n.length) applyDesign();
     if (!on && DRN && n.length) toast(`Affichage des cartes : modifs pas enregistrées (${n.map(esc).join(", ")})`);
     DRN = false;
@@ -76,7 +76,7 @@
   }
   function finDel(id) {
     const f = finBy(id); if (!f || FINS[id]) return; const L = Object.keys(CS).filter(c => CS[c].fin === id);
-    if (!confirm(`Supprimer cette finition ?\n\n${f.nom}${L.length ? `\n\n${L.length} carte(s) l'ont choisie : elles reprennent l'apparence par défaut.` : ""}`)) return;
+    if (!confirm(`Supprimer cette finition ?\n\n${f.nom}${L.length ? `\n\n${nCart(L.length)} l'ont choisie : elles reprennent l'apparence par défaut.` : ""}`)) return;
     for (const c of L) { delete CS[c].fin; if (!Object.keys(CS[c]).length) delete CS[c]; } saveCS();
     D.fins = D.fins.filter(x => x !== f); delete FDR[id]; saveFDR(); saveDesign(); dFin = ""; if (dTab === FTAB) dTab = "img"; applyDesign(); toast(`Finition ${mB(f.nom)} supprimée`);
   }

@@ -5,6 +5,12 @@
        page (conteneur), dock (le bloc), row (rangée intermédiaire, effacée : display contents), q (le champ), go (Rechercher), opt (filtres), wb (wikibidous offerts, toujours visibles), sel (Sélectionner), menu (liste ouverte, vers le haut).
      data-wcs-fx sur <html> = barre fixe à l'écran (position fixed), donc immobile quand on tire la page ou qu'elle rebondit. Pour ça, aucun bloc autour d'elle ne doit avoir de transform (dockFix) ; sinon, et dans un échange, elle reste collée en bas (sticky).
      Bloc non reconnu = page laissée comme avant. */
+  /* élément à nous posé dans une page du site, avec les mêmes écouteurs que #wcx ; ses gestes ne remontent pas au site */
+  const SITEH = [];
+  function siteHost(cls) {
+    let h = SITEH.find(x => x._c === cls); if (h) return h; h = document.createElement("div"); h._c = cls; for (const [n, f, o] of HOSTL) h.addEventListener(n, f, o);
+    for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) h.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); SITEH.push(h); return h;
+  }
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
   const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); dockListe(); } };
   /* barre fixe : le bloc que le site fait glisser (tirer pour actualiser : transform translateY dans son style) glisse par « top » à la place, au même rythme ; les autres transform et animations autour de la barre sont coupés */
@@ -49,7 +55,7 @@
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    dockUnfix(); dockPages(null); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
+    selOff(); dockUnfix(); dockPages(null); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
@@ -79,10 +85,30 @@
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) de.setAttribute("data-wcs-dk", "");
     if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
-    DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
+    DOCK = { S, D, P, bar: k === "echange" || document.documentElement.hasAttribute("data-wcs-sb") ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
     if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z); dockCols(k);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); if (DOCK && DOCK.S === S && Math.abs(S.scrollTop - DOCK.y0) > 60) { alSet(false); if (de.hasAttribute("data-wcs-q") && !DOCK.D.contains(document.activeElement)) dockQset(false); } }, { passive: true }); } // on repart voir les cartes : les filtres se referment
-    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe();
+    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe(); selScan(F.sel);
+  }
+  /* sélection (0.51) : une seule barre. Celle du site prend la place de la nôtre : nombre, Page, Actions, ✕. Ce sont ses VRAIS boutons, mis en forme par le CSS (data-wcs-s) ; à nous, seulement le nombre et « Actions », qui montre les autres au-dessus (data-wcs-sa).
+     data-wcs-sm = mode Sélectionner ; data-wcs-sb = barre reconnue. Un bouton inconnu ou autre chose dedans (liste, champ) : barre du site laissée telle quelle, au-dessus de la nôtre, comme avant. */
+  const SELX = /^(Tout (dé)?sélectionner|Étiqueter|Retirer|Mettre en favori|Ajouter|Défausser)/i;
+  function selScan(sel) {
+    const de = document.documentElement, on = !!sel && /^Quitter/.test(sel.textContent.trim()), bar = on && de.hasAttribute("data-wcs-fx") ? document.querySelector('[data-wcs-el="selbar"]') : null; if (de.hasAttribute("data-wcs-sm") !== on) de.toggleAttribute("data-wcs-sm", on);
+    const B = bar ? [...bar.querySelectorAll("button")].filter(x => !x.closest(".wcx-in")) : [], N = bar && [...bar.childNodes].filter(x => !(x.classList && x.classList.contains("wcx-in"))).map(x => x.textContent).join(" ").match(/(\d[\d\s\u202f]*)cartes? sélectionnée/);
+    if (!N || B.length < 2 || !B.every(b => SELX.test(b.textContent.trim() || b.getAttribute("aria-label") || "")) || bar.querySelector("input,select,textarea,[role=listbox],[role=menu],[role=dialog]")) return selOff(on);
+    const M = new Map([[bar, "bar"]]); for (const b of B) { const t = b.textContent.trim() || b.getAttribute("aria-label"); M.set(b, /^Tout/i.test(t) ? "page" : /^Défausser/i.test(t) ? "dz" : "act"); for (let e = b.parentNode; e !== bar; e = e.parentNode) M.set(e, "row"); }
+    for (const e of bar.querySelectorAll("*")) if (!M.has(e) && !e.closest(".wcx-in") && M.has(e.parentNode) && !B.includes(e.parentNode)) M.set(e, "txt");
+    for (const x of document.querySelectorAll("[data-wcs-s]")) if (!M.has(x)) x.removeAttribute("data-wcs-s"); for (const [x, v] of M) if (x.getAttribute("data-wcs-s") !== v) x.setAttribute("data-wcs-s", v);
+    if (!de.hasAttribute("data-wcs-sb")) { de.setAttribute("data-wcs-sb", ""); dockOpen(false); alSet(false); de.removeAttribute("data-wcs-q"); DOCK.bar = null; dockCale(); }
+    const h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> choisie${n > 1 ? "s" : ""}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
+    const y = DOCK.D.getBoundingClientRect().bottom, v = parseFloat(de.style.getPropertyValue("--wcs-sb")) || 0, d = Math.round(bar.getBoundingClientRect().bottom - y); if (Math.abs(d) > 1) de.style.setProperty("--wcs-sb", v + d + "px"); // même place que notre barre
+  }
+  function selOff(on) { const de = document.documentElement; if (!on) de.removeAttribute("data-wcs-sm"); if (!de.hasAttribute("data-wcs-sb")) return; for (const a of ["sb", "sa"]) de.removeAttribute("data-wcs-" + a); siteHost("wcx-sa").remove(); for (const x of document.querySelectorAll("[data-wcs-s]")) x.removeAttribute("data-wcs-s"); }
+  /* ✕ d'une fenêtre du site (0.51) : son vrai bouton Fermer, en bas, côté pouce ; --wcs-xb corrige sa hauteur d'après sa vraie place */
+  function croixCale(p, x, foot) {
+    if (!x || innerWidth >= 500) return; const f = foot && foot.querySelector("button"), y = f ? f.getBoundingClientRect().bottom : p.getBoundingClientRect().bottom - 14; if (p.getAnimations({ subtree: false }).length) return;
+    const r = x.getBoundingClientRect(), o = parseFloat(x.style.getPropertyValue("--wcs-xb")) || 0, d = Math.round(r.bottom - y); if (Math.abs(d) > 1) x.style.setProperty("--wcs-xb", o + d + "px");
   }
   /* liste d'étiquettes ou de tri ouverte : le site l'accroche à <body>, sous son bouton, donc sous son menu ; on la cale au-dessus de la barre (repère data-wcs-ls), seulement si elle appartient à un bouton de la barre */
   function dockListe() {
@@ -96,7 +122,7 @@
   }
   function dockBtn(sel) {
     if (sel != null) BARH.toggleAttribute("data-sel", sel);
-    const o = document.documentElement.hasAttribute("data-wcs-bo") || !!(WBACK && sheet), a = dockActive(), h = dockQ() ? `<button class="ic" data-a="sitedock" aria-label="Fermer la recherche">✕</button>` : `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">☰</button>`;
+    const o = document.documentElement.hasAttribute("data-wcs-bo") || !!(WBACK && sheet), a = dockActive(), h = dockQ() ? `<button class="ic" data-a="sitedock" aria-label="Fermer la recherche">${IC.x}</button>` : `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">${IC.menu}</button>`;
     BARH.className = "wcx-in wcx-dk" + (lefty() ? " lefty" : ""); if (BARH._h !== h) { BARH._h = h; BARH.innerHTML = h; }
   }
   /* hauteur : au-dessus de la barre du bas du site, de sa barre de sélection ou du clavier ; corrigée d'après la vraie place de la barre */

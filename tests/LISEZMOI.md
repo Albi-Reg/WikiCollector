@@ -14,3 +14,4 @@ Limites : Chromium seulement (pas Safari) ; le rebond, le clavier et la barre de
 Autres tests : `CARTES=2500 node tests/liste.mjs [script] [référence]` (liste virtuelle : positions, sélection, groupes, fluidité) et `node tests/finitions.mjs` (finitions : réglages, liens, priorité). Les deux finissent par TOUT EST BON.
 `node tests/vente.mjs` : cartes en vente, vendues, invendues, et file de prix.
 - `node tests/paquet.mjs` : panneau de paquet (étiquettes auto, agencement, rien de couvert sur le site), remontage des styles, Inclure / Exclure, ventes préparées, limite d'enchères.
+- `node tests/site.mjs`, `node tests/vues.mjs`, `node tests/pages.mjs [dossier]` : pages du site habillées ; vues dans la Collection ; Paramètres, sélection en une barre, Gagnées / Historique, pilule ◈ (0.51).
