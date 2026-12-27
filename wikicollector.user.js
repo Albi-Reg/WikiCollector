@@ -2312,10 +2312,27 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      C'est le VRAI bloc de recherche et de filtres du site : rien n'est déplacé dans la page, le CSS le range en dernier (order) et le colle en bas (sticky). ☰ (à nous, BARH) montre ou cache ses filtres.
      data-wcs-dk sur <html> = barre posée, data-wcs-bo = filtres ouverts ; data-wcs-d = rôle de chaque élément :
        page (conteneur), dock (le bloc), row (rangée intermédiaire, effacée : display contents), q (le champ), go (Rechercher), opt (filtres), wb (wikibidous offerts, toujours visibles), sel (Sélectionner), menu (liste ouverte, vers le haut).
+     data-wcs-fx sur <html> = barre fixe à l'écran (position fixed), donc immobile quand on tire la page ou qu'elle rebondit. Pour ça, aucun bloc autour d'elle ne doit avoir de transform (dockFix) ; sinon, et dans un échange, elle reste collée en bas (sticky).
      Bloc non reconnu = page laissée comme avant. */
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
   const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); } };
+  /* barre fixe : le bloc que le site fait glisser (tirer pour actualiser : transform translateY dans son style) glisse par « top » à la place, au même rythme ; les autres transform et animations autour de la barre sont coupés */
+  let PULL = null; const PULLO = new MutationObserver(() => dockPull());
+  function dockPull() {
+    if (!PULL) return; const t = (PULL.style.transform.match(/translate(?:Y|3d)?\(([^)]*)\)/) || [])[1] || "0", y = parseFloat(/,/.test(t) ? t.split(",")[1] : t) || 0, tr = (PULL.style.transition.match(/^(?:transform|all)\s+(.+)$/) || [])[1];
+    const a = y ? y + "px" : "0px", b = tr ? "top " + tr : "none"; if (PULL.style.getPropertyValue("--wcs-pull") !== a) PULL.style.setProperty("--wcs-pull", a); if (PULL.style.getPropertyValue("--wcs-pullt") !== b) PULL.style.setProperty("--wcs-pullt", b);
+  }
+  function dockUnfix() { PULLO.disconnect(); if (PULL) { PULL.style.removeProperty("--wcs-pull"); PULL.style.removeProperty("--wcs-pullt"); } PULL = null; document.documentElement.removeAttribute("data-wcs-fx"); for (const x of document.querySelectorAll("[data-wcs-nt]")) x.removeAttribute("data-wcs-nt"); }
+  function dockFix(S, D) {
+    const cale = c => c.transform !== "none" || /transform|filter/.test(c.willChange) || c.filter !== "none" || (c.perspective || "none") !== "none", de = document.documentElement; let pl = null; const nt = [];
+    for (let e = S; e && e !== de; e = e.parentElement) if (cale(getComputedStyle(e))) return dockUnfix();
+    for (let e = D.parentElement; e && e !== S; e = e.parentElement) if (/translate/.test(e.style.transform)) pl = e; else if (e.hasAttribute("data-wcs-nt") || cale(getComputedStyle(e))) nt.push(e);
+    if (pl !== PULL) { dockUnfix(); PULL = pl; if (pl) { dockPull(); PULLO.observe(pl, { attributes: true, attributeFilter: ["style"] }); } }
+    if (pl && pl.getAttribute("data-wcs-nt") !== "pull") pl.setAttribute("data-wcs-nt", "pull"); for (const e of nt) if (!e.hasAttribute("data-wcs-nt")) e.setAttribute("data-wcs-nt", "");
+    if (!de.hasAttribute("data-wcs-fx")) de.setAttribute("data-wcs-fx", "");
+  }
   function dockOff() {
+    dockUnfix();
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d");
@@ -2346,6 +2363,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
+    if (k === "echange") dockUnfix(); else dockFix(S, D);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
     dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale();
   }
@@ -2361,8 +2379,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* hauteur : au-dessus de la barre du bas du site, de sa barre de sélection ou du clavier ; corrigée d'après la vraie place de la barre */
   function dockCale() {
     if (!DOCK || !DOCK.D.isConnected) return; const { S, D, P, bar, pan } = DOCK, pb = parseFloat(getComputedStyle(S).paddingBottom) || 0, H = Math.max(0, Math.floor(S.clientHeight - pb - (P.getBoundingClientRect().top - S.getBoundingClientRect().top + S.scrollTop))) + "px";
-    if (S.style.getPropertyValue("--wcs-dh") !== H) S.style.setProperty("--wcs-dh", H); // peu de cartes : la page garde la hauteur de l'écran, la barre reste en bas
-    const mx = S.scrollHeight - S.clientHeight; if ((mx > 160 && S.scrollTop > mx - 160)) return; // tout en bas, elle est à sa place dans la page
+    const fx = document.documentElement.hasAttribute("data-wcs-fx"), glisse = PULL && (parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || PULL.getBoundingClientRect().top - S.getBoundingClientRect().top + S.scrollTop > (parseFloat(getComputedStyle(S).paddingTop) || 0) + 1);
+    if (!glisse && S.style.getPropertyValue("--wcs-dh") !== H) S.style.setProperty("--wcs-dh", H); // peu de cartes : la page garde la hauteur de l'écran, la barre reste en bas
+    const mx = S.scrollHeight - S.clientHeight; if (!fx && mx > 160 && S.scrollTop > mx - 160) return; // tout en bas, elle est à sa place dans la page
     const nav = !pan && [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6), r = bar && bar.getBoundingClientRect(), v = window.visualViewport, kb = v && innerHeight - v.height - v.offsetTop > 60 ? v.offsetTop + v.height : innerHeight;
     const y = Math.min(nav ? nav[1].top : innerHeight, r && r.height ? r.top : innerHeight, S.getBoundingClientRect().bottom, kb) - 8, o = parseFloat(S.style.getPropertyValue("--wcs-db")) || 0, d = Math.round(D.getBoundingClientRect().bottom - y);
     if (Math.abs(d) > 1) S.style.setProperty("--wcs-db", Math.max(-pb, o + d) + "px");
@@ -4270,6 +4289,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{order:95;flex:none;position:sticky;top:auto;bottom:calc(var(--wcs-db,80px) + 8px);z-index:46;align-self:flex-end;width:44px;height:44px;margin:-52px 56px 8px 0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);box-shadow:none}
     html[data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{align-self:flex-start;margin:-52px 0 8px 56px}
     html[data-wcs-dk][data-wcs] [data-wcs-el=pagerb]{padding:0}
+    /* barre fixe à l'écran : elle ne suit ni le glissement de la page ni le rebond (dockFix) */
+    html[data-wcs-fx] [data-wcs-nt]{transform:none!important;will-change:auto!important;animation:none}
+    html[data-wcs-fx] [data-wcs-nt=pull]{position:relative;top:var(--wcs-pull,0px);transition:var(--wcs-pullt,none)!important}
+    html[data-wcs-fx=""][data-wcs-dk=""][data-wcs] [data-wcs-d=dock][data-wcs-d]{position:fixed;left:12px;right:12px;margin:0}
+    html[data-wcs-fx] [data-wcs-d=page]::after{height:84px} /* place de la barre en fin de page */
+    html[data-wcs-fx=""][data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{position:fixed;right:72px;margin:0}
+    html[data-wcs-fx=""][data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{right:auto;left:72px;margin:0}
   }
   /* ---------- 0.50 : vues de WikiUI dans la Collection du site (13-vues.js) ---------- */
   @media (max-width:499px){
