@@ -4,7 +4,7 @@
      Ajouter un bouton ou un bloc = l'ajouter dans FLB, puis dans ficheActs ou ficheMkt. */
   const FLK = { tags: "Étiquettes", acts: "Barre d'action", style: "Personnalisation", mkt: "Commerce" };
   const FLB = {
-    acts: { art: "Article Wikipédia", rcy: "Recycler", price: "Prix ₩", star: "Favori", tags: "Étiquettes", themes: "Thèmes", sell: "Mettre aux enchères" },
+    acts: { art: "Article Wikipédia", rcy: "Recycler", price: "Prix ₩", star: "Favori", tags: "Étiquettes", themes: "Thèmes", sell: "Mettre aux enchères", mk: "Marché", wish: "Liste de souhaits" },
     mkt: { pdate: "Date du prix", avg: "Valeur moyenne", got: "Date d'obtention", copies: "Exemplaires", min: "Prix min", q: "Qualité", id: "Identifiant", max: "Prix max", views: "Vues/mois", others: "Prix des autres raretés", buy: "Achat", sales: "Dernières ventes" }
   };
   const FL0 = { order: ["tags", "acts", "style", "mkt"], hide: [], col: ["tags"], n: 1, acts: ["art", "rcy", "price", "star", "tags"], mkt: Object.keys(FLB.mkt) };
@@ -23,12 +23,17 @@
     const f = { order: uniq(s.order, FLK), hide: uniq(s.hide, FLK).filter(k => k !== "acts"), col: flCols(uniq(s.col, FLK)), n: s.n === 2 ? 2 : 1, acts: uniq(s.acts, FLB.acts), mkt: uniq(s.mkt, FLB.mkt) };
     for (const k of FL0.order) if (!f.order.includes(k)) f.order.push(k);
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
+    if (enEnch()) { f.acts = agListe(UI.fea || FEA0, FLB.acts).filter(b => FEA.includes(b)); if (!f.acts.length) f.acts = [...FEA0]; return f; }
+    if (!enSite()) f.acts = f.acts.filter(b => !FSO.includes(b)); if (!f.acts.length) f.acts = [...FL0.acts];
     if (enSite()) { const L = agListe(UI.fsa || f.acts.map(b => b === "star" ? "sell" : b), FLB.acts); if (L.length) f.acts = L; }
     return f;
   }
   /* fiche du site : sa propre barre d'action (UI.fsa), tout le reste est commun avec la fiche de WikiUI. Au départ, les enchères y prennent la place de l'étoile, qui se touche déjà sur la carte */
   const enSite = () => !!(PKP && PKP.fi && !UI.open);
-  const flSave = f => { if (enSite()) { UI.fsa = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };
+  /* page d'une enchère (0.54) : sa barre d'action à part (UI.fea), parmi les boutons qui ont un sens sur une carte qui n'est pas à soi */
+  const FEA0 = ["art", "mk", "wish", "price", "themes"], FEA = ["art", "mk", "wish", "price", "themes", "tags"], FSO = ["mk", "wish"]; // FSO : vrais boutons du site, donc absents de la fiche de WikiUI
+  const enEnch = () => enSite() && !!ENCH && !WCSF, feDispo = b => enEnch() ? FEA.includes(b) : enSite() || !FSO.includes(b);
+  const flSave = f => { if (enEnch()) { UI.fea = f.acts; saveUI(); return; } if (enSite()) { UI.fsa = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };
   const flBtn = () => fl().acts.find(k => k === "tags" || k === "themes") || "tags"; // panneau de paquet : bouton proposé au départ
   const feGroup = (f, k) => f.order.filter(x => !f.hide.includes(x) && f.col.includes(x) === f.col.includes(k)); // barres voisines : même orientation
   const feCanDel = (f, k, b) => f[k].length > 1 && !(k === "acts" && b === "tags" && f.hide.includes("tags"));
@@ -43,7 +48,9 @@
       star: `<button class="ib star${e.starred ? " on" : ""}" data-a="star" title="${e.starred ? "Retirer des favoris (déverrouille la carte)" : "Ajouter aux favoris (verrouille la carte)"}" aria-label="Favori" aria-pressed="${!!e.starred}">${e.starred ? IC.star : IC.staro}</button>`,
       tags: `<button class="ib tgb" data-a="tagsheet" title="Chercher ou créer une étiquette" aria-label="Étiquettes">${IC.tag}</button>`,
       themes: `<button class="ib tgb thb" data-a="thsheet" title="Ranger la carte dans un thème" aria-label="Thèmes">${IC.book}</button>`,
-      sell: `<button class="ib sell" data-a="sellsite" title="Mettre aux enchères sur WikiMasters" aria-label="Mettre aux enchères">${IC.gavel}</button>`
+      sell: `<button class="ib sell" data-a="sellsite" title="Mettre aux enchères sur WikiMasters" aria-label="Mettre aux enchères">${IC.gavel}</button>`,
+      mk: `<button class="ib mkb" data-a="siteno" data-v="mk" title="Ventes et prix sur WikiMasters" aria-label="Marché">${IC.chart}</button>`,
+      wish: `<button class="ib wsb" data-a="siteno" data-v="wish" title="Liste de souhaits" aria-label="Liste de souhaits">${IC.bell}</button>`
     };
   }
   /* blocs du commerce : s = dans le gros bouton [petit titre, valeur] ; t = en tuile(s) [titre, valeur, classe, à la suite, classe de la valeur, titre court pour la colonne] ; no = rien à montrer pour cette carte */
@@ -75,7 +82,7 @@
   function fePst(f, k) {
     const c = f.col.includes(k), g = feGroup(f, k), i = g.indexOf(k), lf = lefty(), nm = FLK[k].toLowerCase();
     const b = (a, ic, l, x) => `<button class="pst" data-a="${a}" data-k="${k}" ${x || ""} aria-label="${l} (${nm})" title="${l}">${ic}</button>`, mv = (d, ic, l) => b("febar", ic, l, `data-d="${d}" ${g[i + d] ? "" : "disabled"}`);
-    return `<div class="psts">${FLB[k] ? b("feadd", "＋", "Ajouter un élément", Object.keys(FLB[k]).some(x => !f[k].includes(x)) ? "" : "disabled") : ""}${c ? (g.length > 1 ? mv(lf ? 1 : -1, "←", "Vers la gauche") + mv(lf ? -1 : 1, "→", "Vers la droite") : "") : mv(-1, "↑", "Monter") + mv(1, "↓", "Descendre")}${b("fecol", c ? FEI.col : FEI.row, c ? "En colonne : passer sous la carte" : "Sous la carte : passer en colonne")}${k === "tags" ? b("ferows", f.n + "×", f.n > 1 ? "2 rangées : passer à 1" : "1 rangée : passer à 2") : ""}${k === "acts" ? "" : b("fehide", EYEOFF, "Masquer")}</div>`;
+    return `<div class="psts">${FLB[k] ? b("feadd", "＋", "Ajouter un élément", Object.keys(FLB[k]).some(x => !f[k].includes(x) && (k !== "acts" || feDispo(x))) ? "" : "disabled") : ""}${c ? (g.length > 1 ? mv(lf ? 1 : -1, "←", "Vers la gauche") + mv(lf ? -1 : 1, "→", "Vers la droite") : "") : mv(-1, "↑", "Monter") + mv(1, "↓", "Descendre")}${b("fecol", c ? FEI.col : FEI.row, c ? "En colonne : passer sous la carte" : "Sous la carte : passer en colonne")}${k === "tags" ? b("ferows", f.n + "×", f.n > 1 ? "2 rangées : passer à 1" : "1 rangée : passer à 2") : ""}${k === "acts" ? "" : b("fehide", EYEOFF, "Masquer")}</div>`;
   }
   /* pastilles du bloc choisi : avant, après, retirer (stack : blocs empilés) */
   function feBlk(f, k, b, stack) {
@@ -83,7 +90,7 @@
     return m(lf ? 1 : -1, stack ? "pu" : "pl", stack ? "↑" : "‹", stack ? "Monter" : "Vers la gauche") + m(lf ? -1 : 1, stack ? "pd" : "pr", stack ? "↓" : "›", stack ? "Descendre" : "Vers la droite") + (feCanDel(f, k, b) ? `<button class="pst px${stack ? " pc" : ""}" data-a="fedel" aria-label="Retirer">✕</button>` : "");
   }
   /* communs à la fiche et au panneau de paquet : fenêtre « Ajouter » et boutons ronds crayon, terminer, agencement d'origine (w : préfixe des actions) */
-  const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b)), "feput", "feaddx"); };
+  const feAddHTML = () => { const k = FED.add, f = fl(); return addSheet(FLK[k], Object.entries(FLB[k]).filter(([b]) => !f[k].includes(b) && (k !== "acts" || feDispo(b))), "feput", "feaddx"); };
   /* les barres d'une carte, dans l'agencement du joueur : fiche de WikiUI et fiche du site (13-site.js) */
   function ficheBars(e, { pm, last }) {
     const c = e.card, r = rarOf(e), cs = CS[c.id] || {}, fin = finOf(e), auto = finAuto(e), f = fl(), ed = !!FED;

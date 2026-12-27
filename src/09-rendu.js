@@ -132,6 +132,7 @@
     atop: ico('<path d="M6 4h12M12 20V8M7 13l5-5 5 5"/>'), aup: ico('<path d="M12 20V5M6 11l6-6 6 6"/>'), adn: ico('<path d="M12 4v15M6 13l6 6 6-6"/>'), abot: ico('<path d="M6 20h12M12 4v12M7 11l5 5 5-5"/>'),
     tree: ico('<rect x="9" y="3" width="6" height="4.5" rx="1"/><rect x="3" y="16.5" width="6" height="4.5" rx="1"/><rect x="15" y="16.5" width="6" height="4.5" rx="1"/><path d="M12 7.5V12M6 16.5V12h12v4.5"/>'),
     booster: ico('<path d="M6 3.5h12l-1 3H7z"/><path d="M7 6.5h10v14H7z"/><path d="M6 20.5h12"/><path d="M12 10l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>'),
+    chart: ico('<path d="M4 4v16h16"/><path d="M8 14l3-4 3 3 5-6"/>'), bell: ico('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20h4"/>'),
     gavel: ico('<path d="m14 13-8.5 8.5a2.1 2.1 0 1 1-3-3L11 10M16 16l6-6M8 8l6-6M9 7l8 8M21 11l-8-8"/>'),
     book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
     img: ico('<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8.5"/>'),
@@ -183,7 +184,12 @@
     const t = e.card.wikipedia_title || "", ns0 = z.nsz;
     let ns = 1; const cpl = f => W / (0.56 * ns0 * f); // caractères par ligne
     while (ns > 0.62 && Math.ceil(t.length / cpl(ns)) > 2) ns -= 0.04;
-    const dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
+    let dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
+    if (!mini && dl > 3) { // grande carte : jamais au point d'écraser l'image (au moins 9 sur 21, comme sur WikiMasters)
+      const nl = Math.min(z.title || 2, Math.ceil(t.length / cpl(ns))), im = z.img === "full" ? 5 : 9;
+      const pris = 2 * D.frame + 1.2 + im + nl * 1.1 * ns0 * ns + (z.tags && (e.tags || []).length ? 1.7 * z.tag + .35 : 0) + (z.sts === "off" ? 0 : 1.75 * z.stat + .35) + (e._cr ? .95 : 0) + .7;
+      dl = Math.max(3, Math.min(dl, Math.floor((21 - pris) / (.62 * (z.dlh || 1.25)))));
+    }
     return { ns: Math.round(ns * 100) / 100, dl };
   }
   /* ff : aperçu de l'éditeur, « » = sans finition, sinon cette finition ; les réglages propres à la carte d'exemple sont alors ignorés */
@@ -197,9 +203,9 @@
     return `<div class="cd${bl ? " bl" : ""} r-${r} f-${fin}${lum(lk.fond.ink) > 0.5 ? " dk" : ""}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${fv("frame") ? " fvf" : ""}${fv("dia") && sts === "off" ? " dlo" : ""}${ic}"><div class="pp">
       ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm${LY.ns !== 1 ? " ns" : ""}"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
-      ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
+      ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c._tx || c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini, z.tstyle)}
-      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em></em></i>` : ""}</div>`}
+      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em></em></i>` : ""}</div>`}${e._cr ? `<div class="ccr">Texte : Wikipédia, <a href="${esc(e._cr)}" target="_blank" rel="noopener license">CC BY-SA 4.0</a></div>` : ""}
     </div><div class="sh"></div>${fv("dia") && sts === "off" ? `<i class="fvd lo" title="Favori"><em></em></i>` : ""}
       <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}${e.is_shiny ? '<i class="shy">✦</i>' : ""}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
@@ -242,7 +248,7 @@
     toast(`${mB(w)} ${add ? "ajouté à" : "retiré de"} ${mTheme(t, a)}\n${nf(n)} carte${n > 1 ? "s" : ""} ${a ? `possible${n > 1 ? "s" : ""}` : "dans le thème"} · ${d ? (d > 0 ? "+" : "−") + nf(Math.abs(d)) : add ? "aucune en plus" : "aucune en moins"}`, 3600);
   }
   function thSheetHTML() {
-    const e = ficheId && DB[ficheId]; if (!e) return "";
+    const e = ficheId && carteVue(); if (!e) return "";
     const c = e.card, TH = UI.themes || [], x = normT(c.wikipedia_title) + " " + normT(c.category || "");
     const mine = new Set(themesOf(c).map(t => t.id)), sel = TH.find(t => t.id === thSheet.t), W = thWords(c);
     const hit = t => (t.kw || []).filter(w => kwHit(x, w));
@@ -297,7 +303,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.53.1";
+  const APPV = "0.54.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */

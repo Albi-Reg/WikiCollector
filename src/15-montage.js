@@ -19,7 +19,7 @@
       const t = ev.target, p = t.dataset && t.dataset.dp; if (!p || t.tagName === "SELECT") return;
       dset(p, t.value, t.dataset.t);
       if (t.type === "color") { const h = t.parentNode.querySelector(".hex"); if (h) h.value = t.value; }
-      if (t.type === "range") { const b = t.parentNode.querySelector("b"); if (b) b.textContent = dfmt(t.value, +t.step) + ((b.textContent.match(/[°a-z]+$/) || [""])[0]); }
+      if (t.type === "range") { const b = t.parentNode.querySelector("b"); if (b) b.textContent = dfmt(t.value, +t.step, t.dataset.dp) + ((b.textContent.match(/\d([°a-z]+)$/) || ["", ""])[1]); }
     });
     on("change", ev => {
       const t = ev.target;

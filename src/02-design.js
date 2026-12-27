@@ -32,7 +32,8 @@
     L: { style: "metal", dark: "#0B0B12", mid: "#2A2340", light: "#E9C46A", angle: 135, anim: true, speed: 5, halo: 0.45, spark: true }
   };
   const CADRE_NOM = { C: "Blanc", PC: "Bronze", R: "Argent", SR: "Or", UR: "Arc-en-ciel", L: "Nuit" };
-  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: 2, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const TXTMAX = 9; // grande carte : « Tout » = autant de résumé que la carte peut en montrer (0.54)
+  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: TXTMAX, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
   const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
   /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
      Ordre unique : réglage de LA carte (CS) > finition (D.fins) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
@@ -96,6 +97,7 @@
   const saveDesign = () => store("design", D);
   if (!load("dreset09", false)) { D = mergeDesign(null); saveDesign(); store("dreset09", true); } // 0.9 : retour au design de base (demande de Gabriel)
   else if (D0 && !D0.look) { store("design_v4", D0); saveDesign(); } // 0.34 : l'ancien design reste en secours sur l'appareil
+  if (!load("txt54", false)) { for (const r of Object.keys(D.look)) if (D.look[r].big.desc === 2) D.look[r].big.desc = TXTMAX; if (D0) saveDesign(); store("txt54", true); } // 0.54 : l'ancien réglage d'origine (2 lignes) devient « Tout », comme sur WikiMasters (Gabriel, 27/12)
   /* brouillons de l'éditeur : visibles seulement dans l'aperçu (Profil ouvert), jusqu'au 💾 */
   let DR = load("lookdraft", {}), edOn = false; const saveDR = () => store("lookdraft", DR);
   for (const r of Object.keys(DR)) { const l = mergeDesign({ look: { [r]: DR[r] } }).look[r]; if (l && !same(l, D.look[r])) DR[r] = l; else delete DR[r]; }
