@@ -6,8 +6,8 @@
      Choisir une vue recharge la page : le site redemande alors ses cartes tout seul. Recherche, rareté et étiquette du site s'appliquent par-dessus la vue ; le tri est celui de la vue.
      WVS = pages servies depuis le chargement ; WVE = exemplaire exact de chaque carte affichée ; WBACK = écran de WikiUI ouvert depuis cette page (panneau Affichage, file de prix, ventes), on y revient en le fermant. */
   let WVF = null;
-  const WVPER = 50; let WVS = [], WVE = null, WVL = [], WVP = load("wvpend", []), WVT = 0;
-  const wvPage = () => !UI.off && innerWidth < 500 && /^\/collection\/?$/.test(location.pathname);
+  const wvPer = () => UI.wvper === 50 ? 50 : 100; let WVS = [], WVE = null, WVL = [], WVP = load("wvpend", []), WVT = 0;
+  const wvLarge = () => innerWidth >= 500, wvPage = () => !UI.off && /^\/collection\/?$/.test(location.pathname);
   /* la vue à montrer, ou null (Collection normale) */
   function wvView(w) { w = w || UI.wv; if (!w) return null; const s = VIEWS.find(x => x.id === w.id); return !s || (s.id === "tous" && !w.d) ? null : w.d ? Object.assign({}, w.d, { id: s.id, name: s.name, icon: s.icon, disp: s.disp }) : s; }
   const wvOn = () => wvPage() ? wvView() : null;
@@ -30,7 +30,7 @@
   function wvSync() { if (WVT) return; WVT = Date.now(); if (!all().length) setTimeout(() => sync(true), 2500); else if (saleDue() || Date.now() - (META.syncedAt || 0) > 15 * 60e3) setTimeout(() => sync(false), 2500); }
   /* appelé par notre window.fetch ; null = la demande part normalement */
   function wvFetch(url, input, init) {
-    const m = url.match(/^(?:https?:\/\/[^/]+)?\/api\/my-collection(\/stats)?(?:\?|$)/); if (!m || String((init && init.method) || (input && input.method) || "GET").toUpperCase() !== "GET" || !wvOn()) return null;
+    const m = url.match(/^(?:https?:\/\/[^/]+)?\/api\/my-collection(\/stats)?(?:\?|$)/); if (!m || String((init && init.method) || (input && input.method) || "GET").toUpperCase() !== "GET") return null; if (!wvOn()) return xvFetch(m, url, input, init);
     const q = new URL(url, location.href).searchParams; if (q.get("owned_by") || q.get("wishlisted_by")) return null;
     const sg = (init && init.signal) || (input && typeof input === "object" && input.signal) || null;
     return (async () => {
@@ -38,10 +38,10 @@
       if (sg && sg.aborted) throw new DOMException("Aborted", "AbortError");
       const C = dbReady && all().length ? wvCalc() : null; if (!C) return nativeFetch(input, init);
       const [B, L] = wvFilter(C, q); let j;
-      if (m[1]) { const c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } j = { total: L.length, totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) }; }
+      const per = wvPer(); if (m[1]) { const c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } j = { total: Math.ceil(L.length / per) * 50 - (L.length % per && L.length <= 50 ? 50 - L.length : 0), totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) }; }
       else {
-        const pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * WVPER, pg * WVPER + WVPER);
-        WVS = [{ at: pg * WVPER, ids: S.map(e => e.id), t: S.map(e => e.card.wikipedia_title), n: L.length, tot: C.L.length }, ...WVS].slice(0, 6); wvSync();
+        const pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * per, pg * per + per);
+        WVS = [{ at: pg * per, ids: S.map(e => e.id), t: S.map(e => e.card.wikipedia_title), n: L.length, tot: C.L.length }, ...WVS].slice(0, 6); wvSync();
         const st = new Set(S.map(e => e.card.id).concat(S.map(e => e.id)));
         j = { collection: S.map(wvEntry), total: null, rarityCounts: {}, tagOptions: [], pendingTradeCardIds: WVP.filter(x => st.has(x)) };
       }
@@ -72,7 +72,7 @@
   function wvOpen(f) { WBACK = { sig: wvSig(UI.wv), w: clone(UI.wv || null), cols: UI.site && UI.site.collection }; PFL = null; UI.view = UI.wv && VIEWS.some(x => x.id === UI.wv.id) ? UI.wv.id : "tous"; DRAFT = UI.wv && UI.wv.d ? { id: UI.view, v: clone(UI.wv.d) } : null; designOpen = false; ficheId = null; sheet = null; f(); UI.open = true; render(); }
   function wvEnd() {
     const b = WBACK, w = { id: UI.view, d: dirty() ? clone(DRAFT.v) : null, g: null }; if (UI.wv && UI.wv.id === w.id && UI.wv.g != null && (wvView(w) || {}).group === JSON.parse(b.gr || '""')) w.g = UI.wv.g; if (UI.wv && UI.wv.id === w.id && UI.wv.f && (wvView(w) || {}).group === JSON.parse(b.gr || '""')) w.f = UI.wv.f;
-    WBACK = null; sheet = null; saleSheet = false; actSheet = null; tagSheet = thSheet = null; qMode = false; ficheId = null; DRAFT = null; UI.open = false; saveUI(); render(); wvGo(w, b.sig);
+    WBACK = null; sheet = null; saleSheet = false; actSheet = null; tagSheet = thSheet = null; qMode = false; ficheId = null; DRAFT = null; SEL = null; SELALL = false; UI.open = false; saveUI(); render(); wvGo(w, b.re ? "\u0000" : b.sig);
   }
   /* ✕ du panneau : rien n'est appliqué (ce qui a été enregistré avec 💾 ou ＋ reste) */
   function wvx() { const w = WBACK.w; if (UI.view === (w ? w.id : "tous") && dirty()) DRAFT = w && w.d ? { id: UI.view, v: clone(w.d) } : null; if ((UI.site || {}).collection !== WBACK.cols) { UI.site = Object.assign({}, UI.site, { collection: WBACK.cols }); siteScan(true); } sheet = null; render(); }
@@ -84,15 +84,15 @@
   const wvPut = (h, html) => { const c = "wcx-in " + h._c + (lefty() ? " lefty" : ""); if (h.className.replace(" att", "") !== c) h.className = c; if (h._h === html) return; const X = [...h.querySelectorAll(".views")].map(x => x.scrollLeft); h._h = html; h.innerHTML = html; h.querySelectorAll(".views").forEach((x, i) => { if (X[i] != null) x.scrollLeft = X[i]; else { const o = x.querySelector(".chip.on"); if (o) x.scrollLeft = Math.max(0, o.offsetLeft - 60); } }); };
   /* cartes cochées avec Sélectionner */
   const wvSel = () => WVE ? [...WVE].filter(([el]) => el.isConnected && el.parentNode.querySelector(':scope>[class*="ring-4"]')).map(([, id]) => id).filter(id => DB[id]) : [];
-  function wvOff() { for (const h of WVH) h.remove(); WVE = null; const de = document.documentElement; for (const a of ["wv", "en", "ow", "wg"]) de.removeAttribute("data-wcs-" + a); for (const x of document.querySelectorAll("[data-wcs-gf]")) x.removeAttribute("data-wcs-gf"); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.style.removeProperty("order"); } const s = document.getElementById("wcx-wvbg"); if (s) s.remove(); }
+  function wvOff() { for (const h of WVH) h.remove(); WVE = null; const de = document.documentElement; for (const x of document.querySelectorAll("[data-wcs-vp],[data-wcs-vf]")) { x.removeAttribute("data-wcs-vp"); x.removeAttribute("data-wcs-vf"); } for (const a of ["wv", "en", "ow", "wg", "lg"]) de.removeAttribute("data-wcs-" + a); for (const x of document.querySelectorAll("[data-wcs-gf]")) x.removeAttribute("data-wcs-gf"); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.style.removeProperty("order"); } const s = document.getElementById("wcx-wvbg"); if (s) s.remove(); }
   /* en-tête (titre, compte, vues) d'un seul bloc uni, collé en haut ; groupes en bandeaux dans la grille ; « Aller à » dans la barre */
   function wvScan(k, z, S) {
-    const P = k === "collection" && wvPage() && dbReady && DOCK && DOCK.P; if (!P) { if (WVH.some(h => h.isConnected) || WVE) wvOff(); return; }
+    const lg = wvLarge(), tl = k === "collection" && lg && z.querySelector('[data-wcs-el="titre"]'), P = k === "collection" && wvPage() && dbReady && (DOCK ? DOCK.P : tl && tl.parentNode); if (!P) { if (WVH.some(h => h.isConnected) || WVE) wvOff(); return; }
     wvSync(); const C = wvCalc(), v = C && C.v, de = document.documentElement; if (de.hasAttribute("data-wcs-wv") !== !!C) de.toggleAttribute("data-wcs-wv", !!C);
     // exemplaire exact de chaque carte : la page servie qui a les mêmes titres, dans le même ordre
     const E = [...S], T = E.map(x => { const h = [...x.querySelectorAll("h3")].find(y => !y.closest(".wcx-in")); return h ? h.textContent.trim() : ""; }), pg = C && WVS.find(s => s.t.length === T.length && s.t.every((t, i) => t === T[i])); WVE = new Map();
     if (pg) E.forEach((el, i) => WVE.set(el, pg.ids[i])); else if (!C) E.forEach(el => { const s = siteRead(el), e = s && siteEntry(s); if (e && e.id) WVE.set(el, e.id); });
-    de.toggleAttribute("data-wcs-en", true); de.toggleAttribute("data-wcs-ow", !!all().length); const GR = !!(C && C.G); if (de.hasAttribute("data-wcs-wg") !== GR) de.toggleAttribute("data-wcs-wg", GR);
+    de.toggleAttribute("data-wcs-en", true); if (de.hasAttribute("data-wcs-lg") !== lg) de.toggleAttribute("data-wcs-lg", lg); if (lg) { if (!P.hasAttribute("data-wcs-vp")) P.setAttribute("data-wcs-vp", ""); lgFiltres(P); } de.toggleAttribute("data-wcs-ow", !!all().length); const GR = !!(C && C.G); if (de.hasAttribute("data-wcs-wg") !== GR) de.toggleAttribute("data-wcs-wg", GR);
     // bandeaux de groupe : posés à la fin de la grille, mis à leur place par « order » ; un groupe commencé avant cette page y est rappelé
     const gridEl = E.length && E[0].parentNode.parentNode, GB = wvHost("wcx-gb"); if (!GR || !pg || !gridEl) { GB.remove(); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.removeAttribute("data-wcs-gf"); x.style.removeProperty("order"); } }
     else {
@@ -103,11 +103,43 @@
     }
     const id = v ? v.id : "tous", mod = UI.wv && UI.wv.d, sel = wvSel(), stale = pg && pg.tot !== C.L.length;
     const chips = `${sel.length ? `<button class="chip qchip" data-a="wvq">₩ Ajouter à la file de prix · ${sel.length}</button>` : ""}${stale ? revBtn("wvre", "Actualiser", "La liste a changé : actualiser la page") : ""}${QUEUE.length ? `<button class="chip qchip" data-a="wvqo">₩ File de prix · ${QUEUE.length}</button>` : ""}${salePill().replace('data-a="sales"', 'data-a="wvsale"')}${VIEWS.map(x => viewChip(x, x.id === id, x.id === id && mod).replace('data-a="view"', 'data-a="wvset"').replace("</button>", (x.id === id && C ? `<small>${nf(C.n)}</small>` : "") + "</button>") + (x.id === id && mod ? revBtn("wvrev", "Revenir", "Revenir aux réglages enregistrés") : "")).join("")}`;
-    const V = wvHost("wcx-vw"), tot = all().length; wvPut(V, `<div class="hd"><div class="tt"><b>Collection</b>${tot ? "" : "<small>pas encore synchronisée</small>"}</div></div><div class="views">${chips}</div>`); if (V.parentNode !== P) P.appendChild(V);
-    topCale(V, P, DOCK.S);
-    const A = wvHost("wcx-al"); if (!GR) A.remove(); else { wvPut(A, `<div class="hrow"><h4>Aller à</h4><button class="ic" data-a="wval" aria-label="Fermer">${IC.x}</button></div><div class="row"><button class="chip${C.g == null ? " on" : ""}" data-a="wvg">Tous les groupes</button>${C.G.slice(0, 200).map(([t, a, x]) => `<button class="chip${C.g === x ? " on" : ""}" data-a="wvg" data-k="${esc(x)}">${esc(t)}<small>${nf(a.length)}</small></button>`).join("")}</div><p class="sm">Pour une page précise : <b>Page…</b>, dans la barre.</p>`); if (A.parentNode !== DOCK.D) DOCK.D.appendChild(A); }
+    const V = wvHost("wcx-vw"), tot = all().length; wvPut(V, `<div class="hd"><div class="tt"><b>Collection</b>${tot ? "" : "<small>pas encore synchronisée</small>"}</div></div>${lg ? `<div class="vrow"><div class="views">${chips}</div><button class="btn ghost" data-a="wvpan">${IC.menu}Filtres</button></div>` : `<div class="views">${chips}</div>`}`); if (V.parentNode !== P) P.appendChild(V);
+    if (lg) lgCale(V, P); else topCale(V, P, DOCK.S);
+    const A = wvHost("wcx-al"); if (!GR || lg) A.remove(); else { wvPut(A, `<div class="hrow"><h4>Aller à</h4><button class="ic" data-a="wval" aria-label="Fermer">${IC.x}</button></div><div class="row"><button class="chip${C.g == null ? " on" : ""}" data-a="wvg">Tous les groupes</button>${C.G.slice(0, 200).map(([t, a, x]) => `<button class="chip${C.g === x ? " on" : ""}" data-a="wvg" data-k="${esc(x)}">${esc(t)}<small>${nf(a.length)}</small></button>`).join("")}</div><p class="sm">Pour une page précise : <b>Page…</b>, dans la barre.</p>`); if (A.parentNode !== DOCK.D) DOCK.D.appendChild(A); }
     const bg = v ? vbgStyle(v.bg) : ""; let st = document.getElementById("wcx-wvbg"); if (!bg) { if (st) st.remove(); } else { if (!st) { st = document.createElement("style"); st.id = "wcx-wvbg"; document.head.appendChild(st); } const t = `html[data-wcs=collection][data-wcs-wv][data-wcs-wv] main{${bg}}`; if (st.textContent !== t) st.textContent = t; } de.toggleAttribute("data-wcs-wb", !!bg);
   }
+  /* ordinateur (0.53) : le même bloc, sur toute la largeur, sous le menu du site s'il reste en haut ; ◈ WikiUI, le titre et le vrai bouton Sélectionner partagent la première ligne */
+  function lgCale(V, P) {
+    let S = topScroll(P); const doc = !S; if (doc) S = document.scrollingElement; const sr = doc ? { left: 0, top: 0 } : S.getBoundingClientRect(), W = S.clientWidth, pr = P.getBoundingClientRect(), cp = getComputedStyle(P), pl = parseFloat(cp.paddingLeft) || 0, pR = parseFloat(cp.paddingRight) || 0;
+    const men = [...document.querySelectorAll("header,nav")].filter(x => !x.closest(".wcx-in,#wcx") && /fixed|sticky/.test(getComputedStyle(x).position)).map(x => x.getBoundingClientRect()).filter(r => r.top <= sr.top + 1 && r.width > innerWidth * .6 && r.height < 140).reduce((a, r) => Math.max(a, r.bottom), sr.top), pt = doc ? 0 : parseFloat(getComputedStyle(S).paddingTop) || 0, y0 = Math.max(0, Math.round(men - sr.top)), f = root.querySelector(".fabs");
+    topVar(V, "--wcs-hl", Math.round(sr.left - pr.left - pl) + "px"); topVar(V, "--wcs-hr", Math.round(pr.right - pR - sr.left - W) + "px"); topVar(V, "--wcs-hs", y0 - pt + "px"); topVar(V, "--wcs-hi", Math.max(16, Math.round(pr.left + pl - sr.left)) + "px");
+    topVar(document.documentElement, "--wcs-fy", Math.round(Math.max(V.getBoundingClientRect().top, sr.top + y0) + 12) + "px"); topVar(V, "--wcs-hf", (f ? Math.round(f.getBoundingClientRect().width) + 14 : 0) + "px"); topVar(document.documentElement, "--wcs-fx0", Math.max(16, Math.round(pr.left + pl)) + "px"); topVar(P, "--wcs-hh", V.offsetHeight + "px"); topVar(P, "--wcs-hs", y0 - pt + "px");
+  }
+  /* filtres du site remplacés par les nôtres : seulement des blocs reconnus (étiquette, tri, raretés) ; la recherche et les pages restent */
+  function lgFiltres(P) {
+    const L = [...P.querySelectorAll('button[aria-label="Filtrer par étiquette"],button[aria-label="Trier la collection"]')].map(b => { let e = b; while (e.parentElement !== P && !e.parentElement.querySelector("input") && !e.parentElement.querySelector("[data-wcs-r]")) e = e.parentElement; return e; }), r = P.querySelector("[data-wcs-r]"); if (r) L.push(r.parentNode);
+    for (const x of P.querySelectorAll("[data-wcs-vf]")) if (!L.includes(x)) x.removeAttribute("data-wcs-vf"); if (all().length) for (const x of L) if (x !== P && !x.querySelector('[class*="glow-"]') && !x.hasAttribute("data-wcs-vf")) x.setAttribute("data-wcs-vf", "");
+  }
+  /* toute la vue (0.53) : quand la page entière est prise, « Toute la vue » ouvre nos actions groupées pour toutes les cartes des groupes ouverts, pages suivantes comprises */
+  const wvVue = () => { const C = wvCalc(); if (!C) return []; const F = C.g != null ? [] : UI.wv.f || []; return C.L.filter(e => !F.includes(C.lab.get(e.id))); };
+  const wvReste = n => { const C = WCS && WCS.k === "collection" && wvCalc(), t = C ? wvVue().length : 0; return t > n && document.querySelector("[data-wcs-s=page][data-wcs-on]") ? `<button class="btn ghost vt" data-a="wvall">Toute la vue · ${nCart(t)}</button>` : ""; };
+  /* vues dans un échange (0.53), onglet « Mes cartes » : UI.xv = { ami : id de vue }. Nous répondons à la demande de cartes du site avec celles de la vue ; il ne redemande rien tant qu'un de ses réglages ne change pas : on le dit au joueur, sans simuler de geste. XVA = vue choisie, pas encore affichée */
+  let XVA = false; const xvVues = () => VIEWS.filter(v => v.id !== "tous"), xvId = z => { const v = (UI.xv || {})[amiName(z)]; return VIEWS.some(x => x.id === v) ? v : "tous"; };
+  function xvFetch(m, url, input, init) {
+    if (UI.off || innerWidth >= 500 || !/^\/trades(\/|$)/.test(location.pathname) || !UI.xv || !Object.keys(UI.xv).length) return null; { const q = new URL(url, location.href).searchParams; if (q.get("owned_by") || q.get("wishlisted_by")) return null; } // cartes de l'ami, souhaits : réponse du site
+    return (async () => {
+      let z = null; for (let i = 0; i < 16 && !(z = sitePanel()); i++) await new Promise(r => setTimeout(r, 50)); const id = z && xvId(z), v = id && id !== "tous" && VIEWS.find(x => x.id === id);
+      for (let i = 0; !dbReady && i < 100; i++) await new Promise(r => setTimeout(r, 50)); if (!v || !dbReady || !all().length) { XVA = false; return nativeFetch(input, init); }
+      const q = new URL(url, location.href).searchParams, [B, L] = wvFilter({ L: listFor(Object.assign({}, v, { q: "" })) }, q), pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * 50, pg * 50 + 50), st = new Set(S.map(e => e.card.id).concat(S.map(e => e.id))), c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } XVA = false;
+      const j = m[1] ? { total: L.length, totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) } : { collection: S.map(wvEntry), total: null, rarityCounts: {}, tagOptions: [], pendingTradeCardIds: WVP.filter(x => st.has(x)) };
+      return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+    })();
+  }
+  function xvPut(z, T, B) { // rangée des vues sous le titre ; rend sa hauteur
+    const h = siteHost("wcx-xv"); if (/border-b-2/.test(T.children[1].className) || !xvVues().length || !all().length) { h.remove(); return 0; }
+    const id = xvId(z), t = `<div class="views">${VIEWS.map(x => viewChip(x, x.id === id, false).replace('data-a="view"', 'data-a="xvset"')).join("")}</div>`; if (h.className !== "wcx-in wcx-xv") h.className = "wcx-in wcx-xv"; if (h._h !== t) { const s = h.querySelector(".views"), l = s ? s.scrollLeft : 0; h._h = t; h.innerHTML = t; h.querySelector(".views").scrollLeft = l; } if (h.parentNode !== z) z.insertBefore(h, B); return h.offsetHeight;
+  }
+  function xvSet(id) { const z = sitePanel(), a = z && amiName(z); if (!a || id === xvId(z)) return; UI.xv = Object.assign({}, UI.xv, { [a]: id }); saveUI(); XVA = true; siteScan(); toast(`${mB((VIEWS.find(x => x.id === id) || {}).name || "Toutes")}\nTouche ${a}, puis Mes cartes : tes cartes s'affichent`, 3600); }
   const wvRe = () => { WVF = null; for (const h of WVH) h.classList.add("att"); location.reload(); };
   /* « Tout sélectionner » du site prend toutes les cartes qu'il a chargées, même cachées dans un groupe replié (0.51.1). On ne simule aucun geste : on fait en sorte qu'il ne les ait pas.
      ☑ touché alors que des cartes sont cachées : la page redemande d'abord ses cartes ; « Tout sélectionner » touché quand il en reste : retenu, avec un message. */
@@ -130,8 +162,9 @@
     if (a === "wvre") location.reload();
     if (a === "wval") alSet(false);
     if (a === "wvf") { const k = el.dataset.k, C = wvCalc(); if (!C) return; if (C.g != null) return wvGo(Object.assign({}, UI.wv, { g: null })); const F = new Set(UI.wv.f || []); F.has(k) ? F.delete(k) : F.add(k); UI.wv.f = [...F]; saveUI(); if (WVF && WVF.includes(k) && !F.has(k) && (C.pl.includes(k) || !wvSel().length)) wvRe(); else siteScan(); } // groupe replié au chargement : la page redemande ses cartes, celles des groupes ouverts seulement
-    if (a === "wvpan") { dockOpen(false); wvOpen(() => { sheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
+    if (a === "wvpan") { if (wvLarge() && el) { const r = el.getBoundingClientRect(); topVar(document.documentElement, "--wcs-px", Math.max(12, Math.round(innerWidth - r.right)) + "px"); topVar(document.documentElement, "--wcs-py", Math.round(r.bottom + 8) + "px"); } dockOpen(false); wvOpen(() => { sheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvqo") { qClean(); if (QUEUE.length) wvOpen(() => { qMode = true; ficheId = QUEUE[0]; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvsale") wvOpen(() => { saleSheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); });
+    if (a === "wvall") { const ids = wvVue().map(e => e.id); wvOpen(() => { SEL = new Set(ids); SELALL = true; actSheet = { mode: "" }; WBACK.re = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvq") { const n0 = QUEUE.length; for (const id of wvSel()) if (!QUEUE.includes(id)) QUEUE.push(id); saveQ(); toast(`₩ ${nCart(QUEUE.length - n0)} de plus dans la file de prix`); siteScan(true); }
   }

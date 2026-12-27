@@ -203,7 +203,7 @@
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:var(--w-or)}
   #wcx .dens{display:flex;gap:4px}
   #wcx .dens button{border:0;background:none;color:var(--w-doux);padding:6px 8px;border-radius:var(--w-r-btn);line-height:0}
-  #wcx .dens button.on{color:var(--w-or);background:var(--w-or-14);box-shadow:inset 0 0 0 1px var(--w-or)}
+  #wcx .dens button.on{color:var(--w-or);background:var(--w-or-14);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}
   #wcx .row.rl{flex-wrap:nowrap;gap:5px}
   #wcx .row.rl .chip{flex:1;min-width:0;padding-left:0;padding-right:0;justify-content:center;text-align:center}
@@ -488,7 +488,7 @@
   /* gaucher : toute la symétrie */
   #wcx.lefty .hd,#wcx.lefty .shead{flex-direction:row-reverse}
   #wcx.lefty .hd .tt{text-align:left}
-  #wcx.lefty .psync{flex-direction:row-reverse}
+  #wcx.lefty :is(.psync,.tnew,.tsb,.row.end){flex-direction:row-reverse}
   #wcx.lefty .psync .sm{text-align:right}
   #wcx .hd .ic.xr{background:var(--w-rouge-14);color:var(--w-rouge)}
   #wcx .hd .pfb{border-radius:var(--w-r-rond);overflow:hidden;padding:0;display:grid;place-items:center}
@@ -872,12 +872,12 @@
   /* cartes : notre vignette au-dessus, celle du site invisible dessous mais toujours touchable */
   .wcx-in,.wcx-in *{pointer-events:none}
   .wcx-in>.tile{display:block;width:100%;height:100%;content-visibility:visible}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]{isolation:isolate;border-radius:var(--wcs-rad);background:none;box-shadow:none}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in){opacity:0}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){opacity:1;z-index:42;top:2px;right:2px}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card] button{padding:4px;color:var(--w-or)}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card] button svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1.5px rgba(0,0,0,.75))}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:26px} /* place du vrai bouton favori */
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]{isolation:isolate;border-radius:var(--wcs-rad);background:none;box-shadow:none}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in){opacity:0}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){opacity:1;z-index:42;top:2px;right:2px}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card] button{padding:4px;color:var(--w-or)}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card] button svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1.5px rgba(0,0,0,.75))}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:26px} /* place du vrai bouton favori */
   .wcx-in>.wlb{position:absolute;left:8%;right:8%;top:42%;padding:3px 5px;border-radius:7px;background:var(--w-or);color:var(--w-fond);font:700 var(--w-t)/1.2 Inter,sans-serif;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   html[data-wcs] [data-wcs-el=case]>:not([data-wcs-card]):not([class*=size-]){border-radius:var(--wcs-rad)}
   html[data-wcs] [data-wcs-el=case]>[class*=ring-4],html[data-wcs=echange] [data-wcs-el=case]>[data-wcs-card]~*{box-shadow:0 0 0 2px var(--w-fond),0 0 0 5px var(--w-or)}
@@ -1413,8 +1413,71 @@
     html[data-wcs-ac][data-wcs-fx][data-wcs-g] main [data-wcs-ac][data-wcs-ac][data-wcs-ac]{right:auto;left:12px}
     html[data-wcs-ac] [data-wcs-tp]::after{content:"";flex:none;height:80px}
   }
+  /* ---------- 0.53 ---------- */
+  #wcx .btn.vt{position:static}
+  @media (max-width:499px){
+    /* sélection : « Toute la vue », sur sa propre ligne en haut du panneau */
+    html[data-wcs-sb]:not([data-wcs-sa]) #wcx.wcx-sa .vt{display:none}
+    html[data-wcs-sa] #wcx.wcx-sa .vt{order:0;flex:0 0 100%;width:100%;box-sizing:border-box;height:44px;color:var(--w-or)}
+    /* recherche des onglets du Marché sans barre du site */
+    html[data-wcs] [data-wcs-nf]{display:none}
+    .wcx-mb input{box-sizing:border-box;padding:0 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);-webkit-appearance:none;appearance:none}
+    .wcx-mb>button[hidden]{display:none!important}
+    html[data-wcs=marche][style*="--wcs-n: 1"] [data-wcs-el=grid]{gap:14px}
+    html[data-wcs=marche][style*="--wcs-n: 1"] [data-wcs-el=vente]{width:min(100%,300px);margin:0 auto}
+    html[data-wcs=marche][style*="--wcs-n: 3"] [data-wcs-el=vente]{padding:4px}
+    html[data-wcs=marche][style*="--wcs-n: 3"] [data-wcs-el=vendeur]{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 3"] .wcx-in>.wown>span{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 3"] .wcx-in>.wown{padding:2px}
+    /* choix des cartes : les vues, sous le titre */
+    html[data-wcs-tt=e] #wcx.wcx-xv{z-index:50;flex:none;height:44px;background:var(--w-verre-plein);box-shadow:var(--w-ombre);clip-path:inset(0 0 -40px)}
+    html[data-wcs-tt=e] [data-wcs-el=head][data-wcs-xr]::before{box-shadow:none!important}
+    #wcx.wcx-xv .views{padding:2px 16px 10px;overscroll-behavior:auto}
+    #wcx.wcx-xv,#wcx.wcx-xv *{pointer-events:auto}
+    /* Profil du site */
+    html[data-wcs-tt][data-wcs-p=profile] [data-wcs-tp][data-wcs-tp][data-wcs-tp]>:not(.wcx-tt){margin-top:12px;margin-bottom:0}
+    html[data-wcs-p=profile] [data-wcs-t=ban]{order:1}
+    html[data-wcs-p=profile] #wcx.wcx-ps{order:2}
+    html[data-wcs-p=profile] [data-wcs-t=vit]{order:3}
+    html[data-wcs-p=profile] [data-wcs-t=liens]{order:4}
+  }
+  html[data-wcs-p=profile] [data-wcs-t=ban]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  html[data-wcs-p=profile] [data-wcs-t=vit]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  html[data-wcs-p=profile] [data-wcs-t=vit] h3:not([data-wcs-card] *){font-family:var(--w-f-titre);color:var(--color-accent,var(--w-or))}
+  html[data-wcs-p=profile] [data-wcs-t=liens]>*{border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau)}
+  #wcx.wcx-ps,#wcx.wcx-ps *{pointer-events:auto}
+  #wcx.wcx-ps .pq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--w-ec-pil)}
+  #wcx.wcx-ps .pq button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:60px;margin:0;padding:6px 2px;border:1px solid var(--w-trait);border-radius:var(--w-r-bande);background:var(--w-panneau);color:var(--w-texte)}
+  #wcx.wcx-ps .pq button.on{border-color:var(--color-accent,var(--w-or))}
+  #wcx.wcx-ps .pq b{font:700 17px/1.2 var(--w-f-num);color:var(--color-accent,var(--w-or));white-space:nowrap}
+  #wcx.wcx-ps .pq b.lg{font-size:14px;letter-spacing:-.04em}
+  #wcx.wcx-ps .pq span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx.wcx-ps .pqc{margin-top:var(--w-ec-pil);padding:12px;border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  #wcx.wcx-ps .pqc small{display:block;margin-bottom:8px;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx.wcx-ps .plien{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:12px;padding:0 14px;border:1px solid var(--w-trait);border-radius:var(--w-r-bande);background:var(--w-panneau);color:var(--w-texte);text-decoration:none}
+  #wcx.wcx-ps .plien svg{width:20px;height:20px;color:var(--w-or)}
+  #wcx.wcx-ps .plien b{font:600 14px Inter,sans-serif}
+  #wcx.wcx-ps .plien i{margin-left:auto;font:400 20px Inter,sans-serif;color:var(--w-or)}
+  /* vues sur ordinateur */
+  @media (min-width:500px){
+    html[data-wcs-lg] [data-wcs-vp][data-wcs-vp]{display:flex;flex-direction:column}
+    html[data-wcs-lg] [data-wcs-vp]>*{flex:none;min-width:0}
+    html[data-wcs-lg] [data-wcs-vf]{display:none}
+    html[data-wcs-lg] [data-wcs-vp]>.wcx-vw{order:-2;margin:calc(-1*var(--wcs-lt,0px)) var(--wcs-hr,0px) 16px var(--wcs-hl,0px);background:var(--w-verre-plein);box-shadow:var(--w-ombre)}
+    html[data-wcs-lg] #wcx.wcx-vw .hd{box-sizing:border-box;min-height:60px;padding:12px var(--wcs-hi,24px) 6px calc(var(--wcs-hi,24px) + var(--wcs-hf,96px))}
+    #wcx.wcx-vw .vrow{display:flex;align-items:center;gap:12px;padding:0 var(--wcs-hi,24px) 12px}
+    #wcx.wcx-vw .vrow .views{flex:1;min-width:0;padding:2px 0}
+    #wcx.wcx-vw .vrow .btn{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px}
+    html[data-wcs-lg] [data-wcs-el=titre][data-wcs-el]{display:contents}
+    html[data-wcs-lg] [data-wcs-el=titre]>h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+    html[data-wcs-lg] main [data-wcs-el=titre]>[data-wcs-el=sel]{order:-1;align-self:flex-end;position:sticky;top:calc(var(--wcs-hs,0px) + 12px);z-index:31;display:inline-flex;align-items:center;gap:8px;width:auto;height:36px;margin:calc(-1*var(--wcs-hh,106px) - 4px) 0 calc(var(--wcs-hh,106px) - 32px);padding:0 14px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);font:600 14px Inter,sans-serif;box-shadow:none}
+    html[data-wcs-lg] .group:has(>[data-wcs-card])[data-wcs-gf]{display:none}
+    html[data-wcs-lg] .bgrp{flex:1 1 100%}
+    html[data-wcs-lg] #wcx .fabs{left:var(--wcs-fx0,16px);top:var(--wcs-fy,12px)}
+    #wcx .app.solo .sheet.pflo{left:auto;right:var(--wcs-px,24px);top:var(--wcs-py,120px);bottom:auto;width:374px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--wcs-py,120px) - 16px);margin:0;transform:none}
+  }
   /* le flou est écrit en toutes lettres : Safari ne lit pas toujours une variable dans -webkit-backdrop-filter */
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-    #wcx:is(.wcx-vw,.wcx-tt,.wcx-al).wcx-in,#wcx .app.solo .sheet.pflo,html[data-wcs]:not([data-wcs-sb]) [data-wcs-el=selbar],html[data-wcs-dk] [data-wcs-ls],html[data-wcs-dk][data-wcs] [data-wcs-d=dock]::after,html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]::before,html[data-wcs-sb] [data-wcs-s=bar]::after,html[data-wcs-sa][data-wcs-sb] [data-wcs-s=bar]::before,html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=head]::before{background:var(--w-verre);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+    #wcx:is(.wcx-vw,.wcx-tt,.wcx-al,.wcx-xv).wcx-in,#wcx .app.solo .sheet.pflo,html[data-wcs]:not([data-wcs-sb]) [data-wcs-el=selbar],html[data-wcs-dk] [data-wcs-ls],html[data-wcs-dk][data-wcs] [data-wcs-d=dock]::after,html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]::before,html[data-wcs-sb] [data-wcs-s=bar]::after,html[data-wcs-sa][data-wcs-sb] [data-wcs-s=bar]::before,html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=head]::before{background:var(--w-verre);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
   }
   /* --- END 0.26 --- */

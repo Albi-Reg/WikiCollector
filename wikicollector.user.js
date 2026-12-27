@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.52.0
+// @version      0.53.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -100,7 +100,7 @@
   const idb = () => new Promise((res, rej) => { const q = indexedDB.open("wikicollector", 1); q.onupgradeneeded = () => q.result.createObjectStore("kv"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
   async function idbGet(k) { const d = await idb(); return new Promise(res => { const t = d.transaction("kv").objectStore("kv").get(k); t.onsuccess = () => res(t.result); t.onerror = () => res(undefined); }); }
   async function idbSet(k, v) { const d = await idb(); return new Promise(res => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); }
-  const slim = e => ({ id: e.id, user_id: e.user_id, count: e.count, starred: e.starred, is_shiny: e.is_shiny, obtained_at: e.obtained_at, snapshot_rarity: e.snapshot_rarity, tags: (e.tags || []).map(t => ({ id: t.id, name: t.name, color: t.color })), card: { id: e.card.id, atk: e.card.atk, def: e.card.def, rarity: e.card.rarity, q_score: e.card.q_score, category: e.card.category, image_url: e.card.image_url, hide_image: e.card.hide_image, pageviews: e.card.pageviews, wikipedia_url: e.card.wikipedia_url, wikipedia_title: e.card.wikipedia_title } });
+  const slim = e => ({ id: e.id, user_id: e.user_id, count: e.count, starred: e.starred, is_shiny: e.is_shiny, obtained_at: e.obtained_at, snapshot_rarity: e.snapshot_rarity, tags: (e.tags || []).map(t => ({ id: t.id, name: t.name, color: t.color })), card: { id: e.card.id, atk: e.card.atk, def: e.card.def, rarity: e.card.rarity, q_score: e.card.q_score, category: e.card.category, image_url: e.card.image_url, hide_image: e.card.hide_image, sens: sensRaw(e.card), pageviews: e.card.pageviews, wikipedia_url: e.card.wikipedia_url, wikipedia_title: e.card.wikipedia_title } });
   let saveT;
   let META = load("meta", { syncedAt: 0, total: null });
   let PRICES = load("prices", {});       // card id -> { RAR: {avg, n, week, at} }
@@ -1131,6 +1131,27 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return keys.map(k => [lbl(k), g.get(k), k]);
   }
 
+  /* ---------- « Contenu sensible » du site, suivi par nos cartes (0.53) ----------
+     Le réglage est celui de WikiMasters (page Paramètres) : interrupteur et mots bloqués (titre, catégorie). Nos cartes sont dessinées par-dessus les siennes, donc elles l'appliquent elles-mêmes, partout.
+     SENS = { on, w : mots, at } : relu sur la page Paramètres quand elle est ouverte (sensLire), sinon dans ce que le site garde sur l'appareil. Tant qu'il est inconnu, l'ancienne liste « Images floutées » de WikiUI (UI.blur, UI.blurw) continue de servir.
+     Carte signalée sensible par le site (champ de l'API, sensRaw) : marque card.sens gardée dans la copie. Aucune demande n'est envoyée. */
+  let SENS = load("sens", null), SENSW = null;
+  const SENSX = /sensi|nsfw|explicit|adult|mature|blur/i, sensRaw = c => c.sens || Object.keys(c).some(k => k !== "sens" && SENSX.test(k) && (c[k] === true || typeof c[k] === "number" && c[k] >= .5)) ? 1 : undefined;
+  function sensSet(on, w) { const n = { on: !!on, w: [...new Set(w.map(x => String(x).trim()).filter(x => x && x.length <= 60))].slice(0, 300) }; if (SENS && SENS.on === n.on && JSON.stringify(SENS.w) === JSON.stringify(n.w)) return; SENS = Object.assign(n, { at: Date.now() }); store("sens", SENS); SENSW = null; siteDirty(); }
+  const sensMots = () => SENSW || (SENSW = ((SENS ? SENS.w : UI.blur ? UI.blurw : null) || []).map(norm).filter(Boolean));
+  function sensOf(c) { if (SENS && !SENS.on && !SENS.w.length) return false; if (c.sens && !(SENS && !SENS.on)) return true; const W = sensMots(); if (!W.length) return false; const t = norm(c.wikipedia_title + " " + (c.category || "")); return W.some(x => t.includes(x)); }
+  /* section « Contenu sensible » ouverte : interrupteur, puis mots (pastilles avec un bouton de retrait, ou champ à virgules) */
+  function sensLire(s) {
+    const i = s && s.querySelector('[role=switch],input[type=checkbox]'); if (!i) return; const on = i.getAttribute("aria-checked") === "true" || i.checked === true, W = [];
+    for (const b of s.querySelectorAll("button")) { if (b === i || b.closest(".wcx-in")) continue; const l = (b.getAttribute("aria-label") || b.title || "").match(/^(?:Retirer|Supprimer|Enlever|Débloquer)\s+(?:le mot\s+)?[«"“']?\s*(.+?)\s*[»"”']?$/i), p = b.parentElement; if (l && !/^(ce|le) mot$/i.test(l[1])) W.push(l[1]); else if (b.querySelector("svg") && !b.textContent.trim() && p && p.textContent.trim() && !p.querySelector("input,textarea")) W.push(p.textContent); }
+    for (const x of s.querySelectorAll("textarea")) W.push(...x.value.split(/[,;\n]/)); sensSet(on, W);
+  }
+  /* sinon : réglages du site gardés sur l'appareil (lecture seule) */
+  function sensLocal() {
+    if (SENS) return; try { let on = null, w = null; const lire = (k, v, d) => { if (d > 3 || v == null) return; if (typeof v === "boolean" && /sensi/i.test(k) || typeof v === "boolean" && /blur|flou|sensi/i.test(k.replace(/^.*\./, ""))) on = v; else if (Array.isArray(v)) { if (/word|mot|block|bloqu|keyword/i.test(k) && v.every(x => typeof x === "string")) w = v; } else if (typeof v === "object") for (const x in v) lire(k + "." + x, v[x], d + 1); };
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^wcx:/.test(k) || !/sensi|blur|flou|block|word|pref|setting/i.test(k)) continue; let v = localStorage.getItem(k); try { v = JSON.parse(v); } catch (_) {} if (v === "1" || v === 1) v = true; if (v === "0" || v === 0) v = false; lire(k, v, 0); }
+      if (on || w && w.length) sensSet(on !== false, w || []); } catch (_) {}
+  }
   /* ---------- liste virtuelle de la collection ----------
      Au-delà de VMIN cartes affichées, la page ne garde que les vignettes proches de l'écran : VNEAR cartes avant et après.
      Chaque grille réserve sa hauteur totale (rangées de hauteur fixe) : la barre de défilement et les positions ne bougent jamais.
@@ -1379,11 +1400,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function card(e, mini, ff) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     const cs = ff == null ? CS[c.id] : null, fi = ff == null ? finOf(e) : ff, fin = fi || "r-" + r, bon = mini ? D.badges.mini : D.badges.big, lk = mixLook(LK(r), fi && FK(fi));
-    const z = mini ? lk.mini : lk.big, hi = hasImg(e);
+    const bl = sensOf(c), z = mini ? lk.mini : lk.big, hi = hasImg(e);
     let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? lk.big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
     const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
-    return `<div class="cd r-${r} f-${fin}${lum(lk.fond.ink) > 0.5 ? " dk" : ""}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${fv("frame") ? " fvf" : ""}${fv("dia") && sts === "off" ? " dlo" : ""}${ic}"><div class="pp">
+    return `<div class="cd${bl ? " bl" : ""} r-${r} f-${fin}${lum(lk.fond.ink) > 0.5 ? " dk" : ""}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${fv("frame") ? " fvf" : ""}${fv("dia") && sts === "off" ? " dlo" : ""}${ic}"><div class="pp">
       ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm${LY.ns !== 1 ? " ns" : ""}"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c.category || "")}</div>` : ""}
@@ -1472,7 +1493,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         <div class="row end"><button class="btn ghost" data-a="actback">Annuler</button><button class="btn danger" data-a="recycle" ${ok.length && !busy ? "" : "disabled"}>Recycler ${ok.length}${all0 > ok.length ? ` (sur ${all0})` : ""}</button></div></div>`;
     }
     const anyOff = sel.some(e => !e.starred), anyOn = sel.some(e => e.starred);
-    return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>${ids.length} carte${ids.length > 1 ? "s" : ""} sélectionnée${ids.length > 1 ? "s" : ""}</h4>
+    return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>${WBACK ? `Toute la vue · ${nCart(ids.length)}` : `${ids.length} carte${ids.length > 1 ? "s" : ""} sélectionnée${ids.length > 1 ? "s" : ""}`}</h4>
       <div class="agrid">
         <button data-a="tagsheet"><b>${IC.tag}</b>Ajouter une étiquette</button>
         <button data-a="actmode" data-m="untag"><b>${IC.tagx}</b>Retirer une étiquette</button>
@@ -1480,13 +1501,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         <button data-a="bstar" data-on="0" ${anyOn ? "" : "disabled"}><b>${IC.staro}</b>Retirer des favoris</button>
         <button data-a="qadd"><b>${IC.price}</b>Ajouter à la file de prix</button>
         <button data-a="qdel" ${ids.some(id => QUEUE.includes(id)) ? "" : "disabled"}><b>${IC.qx}</b>Retirer de la file de prix</button>
-        <button class="dz" data-a="actmode" data-m="recycle"><b>${IC.recy}</b>Recycler…</button>
-        <button class="wide" data-a="selnone"><b>${IC.unsel}</b>Tout désélectionner</button>
-      </div></div>`;
+        <button class="dz${WBACK ? " wide" : ""}" data-a="actmode" data-m="recycle"><b>${IC.recy}</b>Recycler…</button>
+        ${WBACK ? "" : `<button class="wide" data-a="selnone"><b>${IC.unsel}</b>Tout désélectionner</button>`}
+      </div><div class="row end"><button class="ic" data-a="actx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.52.0";
+  const APPV = "0.53.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1553,7 +1574,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* la page WikiMasters dessous ne défile plus tant que la surcouche est ouverte (elle volait les gestes) */
   function render() {
     if (!root) return;
-    if (WBACK && UI.open && !sheet && !ficheId && !saleSheet && !designOpen) return wvEnd(); // retour à la Collection du site
+    if (WBACK && UI.open && !sheet && !ficheId && !saleSheet && !designOpen && !actSheet && !tagSheet) return wvEnd(); // retour à la Collection du site
     qClean(); if (qMode && !QUEUE.length) qMode = false;
     if (dbReady && UI.open && ficheId && !DB[ficheId]) { ficheId = (qMode && QUEUE[0]) || null; tagSheet = thSheet = null; } // carte partie pendant que sa fiche était ouverte
     if (saleSheet && !sales().length && !preps().length) saleSheet = false;
@@ -1643,8 +1664,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         <div class="hrow"><h4>Rareté</h4>${sg("rarx")}</div><div class="row rl${v.rarx ? " ex" : ""}" role="group" aria-label="Rareté">${RL.map(r => rchip("rar", r, `<span title="${RN[r]}">${r}</span>`, v.rar.includes(r))).join("")}</div>
         <div class="row">${li("tags", ...cnt("Étiquettes", "tags", "notag", "tagx"))}${(UI.themes || []).length ? li("th", ...cnt("Thèmes", "th", "noth", "thex")) : ""}</div>
         <h4>Trier et regrouper</h4><div class="row">${li("sort", SORTS[v.sort] || SORTS.recent)}${li("group", v.group && v.group !== "none" ? "Par " + GROUPS[v.group].toLowerCase() : "Sans groupe", v.group && v.group !== "none")}</div>
-        <h4>Cartes par ligne</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${cols === c}">${IC.dens(c)}</button>`).join("")}</div>
-        <div class="row">${li("plus", "Plus de filtres" + (nplus ? " · " + nplus : ""), !!nplus)}${v.id !== "tous" ? li("perso", "Personnaliser") : ""}</div>`}</div>
+        ${wvLarge() ? "" : `<h4>Cartes par ligne</h4><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${cols === c ? "on" : ""}" data-a="set" data-k="cols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${cols === c}">${IC.dens(c)}</button>`).join("")}</div>`}
+        ${v.id !== "tous" ? `<div class="hrow"><h4>Cartes par page</h4><span class="sg">${[50, 100].map(c => `<button class="${wvPer() === c ? "on" : ""}" data-a="wvper" data-v="${c}" aria-pressed="${wvPer() === c}">${c}</button>`).join("")}</span></div>` : ""}<div class="row">${li("plus", "Plus de filtres" + (nplus ? " · " + nplus : ""), !!nplus)}${v.id !== "tous" ? li("perso", "Personnaliser") : ""}</div>`}</div>
         <div class="sfoot">${v.id !== "tous" ? `<button class="ic vsv" data-a="vsave" ${dirty() ? "" : "disabled"} aria-label="Enregistrer sur ${esc(v.name)}" title="Enregistrer sur cette vue">${IC.disk}</button>` : ""}<button class="ic" data-a="saveview" aria-label="Nouvelle vue" title="Nouvelle vue">＋</button><button class="btn" data-a="sheetx">Appliquer · ${nCart(n)}</button><button class="ic" data-a="wvx" aria-label="Fermer sans appliquer" title="Fermer sans appliquer">${IC.x}</button></div></div></div>`;
     }
     return `<div class="sheetwrap"><div class="scrim" data-a="sheetx"></div><div class="sheet vs"><div class="shead"><div><b>Affichage · ${vi ? esc(vi) + " " : ""}${esc(v.name)}</b><small>${n} carte${n > 1 ? "s" : ""} correspondent</small></div></div><div class="sbody">
@@ -2370,7 +2391,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function dockCols(k) {
     if (k === "collection") { if (DCOL) DCOL.remove(); return; }
     if (!DCOL) { DCOL = document.createElement("div"); for (const [n, f, o] of HOSTL) DCOL.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) DCOL.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
-    const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[2, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
+    const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
     if (DCOL.className !== "wcx-in wcx-dc") DCOL.className = "wcx-in wcx-dc"; if (DCOL._h !== h) { DCOL._h = h; DCOL.innerHTML = h; } if (DCOL.parentNode !== DOCK.D) DOCK.D.appendChild(DCOL);
   }
   /* pages : la vraie rangée ‹ Page 1 / 202 › du site, posée dans la barre (data-wcs-pp : bas = celle qu'on garde, non = masquée). Une seule page : aucune. Seulement quand la barre est fixe ; sinon elles restent où le site les met. */
@@ -2385,15 +2406,26 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    selOff(); dockUnfix(); dockPages(null); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
+    selOff(); dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
   }
+  /* Ventes, Enchères, Gagnées, Historique (0.53) : le site n'y a pas de recherche. MB = la nôtre, de même forme que la sienne pour servir de barre du bas ; elle cache les cartes affichées dont le titre ne correspond pas, sans rien demander */
+  let MB = null;
+  function mbPut(z) {
+    const t = z.querySelector('[data-wcs-el="titre"]'), P = t && t.parentNode, V = P && [...P.querySelectorAll('[data-wcs-el="vente"]')]; if (!P || !V.length) return null;
+    if (!MB) { MB = document.createElement("div"); MB.className = "wcx-mb"; MB.innerHTML = '<div class="relative"><input type="search" placeholder="Rechercher une carte…" aria-label="Filtrer les cartes affichées par titre" autocomplete="off"></div><button type="button" disabled hidden>Rechercher</button>'; const i = MB.querySelector("input"); for (const n of ["input", "change", "keydown", "keyup", "click"]) MB.addEventListener(n, ev => { if (!ev.target.closest(".wcx-in")) ev.stopPropagation(); if (n === "input") mbFiltre(P0()); if (n === "keydown" && ev.key === "Enter") i.blur(); }); }
+    if (MB.parentNode !== P) { MB.querySelector("input").value = ""; P.appendChild(MB); } const o = [...P.querySelector('[data-wcs-el="tabs"]')?.children || []].findIndex(x => /border-b-2/.test(x.className)); if (MB._o !== o) { MB._o = o; MB.querySelector("input").value = ""; } // un onglet, une recherche
+    mbFiltre(P); return MB.querySelector("input");
+  }
+  const P0 = () => MB && MB.parentNode;
+  function mbFiltre(P) { if (!P) return; const q = norm(MB.querySelector("input").value.trim()); for (const a of P.querySelectorAll('[data-wcs-el="vente"]')) { const h = [...a.querySelectorAll("h3")].find(x => !x.closest(".wcx-in")), non = !!(q && h && !norm(h.textContent).includes(q)), c = a.parentNode; if (c.hasAttribute("data-wcs-nf") !== non) c.toggleAttribute("data-wcs-nf", non); } }
+  function mbOff() { if (MB && MB.isConnected) MB.remove(); for (const x of document.querySelectorAll("[data-wcs-nf]")) x.removeAttribute("data-wcs-nf"); }
   /* repère le bloc ; null s'il n'a pas la forme attendue */
   function dockFind(k, z) {
     if (innerWidth >= 500 || !["collection", "globale", "marche", "echange"].includes(k)) return null;
-    const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in")); if (!i) return null;
+    const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in,.wcx-mb")) || (k === "marche" ? mbPut(z) : null); if (!i) { mbOff(); return null; } if (!i.closest(".wcx-mb")) mbOff();
     let S = i.parentNode; while (S && S !== document.body && !/auto|scroll/.test(getComputedStyle(S).overflowY)) S = S.parentNode; if (!S || S === document.body || !z.contains(S)) return null;
     const t = k !== "echange" && z.querySelector('[data-wcs-el="titre"]'), P = k === "echange" ? [...S.children].find(x => x.contains(i)) : t && t.parentNode, D = P && P !== i && [...P.children].find(x => x.contains(i));
     if (!D || D === i || P.children.length < 2 || !D.querySelector("button,select") || D.querySelector('h1,h2,[class*="glow-"]')) return null;
@@ -2432,7 +2464,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const e of bar.querySelectorAll("*")) if (!M.has(e) && !e.closest(".wcx-in") && M.has(e.parentNode) && !B.includes(e.parentNode)) M.set(e, "txt");
     for (const x of document.querySelectorAll("[data-wcs-s]")) if (!M.has(x)) x.removeAttribute("data-wcs-s"); for (const [x, v] of M) if (x.getAttribute("data-wcs-s") !== v) x.setAttribute("data-wcs-s", v);
     if (!de.hasAttribute("data-wcs-sb")) { de.setAttribute("data-wcs-sb", ""); dockOpen(false); alSet(false); de.removeAttribute("data-wcs-q"); DOCK.bar = null; dockCale(); }
-    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
+    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>${wvReste(n)}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
     const y = DOCK.D.getBoundingClientRect().bottom, v = parseFloat(de.style.getPropertyValue("--wcs-sb")) || 0, d = Math.round(bar.getBoundingClientRect().bottom - y); if (Math.abs(d) > 1) de.style.setProperty("--wcs-sb", v + d + "px"); // même place que notre barre
   }
   function selOff(on) { const de = document.documentElement; if (!on) for (const a of ["sm", "su"]) de.removeAttribute("data-wcs-" + a); if (!de.hasAttribute("data-wcs-sb")) return; for (const a of ["sb", "sa"]) de.removeAttribute("data-wcs-" + a); siteHost("wcx-sa").remove(); for (const x of document.querySelectorAll("[data-wcs-s]")) x.removeAttribute("data-wcs-s"); }
@@ -2474,6 +2506,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const topScroll = e => { while (e && e !== document.body && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e && e !== document.body ? e : null; };
   const topAttr = (el, a, v) => { if (v == null) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== String(v)) el.setAttribute(a, v); };
   const topVar = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+  /* texte montré par le site : un libellé peut exister en deux versions, téléphone et ordinateur, dont une masquée (0.53). Lu une fois, puis gardé tant que le contenu ne change pas (nos libellés masquent ensuite l'original) */
+  function topTxt(b) { const t = b.textContent; if (b._tt !== t) { const l = b.getAttribute("data-wcs-lb"); b.removeAttribute("data-wcs-lb"); const f = x => [...x.childNodes].map(y => y.nodeType === 3 ? y.data : y.nodeType === 1 && !y.classList.contains("wcx-in") && getComputedStyle(y).display !== "none" ? f(y) : "").join(""); b._tv = f(b).replace(/\s+/g, " ").trim(); b._tt = t; if (l != null) b.setAttribute("data-wcs-lb", l); } return b._tv; }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {
     const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - sr.top + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
@@ -2482,17 +2516,18 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* libellés courts : « Mes ventes (2/5) » → Ventes 2/5 ; Gagnées et Historique sans nombre */
   function topLabels(T, nb) {
-    for (const b of T.children) { const m = b.textContent.trim().match(/^(?:Mes )?([\p{L}-]+)\s*\(?\s*([\d\s\u202f]+(?:\/\s*\d+)?)?\s*\)?$/u); if (!m) { topAttr(b, "data-wcs-lb", null); topAttr(b, "data-wcs-nb", null); continue; }
+    for (const b of T.children) { const m = topTxt(b).match(/^(?:Mes )?([\p{L}-]+)\s*\(?\s*([\d\s\u202f]+(?:\/\s*\d+)?)?\s*\)?$/u); if (!m) { topAttr(b, "data-wcs-lb", null); topAttr(b, "data-wcs-nb", null); continue; }
       const l = m[1][0].toUpperCase() + m[1].slice(1), n = nb && m[2] && !/^(Gagnées|Historique)$/.test(l) ? m[2].replace(/\s/g, "") : ""; topAttr(b, "data-wcs-lb", l); topAttr(b, "data-wcs-nb", n || null); }
   }
   let TOPM = []; // éléments repérés au dernier passage
-  function topOff() { const de = document.documentElement; if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
+  function topOff() { const de = document.documentElement; if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); siteHost("wcx-xv").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
   function topScan() {
     if (UI.off || innerWidth >= 500) return topOff();
     const Z = WCS && siteZone(), k = Z ? Z[0] : ""; if (k === "echange") return topEchange(Z[1]);
     let P = null, T = null, title = "";
     if (k === "marche" || k === "globale") { const t = Z[1].querySelector('[data-wcs-el="titre"]'); P = t && t.parentNode; T = P && k === "marche" ? [...P.children].find(x => x.getAttribute("data-wcs-el") === "tabs") : null; title = k === "marche" ? "Marché" : "Collection Globale"; }
     else if (WCSP === "trades" && (!Z || k === "detail")) { const m = document.querySelector("main"), h = m && m.querySelector('[data-wcs-t="h1"]'); T = m && m.querySelector('[data-wcs-t="tabs"]'); P = T && T.parentNode; if (!h || !P || !P.contains(h) || h.parentNode === P) P = null; title = "Échanges"; if (P) for (let e = h.parentNode; e !== P; e = e.parentNode) topAttr(e, "data-wcs-th", ""); }
+    else if (WCSP === "profile" && !Z) { P = document.querySelector('[data-wcs-t="prof"]'); title = "Profil"; }
     const S = P && topScroll(P); if (!S || P === S && k) return topOff();
     const de = document.documentElement, V = siteHost("wcx-tt"), h = `<div class="hd"><div class="tt"><b>${title}</b></div></div>${T ? '<div class="rsv"></div>' : ""}`; if (V.className !== "wcx-in wcx-tt") V.className = "wcx-in wcx-tt"; V.setAttribute("aria-hidden", "true"); if (V._h !== h) { V._h = h; V.innerHTML = h; }
     for (const [a, el] of [["tp", P], ["tb", T]]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) if (x !== el) x.removeAttribute("data-wcs-" + a);
@@ -2504,14 +2539,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const q = v => z.querySelector(`[data-wcs-el="${v}"]`), H = q("head"), T = q("tabs"), B = q("body"), R = z.querySelector('[data-wcs-el^="recap"]'), t = H && H.querySelector("h2"); if (!H || !T || !B || !t || T.children.length !== 2 || B.parentNode !== z || T.parentNode !== z) return topOff();
     siteHost("wcx-tt").remove(); topAttr(t, "data-wcs-ti", /^Contre/.test(t.textContent.trim()) ? "Contre-offre" : "Échanger");
     const N = R ? [...R.querySelectorAll("span")].map(x => x.textContent.trim().match(/^[^:]+ : (\d+) cartes?/)).filter(Boolean).map(m => m[1]) : [];
-    [...T.children].forEach((b, i) => { topAttr(b, "data-wcs-lb", i ? b.textContent.trim().replace(/^Cartes de /, "") : "Mes cartes"); topAttr(b, "data-wcs-nb", N.length === 2 ? N[i] : null); });
-    const rc = R && R.offsetHeight || 0; TOPM = [z]; topAttr(document.documentElement, "data-wcs-tt", "e"); topVar(z, "--wcs-rc", rc + "px"); topVar(z, "--wcs-tt", H.offsetHeight + rc + "px");
+    [...T.children].forEach((b, i) => { topAttr(b, "data-wcs-lb", i ? topTxt(b).replace(/^Cartes de /, "") : "Mes cartes"); topAttr(b, "data-wcs-nb", N.length === 2 ? N[i] : null); });
+    const rc = R && R.offsetHeight || 0, xv = xvPut(z, T, B); TOPM = [z]; topAttr(document.documentElement, "data-wcs-tt", "e"); topVar(z, "--wcs-rc", rc + "px"); topVar(z, "--wcs-tt", H.offsetHeight + rc + xv + "px"); topAttr(H, "data-wcs-xr", xv ? "" : null);
   }
   /* action de page (data-wcs-ac) : le vrai bouton du site, fixe en bas côté pouce. Rien ne l'entoure de fixe (barre du bas, fenêtre) ; si la page ne s'y prête pas, il reste à sa place */
   let ACT = null;
   function actOff() { if (!ACT) return; ACT.removeAttribute("data-wcs-ac"); document.documentElement.removeAttribute("data-wcs-ac"); document.documentElement.style.removeProperty("--wcs-ab"); ACT = null; if (!DOCK) dockUnfix(); }
   function actScan() {
-    const de = document.documentElement, m = !UI.off && innerWidth < 500 && WCSP === "trades" && !siteZone() && de.hasAttribute("data-wcs-tt") && document.querySelector("main"), b = m && [...m.querySelectorAll("button,a")].find(x => !x.closest(".wcx-in,.card-frame") && /^\+?\s*(Échanger|Proposer un échange)$/.test(x.textContent.trim())), S = b && topScroll(b.parentNode); if (!S) return actOff();
+    const de = document.documentElement, m = !UI.off && innerWidth < 500 && WCSP === "trades" && !siteZone() && de.hasAttribute("data-wcs-tt") && document.querySelector("main"), b = m && [...m.querySelectorAll("button,a")].find(x => !x.closest(".wcx-in,.card-frame,[data-wcs-tb]") && /^\+?\s*(Échanger|Proposer un échange)$/.test(topTxt(x))), S = b && topScroll(b.parentNode); if (!S) return actOff();
     if (ACT && ACT !== b) actOff(); dockFix(S, b); if (!de.hasAttribute("data-wcs-fx")) return actOff();
     ACT = b; topAttr(b, "data-wcs-ac", ""); topAttr(de, "data-wcs-ac", ""); const nav = [...document.querySelectorAll("nav")].map(x => [x, x.getBoundingClientRect()]).find(([x, r]) => !root.contains(x) && r.height && r.top > innerHeight * .6); topVar(de, "--wcs-ab", Math.round(innerHeight - (nav ? nav[1].top : innerHeight) + 12) + "px");
   }
@@ -2523,6 +2558,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const setOn = () => !!(SETH && SETH.isConnected && !UI.open), $R = s => (setOn() && SETH.querySelector(s)) || root.querySelector(s);
   const setSecs = m => [...m.querySelectorAll("section[aria-labelledby]")].filter(x => SETS[x.getAttribute("aria-labelledby")]);
   function setMarks(m, h1) {
+    try { sensLire(m.querySelector('section[aria-labelledby="sensitive-heading"]')); } catch (_) {}
     const S = setSecs(m), C = S[0].parentNode, un = S.every(x => x.parentNode === C), M = new Map([[h1, "h1"]]);
     if (un) { M.set(C, "sets"); for (const x of S) M.set(x, SETS[x.getAttribute("aria-labelledby")]); let av = true; for (const x of C.children) { if (S.includes(x)) av = false; else if (!M.has(x) && x !== SETH) M.set(x, av ? "avant" : "apres"); } }
     for (const x of document.querySelectorAll("[data-wcs-t]")) if (!M.has(x)) x.removeAttribute("data-wcs-t"); for (const [x, v] of M) if (x.getAttribute("data-wcs-t") !== v) x.setAttribute("data-wcs-t", v);
@@ -2535,6 +2571,23 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const t = document.createElement("div"); t.innerHTML = `<div class="design prof rg"><div class="dbody"><h2 class="seth">Réglages de WikiUI</h2>${rubsHTML()}${psyncHTML()}</div></div>`;
     const o = SETH.firstElementChild; if (o) designPut(o, t.firstElementChild); else SETH.appendChild(t.firstElementChild);
   }
+  /* ---------- page Profil du site (0.53) ----------
+     Ordre : en-tête (13-entete.js), bannière du site, quatre blocs de stats, lien vers nos réglages, vitrines du site avec nos vignettes, liens du site. Rien n'est déplacé : l'ordre est donné par le CSS (data-wcs-t = ban, vit, liens).
+     PRS = notre bloc ; UI.psite = les quatre stats choisies ; PRSO = bloc touché (choix ouvert). La couleur est celle du thème de profil du joueur (--color-accent, posée par le site). */
+  const PSITE = ["v", "p", "d", "f"], PSL = { v: "W estimés", p: "paquets", d: "par jour", f: "favoris", u: "uniques", x: "doublons", t: "étiquettes", c: "cartes", w: "wikibidous", rL: "légendaires", rUR: "ultra rares", rSR: "super rares", rR: "rares" };
+  let PRSO = null, PRSD = null; const profSlots = () => Array.isArray(UI.psite) && UI.psite.length === 4 ? UI.psite : PSITE;
+  function profMarks(m, h1, set) {
+    const P = h1.parentNode, B = [...P.children].find(x => x !== h1 && !x.classList.contains("wcx-in") && x.classList.contains("card-frame") && x.querySelector('button[title="Modifier la photo de profil"],h1')); if (!B) return;
+    set(P, "prof"); set(B, "ban"); for (const x of P.children) if (!x.classList.contains("wcx-in") && x !== h1 && x !== B) set(x, x.querySelector('a[href*="/collection"],a[href*="/friends"],a[href*="/amis"]') && !x.querySelector("h3") ? "liens" : "vit");
+  }
+  function profScan(full) {
+    const P = WCSP === "profile" && document.querySelector('[data-wcs-t="prof"]'); if (!P) return profOff(); if (full) PRSD = WCSix = null; if (!WCSix) WCSix = siteIndex();
+    if (!PRSD) { const X = profChiffres(); PRSD = pstatDefs(X.L, X.H, X); }
+    const h = siteHost("wcx-ps"), S = profSlots(), t = `<div class="pq">${S.map((k, i) => { const d = PRSD[k] || PRSD.v; return `<button data-a="psopen" data-i="${i}" class="${PRSO === i ? "on" : ""}" aria-expanded="${PRSO === i}" title="${esc(d.n)}"><b${d.big.length > 7 ? ' class="lg"' : ""}>${d.big}</b><span>${PSL[k] || esc(d.lbl)}</span></button>`; }).join("")}</div>${PRSO != null ? `<div class="pqc"><small>Afficher dans ce bloc</small><div class="row">${Object.keys(PRSD).filter(k => k !== "w" && k !== "c").map(k => `<button class="chip${S[PRSO] === k ? " on" : ""}" data-a="psset" data-v="${k}">${esc(PRSD[k].n)}</button>`).join("")}</div></div>` : ""}<a class="plien" href="/settings">${ico('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')}<b>Réglages de WikiUI</b><i>›</i></a>`;
+    if (h.className !== "wcx-in wcx-ps") h.className = "wcx-in wcx-ps"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== P) P.appendChild(h);
+    for (const x of P.querySelectorAll("h3")) { const el = !x.closest(".wcx-in") && x.closest('[class*="glow-"]'); if (el && P.contains(el)) try { siteDress(el, full, { big: false, other: false, prof: true }); } catch (e) { const d = el.querySelector(":scope>.wcx-in"); if (d) d.remove(); el.removeAttribute("data-wcs-card"); } }
+  }
+  function profOff() { const h = SITEH.find(x => x._c === "wcx-ps"); if (!h || !h.isConnected) return; const P = h.parentNode; h.remove(); PRSO = PRSD = null; for (const x of P.querySelectorAll(".wcx-in:not(.wcx-tt)")) { delete x.parentNode._wcs; x.parentNode.removeAttribute("data-wcs-card"); x.remove(); } }
   /* ---------- mini page Profil ---------- */
   const avatarHTML = () => { const a = ACC || {}; return a.avatar ? `<img alt="" src="${esc(prox(a.avatar))}" data-raw="${esc(a.avatar)}" style="object-position:${+a.ax || 50}% ${+a.ay || 50}%">` : `<span>${esc(((a.user) || "?").slice(0, 1).toUpperCase())}</span>`; };
   const SYNCI = () => syncing ? `<i class="los"></i>` : `<svg class="sy" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 2.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -2578,11 +2631,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* synchro et rubriques : communes au Profil de WikiUI et à la page Paramètres du site (13-parametres.js) */
   const psyncHTML = h => `<div class="psync"><span class="sm">${h || ""}${syncing ? `${syncing.full ? "Synchro complète" : "Synchro"}… page ${syncing.page} · ${syncing.n} cartes` : META.syncedAt ? "Collection synchronisée " + ago(META.syncedAt) : "Collection pas encore synchronisée"}</span><button class="ic psy" data-a="sync" data-long="fullsync" aria-label="Synchroniser (appui long : synchro complète)">${SYNCI()}</button></div>`;
   const rubsHTML = () => rsec("tags", "Étiquettes", tagsMgmtHTML()) + rsec("themes", "Thèmes par mots-clés", themesHTML()) + rsec("ui", "Interface", interfaceHTML()) + rsec("cards", "Affichage des cartes", cardsHTML());
-  function profileHTML() {
+  function profChiffres() {
     const L = all(), tot = L.reduce((a, e) => a + (e.count || 1), 0), uniq = new Set(L.map(e => e.card.id)).size;
     const ts = L.map(e => Date.parse(e.obtained_at)).filter(x => x > 0), first = ts.length ? Math.min(...ts) : 0, days = first ? Math.max(1, Math.round((Date.now() - first) / 864e5)) : 0;
     const H = load("balh", []).map(x => x.b), a = ACC || {}, mx = H.length ? Math.max(...H) : null, avg = H.length ? Math.round(H.reduce((p, x) => p + x, 0) / H.length) : null;
     const packs = a.packsTotal ?? load("packsOpened", 0);
+    return { L, H, tot, uniq, days, mx, avg, packs, a };
+  }
+  function profileHTML() {
+    const { L, H, tot, uniq, days, mx, avg, packs, a } = profChiffres();
     const SL = pblkSlots(), ST = pstatDefs(L, H, { tot, uniq, days, mx, avg, packs, a });
     const blk = (i) => { const d = ST[SL[i]] || ST.w, cls = "k-" + "wcpd"[i], k = "s" + i; return `<div class="pb ${cls}${PSTAT === k ? " open" : ""}" data-long="pstat" data-k="${k}"><b>${d.big}</b><span>${d.lbl}</span>${d.sub ? `<small>${d.sub}</small>` : ""}<i>${d.ic}</i></div>`; };
     return `<div class="design prof rg"><header class="hd"><i class="hav">${avatarHTML()}</i><div class="tt"><b>Profil</b><small>WikiUI${a.at ? " · relevé " + ago(a.at) : ""}</small></div></header>
@@ -2623,7 +2680,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      Page ou carte non reconnue = laissée telle quelle. ✕ (UI.off) remet la page d'origine.
      Repères posés par markSite() : data-wcs sur <html> (page) et data-wcs-… sur les éléments ; les styles sont à la fin de styles.css. */
   const SITEP = { collection: "la collection", echange: "le choix des cartes", detail: "le détail de l'échange", marche: "le marché", paquet: "le paquet", globale: "toutes les cartes" };
-  const siteCols = k => k === "paquet" ? 1 : k === "collection" && wvOn() && wvOn().id !== "tous" ? Math.max(1, Math.min(4, wvOn().cols || 4)) : k === "collection" && UI.site && [1, 2, 3].includes(UI.site[k]) ? UI.site[k] : (UI.site && UI.site[k]) === 2 ? 2 : 4; // cartes de large sur téléphone, un choix par page
+  const siteCols = k => k === "paquet" ? 1 : k === "collection" && wvOn() && wvOn().id !== "tous" ? Math.max(1, Math.min(4, wvOn().cols || 4)) : ["collection", "marche", "globale", "echange"].includes(k) && UI.site && [1, 2, 3].includes(UI.site[k]) ? UI.site[k] : 4; // cartes de large sur téléphone, un choix par page
   let WCS = null, WCSobs = null, WCSraf = 0, WCSix = null;
   /* fenêtre « Échanger avec X » : reconnue à son champ de recherche et à son bouton « Envoyer… » */
   function sitePanel() {
@@ -2683,12 +2740,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function siteDress(el, full, ctx) { // ctx : { big, other } pour la fiche ; sinon d'après la page
     const o = el._wcs || (el._wcs = {}), ours = el.querySelector(":scope>.wcx-in"), s = siteRead(el);
     if (!s) { if (ours) ours.remove(); el.removeAttribute("data-wcs-card"); o.k = null; return; }
-    const fl = siteFlou(el, s), vid = !ctx && WVE && WVE.get(el), vd = vid && DB[vid], vk = WCS && WCS.k === "collection" && document.documentElement.hasAttribute("data-wcs-wv") ? WVC : null; if (!ctx && WCS && WCS.k === "collection") wvStar(el, o, s);
-    const big = ctx ? ctx.big : WCS && (WCS.k === "paquet" || WCS.k === "collection" && siteCols("collection") === 1), mk = ctx ? ctx.other : WCS && (WCS.k === "marche" || WCS.k === "globale" || !!WCS.ami), own = s.own || !!(!ctx && WCS && (WCS.ami || WCS.k === "globale") && WCSix && WCSix.ti.has(s.t)), k = JSON.stringify([vid || "", big, mk, own, s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.am, s.tags, !!s.src, fl]);
+    const fl = siteFlou(el, s) || sensOf({ wikipedia_title: s.t, category: s.cat }), vid = !ctx && WVE && WVE.get(el), vd = vid && DB[vid], vk = WCS && WCS.k === "collection" && document.documentElement.hasAttribute("data-wcs-wv") ? WVC : null; if (!ctx && WCS && WCS.k === "collection") wvStar(el, o, s);
+    const big = ctx ? ctx.big : WCS && (WCS.k === "paquet" || innerWidth < 500 && siteCols(WCS.k) === 1), mk = ctx ? ctx.other : WCS && (WCS.k === "marche" || WCS.k === "globale" || !!WCS.ami), own = s.own || !!(!ctx && WCS && (WCS.ami || WCS.k === "globale") && WCSix && WCSix.ti.has(s.t)), k = JSON.stringify([vid || "", big, mk, own, s.t, s.r, s.sh, s.a, s.d, s.star, s.lb, s.own, s.am, s.tags, !!s.src, fl]);
     if (ours && o.k === k && !full) return;
     const E = vd && !mk && vd.card.wikipedia_title === s.t && rarOf(vd) === s.r ? (s.star == null || !!vd.starred === s.star ? vd : Object.assign({}, vd, { starred: s.star })) : siteEntry(s, mk), KD = vk && vk.dup && vk.v.dup && vd && vk.dup.members.has(vid) ? `<div class="wkp${vk.dup.keep.has(vid) ? " k" : ""}">${vk.dup.keep.has(vid) ? "Gardé" : "En trop"} · ${esc(dshort(vd.obtained_at))}</div>` : ""; let h = KD + `<div class="tile">${card(E, !big)}${mk ? "" : wishPill(E, ctx || !WCS || WCS.k !== "echange" ? "" : amiName(WCS.z))}</div>${s.lb && !/favori/i.test(s.lb) ? `<div class="wlb">${esc(s.lb)}</div>` : ""}${mk && own ? `<div class="wown">${OWNI}<span>Possédée</span></div>` : ""}${ctx && !mk && s.star === false ? '<div class="wst0"><svg viewBox="0 0 24 24" width="22" height="22" fill="rgba(0,0,0,.25)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg></div>' : ""}${s.am ? `<div class="wam">${AMII}<span>${esc(s.am.l)}</span></div>` : ""}`;
     if (s.src) h = h.replace(/(<img loading="lazy" decoding="async" alt="" src=")[^"]*"/, (m, a) => a + esc(s.src) + '"' + (s.im.crossOrigin != null ? ` crossorigin="${esc(s.im.crossOrigin)}"` : "")); // l'image que le site a déjà chargée
-    if (fl) h = h.replace('<div class="cd ', '<div class="cd bl ');
+    if (fl && !/<div class="cd bl /.test(h)) h = h.replace('<div class="cd ', '<div class="cd bl ');
     o.k = k; if (ours && o.h === h) return; o.h = h;
     const d = ours || document.createElement("div"); d.className = "wcx-in"; d.setAttribute("aria-hidden", "true"); d.innerHTML = h;
     if (!ours) el.appendChild(d);
@@ -2824,7 +2881,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const x of p.querySelectorAll("[data-wcs-f=vu]")) if (!M.has(x)) x.removeAttribute("data-wcs-f");
     for (const [x, k] of M) m(x, k);
   }
-  function siteScan(full) { zoneScan(full); try { ficheScan(full); } catch (e) { ficheOff(); } try { topScan(); actScan(); } catch (e) { topOff(); actOff(); } }
+  function siteScan(full) { zoneScan(full); try { ficheScan(full); } catch (e) { ficheOff(); } try { profScan(full); } catch (e) { profOff(); } try { topScan(); actScan(); } catch (e) { topOff(); actOff(); } }
   function zoneScan(full) {
     sitePage();
     const Z = siteZone(), k = Z ? Z[0] : "", de = document.documentElement;
@@ -2845,14 +2902,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* ---------- page Échanges (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
      data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
-  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["settings", /^\/settings\/?$/, ""]];
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["profile", /^\/profile\/?$/, "Mon Profil"], ["settings", /^\/settings\/?$/, ""]];
   let WCSP = "";
   function pageMarks(k, m, h1) {
     const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
     const sub = h1.nextElementSibling || h1.parentNode.nextElementSibling; set(h1, "h1"); if (sub && sub.tagName === "P") set(sub, "sub");
     const TX = /^(Reçues|Envoyées|Historique)/, tb = [...m.querySelectorAll("button")].filter(b => TX.test(txt(b))), T = tb.length === 3 && tb.every(b => b.parentNode === tb[0].parentNode) && tb[0].parentNode;
     if (T) { set(T, "tabs"); tb.forEach((b, i) => set(b, "tab" + i)); }
-    if (k === "settings") return setMarks(m, h1);
+    if (k === "settings") return setMarks(m, h1); if (k === "profile") profMarks(m, h1, set);
     if (k === "trades") {
       for (const b of m.querySelectorAll('button[aria-label^="Voir le détail"]')) {
         const F = b.closest(".card-frame"), L = b.children[1], mg = b.nextElementSibling; if (!F || b.children.length !== 2 || L.children.length !== 3 || !L.children[1].querySelector("svg")) continue; // structure inconnue : bloc laissé tel quel
@@ -2874,7 +2931,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     WCSP = g[0]; if (de.getAttribute("data-wcs-p") !== WCSP) de.setAttribute("data-wcs-p", WCSP); de.toggleAttribute("data-wcs-g", lefty()); pageMarks(WCSP, m, h1);
   }
   /* surveille la page tant qu'on est sur une page habillée : l'habillage est posé avant que le site n'affiche ses nouvelles cartes */
-  const sitePath = () => !UI.off && (!!WCSF || !!fichePanel() || /^\/(collection|trades|marketplace|pulls|global-collection|settings)(\/|$)/.test(location.pathname));
+  const sitePath = () => !UI.off && (!!WCSF || !!fichePanel() || /^\/(collection|trades|marketplace|pulls|global-collection|settings|profile)(\/|$)/.test(location.pathname));
   function siteWatch() {
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
     if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => { const x = m.target.closest ? m.target : m.target.parentNode; return x && x.closest && x.closest('#wcx,.wcx-in,[data-wcs-el="fin"]'); })) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
@@ -2892,7 +2949,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function siteStyle() {
     let st = document.getElementById("wcx-site"); if (!st) { st = document.createElement("style"); st.id = "wcx-site"; document.head.appendChild(st); }
     const m = D.rad / 15 * 100; // arrondi des cartes de WikiUI, en % de la carte (5/7)
-    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}:is(#wcx-0,.wcx-in).wcx-in.wcx-dk{position:relative;inset:auto;z-index:auto;display:flex}:is(#wcx-0,.wcx-in).wcx-in:is(.wcx-vw,.wcx-tt){position:sticky;inset:var(--wcs-hs,0px) auto auto;z-index:30;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-gb{position:static;display:contents}:is(#wcx-0,.wcx-in).wcx-in.wcx-dc{position:relative;inset:auto;z-index:auto;display:flex}html[data-wcs-al] :is(#wcx-0,.wcx-in).wcx-in.wcx-al{inset:auto 0 calc(100% + 6px);z-index:auto;display:flex}:is(#wcx-0,.wcx-in).wcx-in.wcx-sa{position:static;display:contents}:is(#wcx-0,.wcx-in).wcx-in.wcx-set{position:relative;inset:auto;z-index:auto;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-pk{inset:0 auto auto 50%;width:0;height:0;z-index:20}html:is([data-wcs],[data-wcs-fi]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
+    st.textContent = (CSS + designCSS()).replace(/#wcx(?![\w-])/g, ":is(#wcx-0,.wcx-in)") + `:is(#wcx-0,.wcx-in).wcx-in{position:absolute;inset:0;z-index:41;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-fi{position:relative;inset:auto;z-index:auto}:is(#wcx-0,.wcx-in).wcx-in.wcx-dk{position:relative;inset:auto;z-index:auto;display:flex}:is(#wcx-0,.wcx-in).wcx-in:is(.wcx-vw,.wcx-tt){position:sticky;inset:var(--wcs-hs,0px) auto auto;z-index:30;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-gb{position:static;display:contents}:is(#wcx-0,.wcx-in).wcx-in.wcx-dc{position:relative;inset:auto;z-index:auto;display:flex}html[data-wcs-al] :is(#wcx-0,.wcx-in).wcx-in.wcx-al{inset:auto 0 calc(100% + 6px);z-index:auto;display:flex}:is(#wcx-0,.wcx-in).wcx-in.wcx-sa{position:static;display:contents}:is(#wcx-0,.wcx-in).wcx-in:is(.wcx-set,.wcx-ps,.wcx-xv){position:relative;inset:auto;z-index:auto;display:block}:is(#wcx-0,.wcx-in).wcx-in.wcx-pk{inset:0 auto auto 50%;width:0;height:0;z-index:20}html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]){--wcs-rad:${m.toFixed(3)}% / ${(m * 5 / 7).toFixed(3)}%}` + RAR.map(r => `html[data-wcs] [data-wcs-r=${r}],html[data-wcs-p] [data-wcs-rr=${r}]{--rc:${rarLine(r)};--rg:${frameGrad(LK(r).cadre)};--rt:${rarInk(r)}}`).join("");
   }
   const amiBtn = () => WCS && WCS.ami && AMIS[WCS.ami] ? `<button class="mt" data-a="amiopen" data-v="${esc(WCS.ami)}" aria-label="Créer un thème d'après les étiquettes de ${esc(WCS.ami)}">${IC.book}</button>` : "";
   const siteBtn = () => WCS && WCS.k !== "paquet" && !DOCK && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>${amiBtn()}` : amiBtn();
@@ -2906,8 +2963,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      Choisir une vue recharge la page : le site redemande alors ses cartes tout seul. Recherche, rareté et étiquette du site s'appliquent par-dessus la vue ; le tri est celui de la vue.
      WVS = pages servies depuis le chargement ; WVE = exemplaire exact de chaque carte affichée ; WBACK = écran de WikiUI ouvert depuis cette page (panneau Affichage, file de prix, ventes), on y revient en le fermant. */
   let WVF = null;
-  const WVPER = 50; let WVS = [], WVE = null, WVL = [], WVP = load("wvpend", []), WVT = 0;
-  const wvPage = () => !UI.off && innerWidth < 500 && /^\/collection\/?$/.test(location.pathname);
+  const wvPer = () => UI.wvper === 50 ? 50 : 100; let WVS = [], WVE = null, WVL = [], WVP = load("wvpend", []), WVT = 0;
+  const wvLarge = () => innerWidth >= 500, wvPage = () => !UI.off && /^\/collection\/?$/.test(location.pathname);
   /* la vue à montrer, ou null (Collection normale) */
   function wvView(w) { w = w || UI.wv; if (!w) return null; const s = VIEWS.find(x => x.id === w.id); return !s || (s.id === "tous" && !w.d) ? null : w.d ? Object.assign({}, w.d, { id: s.id, name: s.name, icon: s.icon, disp: s.disp }) : s; }
   const wvOn = () => wvPage() ? wvView() : null;
@@ -2930,7 +2987,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function wvSync() { if (WVT) return; WVT = Date.now(); if (!all().length) setTimeout(() => sync(true), 2500); else if (saleDue() || Date.now() - (META.syncedAt || 0) > 15 * 60e3) setTimeout(() => sync(false), 2500); }
   /* appelé par notre window.fetch ; null = la demande part normalement */
   function wvFetch(url, input, init) {
-    const m = url.match(/^(?:https?:\/\/[^/]+)?\/api\/my-collection(\/stats)?(?:\?|$)/); if (!m || String((init && init.method) || (input && input.method) || "GET").toUpperCase() !== "GET" || !wvOn()) return null;
+    const m = url.match(/^(?:https?:\/\/[^/]+)?\/api\/my-collection(\/stats)?(?:\?|$)/); if (!m || String((init && init.method) || (input && input.method) || "GET").toUpperCase() !== "GET") return null; if (!wvOn()) return xvFetch(m, url, input, init);
     const q = new URL(url, location.href).searchParams; if (q.get("owned_by") || q.get("wishlisted_by")) return null;
     const sg = (init && init.signal) || (input && typeof input === "object" && input.signal) || null;
     return (async () => {
@@ -2938,10 +2995,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (sg && sg.aborted) throw new DOMException("Aborted", "AbortError");
       const C = dbReady && all().length ? wvCalc() : null; if (!C) return nativeFetch(input, init);
       const [B, L] = wvFilter(C, q); let j;
-      if (m[1]) { const c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } j = { total: L.length, totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) }; }
+      const per = wvPer(); if (m[1]) { const c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } j = { total: Math.ceil(L.length / per) * 50 - (L.length % per && L.length <= 50 ? 50 - L.length : 0), totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) }; }
       else {
-        const pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * WVPER, pg * WVPER + WVPER);
-        WVS = [{ at: pg * WVPER, ids: S.map(e => e.id), t: S.map(e => e.card.wikipedia_title), n: L.length, tot: C.L.length }, ...WVS].slice(0, 6); wvSync();
+        const pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * per, pg * per + per);
+        WVS = [{ at: pg * per, ids: S.map(e => e.id), t: S.map(e => e.card.wikipedia_title), n: L.length, tot: C.L.length }, ...WVS].slice(0, 6); wvSync();
         const st = new Set(S.map(e => e.card.id).concat(S.map(e => e.id)));
         j = { collection: S.map(wvEntry), total: null, rarityCounts: {}, tagOptions: [], pendingTradeCardIds: WVP.filter(x => st.has(x)) };
       }
@@ -2972,7 +3029,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function wvOpen(f) { WBACK = { sig: wvSig(UI.wv), w: clone(UI.wv || null), cols: UI.site && UI.site.collection }; PFL = null; UI.view = UI.wv && VIEWS.some(x => x.id === UI.wv.id) ? UI.wv.id : "tous"; DRAFT = UI.wv && UI.wv.d ? { id: UI.view, v: clone(UI.wv.d) } : null; designOpen = false; ficheId = null; sheet = null; f(); UI.open = true; render(); }
   function wvEnd() {
     const b = WBACK, w = { id: UI.view, d: dirty() ? clone(DRAFT.v) : null, g: null }; if (UI.wv && UI.wv.id === w.id && UI.wv.g != null && (wvView(w) || {}).group === JSON.parse(b.gr || '""')) w.g = UI.wv.g; if (UI.wv && UI.wv.id === w.id && UI.wv.f && (wvView(w) || {}).group === JSON.parse(b.gr || '""')) w.f = UI.wv.f;
-    WBACK = null; sheet = null; saleSheet = false; actSheet = null; tagSheet = thSheet = null; qMode = false; ficheId = null; DRAFT = null; UI.open = false; saveUI(); render(); wvGo(w, b.sig);
+    WBACK = null; sheet = null; saleSheet = false; actSheet = null; tagSheet = thSheet = null; qMode = false; ficheId = null; DRAFT = null; SEL = null; SELALL = false; UI.open = false; saveUI(); render(); wvGo(w, b.re ? "\u0000" : b.sig);
   }
   /* ✕ du panneau : rien n'est appliqué (ce qui a été enregistré avec 💾 ou ＋ reste) */
   function wvx() { const w = WBACK.w; if (UI.view === (w ? w.id : "tous") && dirty()) DRAFT = w && w.d ? { id: UI.view, v: clone(w.d) } : null; if ((UI.site || {}).collection !== WBACK.cols) { UI.site = Object.assign({}, UI.site, { collection: WBACK.cols }); siteScan(true); } sheet = null; render(); }
@@ -2984,15 +3041,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const wvPut = (h, html) => { const c = "wcx-in " + h._c + (lefty() ? " lefty" : ""); if (h.className.replace(" att", "") !== c) h.className = c; if (h._h === html) return; const X = [...h.querySelectorAll(".views")].map(x => x.scrollLeft); h._h = html; h.innerHTML = html; h.querySelectorAll(".views").forEach((x, i) => { if (X[i] != null) x.scrollLeft = X[i]; else { const o = x.querySelector(".chip.on"); if (o) x.scrollLeft = Math.max(0, o.offsetLeft - 60); } }); };
   /* cartes cochées avec Sélectionner */
   const wvSel = () => WVE ? [...WVE].filter(([el]) => el.isConnected && el.parentNode.querySelector(':scope>[class*="ring-4"]')).map(([, id]) => id).filter(id => DB[id]) : [];
-  function wvOff() { for (const h of WVH) h.remove(); WVE = null; const de = document.documentElement; for (const a of ["wv", "en", "ow", "wg"]) de.removeAttribute("data-wcs-" + a); for (const x of document.querySelectorAll("[data-wcs-gf]")) x.removeAttribute("data-wcs-gf"); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.style.removeProperty("order"); } const s = document.getElementById("wcx-wvbg"); if (s) s.remove(); }
+  function wvOff() { for (const h of WVH) h.remove(); WVE = null; const de = document.documentElement; for (const x of document.querySelectorAll("[data-wcs-vp],[data-wcs-vf]")) { x.removeAttribute("data-wcs-vp"); x.removeAttribute("data-wcs-vf"); } for (const a of ["wv", "en", "ow", "wg", "lg"]) de.removeAttribute("data-wcs-" + a); for (const x of document.querySelectorAll("[data-wcs-gf]")) x.removeAttribute("data-wcs-gf"); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.style.removeProperty("order"); } const s = document.getElementById("wcx-wvbg"); if (s) s.remove(); }
   /* en-tête (titre, compte, vues) d'un seul bloc uni, collé en haut ; groupes en bandeaux dans la grille ; « Aller à » dans la barre */
   function wvScan(k, z, S) {
-    const P = k === "collection" && wvPage() && dbReady && DOCK && DOCK.P; if (!P) { if (WVH.some(h => h.isConnected) || WVE) wvOff(); return; }
+    const lg = wvLarge(), tl = k === "collection" && lg && z.querySelector('[data-wcs-el="titre"]'), P = k === "collection" && wvPage() && dbReady && (DOCK ? DOCK.P : tl && tl.parentNode); if (!P) { if (WVH.some(h => h.isConnected) || WVE) wvOff(); return; }
     wvSync(); const C = wvCalc(), v = C && C.v, de = document.documentElement; if (de.hasAttribute("data-wcs-wv") !== !!C) de.toggleAttribute("data-wcs-wv", !!C);
     // exemplaire exact de chaque carte : la page servie qui a les mêmes titres, dans le même ordre
     const E = [...S], T = E.map(x => { const h = [...x.querySelectorAll("h3")].find(y => !y.closest(".wcx-in")); return h ? h.textContent.trim() : ""; }), pg = C && WVS.find(s => s.t.length === T.length && s.t.every((t, i) => t === T[i])); WVE = new Map();
     if (pg) E.forEach((el, i) => WVE.set(el, pg.ids[i])); else if (!C) E.forEach(el => { const s = siteRead(el), e = s && siteEntry(s); if (e && e.id) WVE.set(el, e.id); });
-    de.toggleAttribute("data-wcs-en", true); de.toggleAttribute("data-wcs-ow", !!all().length); const GR = !!(C && C.G); if (de.hasAttribute("data-wcs-wg") !== GR) de.toggleAttribute("data-wcs-wg", GR);
+    de.toggleAttribute("data-wcs-en", true); if (de.hasAttribute("data-wcs-lg") !== lg) de.toggleAttribute("data-wcs-lg", lg); if (lg) { if (!P.hasAttribute("data-wcs-vp")) P.setAttribute("data-wcs-vp", ""); lgFiltres(P); } de.toggleAttribute("data-wcs-ow", !!all().length); const GR = !!(C && C.G); if (de.hasAttribute("data-wcs-wg") !== GR) de.toggleAttribute("data-wcs-wg", GR);
     // bandeaux de groupe : posés à la fin de la grille, mis à leur place par « order » ; un groupe commencé avant cette page y est rappelé
     const gridEl = E.length && E[0].parentNode.parentNode, GB = wvHost("wcx-gb"); if (!GR || !pg || !gridEl) { GB.remove(); for (const x of document.querySelectorAll("[data-wcs-go]")) { x.removeAttribute("data-wcs-go"); x.removeAttribute("data-wcs-gf"); x.style.removeProperty("order"); } }
     else {
@@ -3003,11 +3060,43 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     }
     const id = v ? v.id : "tous", mod = UI.wv && UI.wv.d, sel = wvSel(), stale = pg && pg.tot !== C.L.length;
     const chips = `${sel.length ? `<button class="chip qchip" data-a="wvq">₩ Ajouter à la file de prix · ${sel.length}</button>` : ""}${stale ? revBtn("wvre", "Actualiser", "La liste a changé : actualiser la page") : ""}${QUEUE.length ? `<button class="chip qchip" data-a="wvqo">₩ File de prix · ${QUEUE.length}</button>` : ""}${salePill().replace('data-a="sales"', 'data-a="wvsale"')}${VIEWS.map(x => viewChip(x, x.id === id, x.id === id && mod).replace('data-a="view"', 'data-a="wvset"').replace("</button>", (x.id === id && C ? `<small>${nf(C.n)}</small>` : "") + "</button>") + (x.id === id && mod ? revBtn("wvrev", "Revenir", "Revenir aux réglages enregistrés") : "")).join("")}`;
-    const V = wvHost("wcx-vw"), tot = all().length; wvPut(V, `<div class="hd"><div class="tt"><b>Collection</b>${tot ? "" : "<small>pas encore synchronisée</small>"}</div></div><div class="views">${chips}</div>`); if (V.parentNode !== P) P.appendChild(V);
-    topCale(V, P, DOCK.S);
-    const A = wvHost("wcx-al"); if (!GR) A.remove(); else { wvPut(A, `<div class="hrow"><h4>Aller à</h4><button class="ic" data-a="wval" aria-label="Fermer">${IC.x}</button></div><div class="row"><button class="chip${C.g == null ? " on" : ""}" data-a="wvg">Tous les groupes</button>${C.G.slice(0, 200).map(([t, a, x]) => `<button class="chip${C.g === x ? " on" : ""}" data-a="wvg" data-k="${esc(x)}">${esc(t)}<small>${nf(a.length)}</small></button>`).join("")}</div><p class="sm">Pour une page précise : <b>Page…</b>, dans la barre.</p>`); if (A.parentNode !== DOCK.D) DOCK.D.appendChild(A); }
+    const V = wvHost("wcx-vw"), tot = all().length; wvPut(V, `<div class="hd"><div class="tt"><b>Collection</b>${tot ? "" : "<small>pas encore synchronisée</small>"}</div></div>${lg ? `<div class="vrow"><div class="views">${chips}</div><button class="btn ghost" data-a="wvpan">${IC.menu}Filtres</button></div>` : `<div class="views">${chips}</div>`}`); if (V.parentNode !== P) P.appendChild(V);
+    if (lg) lgCale(V, P); else topCale(V, P, DOCK.S);
+    const A = wvHost("wcx-al"); if (!GR || lg) A.remove(); else { wvPut(A, `<div class="hrow"><h4>Aller à</h4><button class="ic" data-a="wval" aria-label="Fermer">${IC.x}</button></div><div class="row"><button class="chip${C.g == null ? " on" : ""}" data-a="wvg">Tous les groupes</button>${C.G.slice(0, 200).map(([t, a, x]) => `<button class="chip${C.g === x ? " on" : ""}" data-a="wvg" data-k="${esc(x)}">${esc(t)}<small>${nf(a.length)}</small></button>`).join("")}</div><p class="sm">Pour une page précise : <b>Page…</b>, dans la barre.</p>`); if (A.parentNode !== DOCK.D) DOCK.D.appendChild(A); }
     const bg = v ? vbgStyle(v.bg) : ""; let st = document.getElementById("wcx-wvbg"); if (!bg) { if (st) st.remove(); } else { if (!st) { st = document.createElement("style"); st.id = "wcx-wvbg"; document.head.appendChild(st); } const t = `html[data-wcs=collection][data-wcs-wv][data-wcs-wv] main{${bg}}`; if (st.textContent !== t) st.textContent = t; } de.toggleAttribute("data-wcs-wb", !!bg);
   }
+  /* ordinateur (0.53) : le même bloc, sur toute la largeur, sous le menu du site s'il reste en haut ; ◈ WikiUI, le titre et le vrai bouton Sélectionner partagent la première ligne */
+  function lgCale(V, P) {
+    let S = topScroll(P); const doc = !S; if (doc) S = document.scrollingElement; const sr = doc ? { left: 0, top: 0 } : S.getBoundingClientRect(), W = S.clientWidth, pr = P.getBoundingClientRect(), cp = getComputedStyle(P), pl = parseFloat(cp.paddingLeft) || 0, pR = parseFloat(cp.paddingRight) || 0;
+    const men = [...document.querySelectorAll("header,nav")].filter(x => !x.closest(".wcx-in,#wcx") && /fixed|sticky/.test(getComputedStyle(x).position)).map(x => x.getBoundingClientRect()).filter(r => r.top <= sr.top + 1 && r.width > innerWidth * .6 && r.height < 140).reduce((a, r) => Math.max(a, r.bottom), sr.top), pt = doc ? 0 : parseFloat(getComputedStyle(S).paddingTop) || 0, y0 = Math.max(0, Math.round(men - sr.top)), f = root.querySelector(".fabs");
+    topVar(V, "--wcs-hl", Math.round(sr.left - pr.left - pl) + "px"); topVar(V, "--wcs-hr", Math.round(pr.right - pR - sr.left - W) + "px"); topVar(V, "--wcs-hs", y0 - pt + "px"); topVar(V, "--wcs-hi", Math.max(16, Math.round(pr.left + pl - sr.left)) + "px");
+    topVar(document.documentElement, "--wcs-fy", Math.round(Math.max(V.getBoundingClientRect().top, sr.top + y0) + 12) + "px"); topVar(V, "--wcs-hf", (f ? Math.round(f.getBoundingClientRect().width) + 14 : 0) + "px"); topVar(document.documentElement, "--wcs-fx0", Math.max(16, Math.round(pr.left + pl)) + "px"); topVar(P, "--wcs-hh", V.offsetHeight + "px"); topVar(P, "--wcs-hs", y0 - pt + "px");
+  }
+  /* filtres du site remplacés par les nôtres : seulement des blocs reconnus (étiquette, tri, raretés) ; la recherche et les pages restent */
+  function lgFiltres(P) {
+    const L = [...P.querySelectorAll('button[aria-label="Filtrer par étiquette"],button[aria-label="Trier la collection"]')].map(b => { let e = b; while (e.parentElement !== P && !e.parentElement.querySelector("input") && !e.parentElement.querySelector("[data-wcs-r]")) e = e.parentElement; return e; }), r = P.querySelector("[data-wcs-r]"); if (r) L.push(r.parentNode);
+    for (const x of P.querySelectorAll("[data-wcs-vf]")) if (!L.includes(x)) x.removeAttribute("data-wcs-vf"); if (all().length) for (const x of L) if (x !== P && !x.querySelector('[class*="glow-"]') && !x.hasAttribute("data-wcs-vf")) x.setAttribute("data-wcs-vf", "");
+  }
+  /* toute la vue (0.53) : quand la page entière est prise, « Toute la vue » ouvre nos actions groupées pour toutes les cartes des groupes ouverts, pages suivantes comprises */
+  const wvVue = () => { const C = wvCalc(); if (!C) return []; const F = C.g != null ? [] : UI.wv.f || []; return C.L.filter(e => !F.includes(C.lab.get(e.id))); };
+  const wvReste = n => { const C = WCS && WCS.k === "collection" && wvCalc(), t = C ? wvVue().length : 0; return t > n && document.querySelector("[data-wcs-s=page][data-wcs-on]") ? `<button class="btn ghost vt" data-a="wvall">Toute la vue · ${nCart(t)}</button>` : ""; };
+  /* vues dans un échange (0.53), onglet « Mes cartes » : UI.xv = { ami : id de vue }. Nous répondons à la demande de cartes du site avec celles de la vue ; il ne redemande rien tant qu'un de ses réglages ne change pas : on le dit au joueur, sans simuler de geste. XVA = vue choisie, pas encore affichée */
+  let XVA = false; const xvVues = () => VIEWS.filter(v => v.id !== "tous"), xvId = z => { const v = (UI.xv || {})[amiName(z)]; return VIEWS.some(x => x.id === v) ? v : "tous"; };
+  function xvFetch(m, url, input, init) {
+    if (UI.off || innerWidth >= 500 || !/^\/trades(\/|$)/.test(location.pathname) || !UI.xv || !Object.keys(UI.xv).length) return null; { const q = new URL(url, location.href).searchParams; if (q.get("owned_by") || q.get("wishlisted_by")) return null; } // cartes de l'ami, souhaits : réponse du site
+    return (async () => {
+      let z = null; for (let i = 0; i < 16 && !(z = sitePanel()); i++) await new Promise(r => setTimeout(r, 50)); const id = z && xvId(z), v = id && id !== "tous" && VIEWS.find(x => x.id === id);
+      for (let i = 0; !dbReady && i < 100; i++) await new Promise(r => setTimeout(r, 50)); if (!v || !dbReady || !all().length) { XVA = false; return nativeFetch(input, init); }
+      const q = new URL(url, location.href).searchParams, [B, L] = wvFilter({ L: listFor(Object.assign({}, v, { q: "" })) }, q), pg = Math.max(0, +q.get("page") || 0), S = L.slice(pg * 50, pg * 50 + 50), st = new Set(S.map(e => e.card.id).concat(S.map(e => e.id))), c = {}; for (const e of B) { const r = rarOf(e); c[r] = (c[r] || 0) + 1; } XVA = false;
+      const j = m[1] ? { total: L.length, totalUnique: new Set(L.map(e => e.card.id)).size, rarityCounts: c, tagOptions: allTags().map(t => Object.assign(wvTag(t), { cardCount: t.n })) } : { collection: S.map(wvEntry), total: null, rarityCounts: {}, tagOptions: [], pendingTradeCardIds: WVP.filter(x => st.has(x)) };
+      return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+    })();
+  }
+  function xvPut(z, T, B) { // rangée des vues sous le titre ; rend sa hauteur
+    const h = siteHost("wcx-xv"); if (/border-b-2/.test(T.children[1].className) || !xvVues().length || !all().length) { h.remove(); return 0; }
+    const id = xvId(z), t = `<div class="views">${VIEWS.map(x => viewChip(x, x.id === id, false).replace('data-a="view"', 'data-a="xvset"')).join("")}</div>`; if (h.className !== "wcx-in wcx-xv") h.className = "wcx-in wcx-xv"; if (h._h !== t) { const s = h.querySelector(".views"), l = s ? s.scrollLeft : 0; h._h = t; h.innerHTML = t; h.querySelector(".views").scrollLeft = l; } if (h.parentNode !== z) z.insertBefore(h, B); return h.offsetHeight;
+  }
+  function xvSet(id) { const z = sitePanel(), a = z && amiName(z); if (!a || id === xvId(z)) return; UI.xv = Object.assign({}, UI.xv, { [a]: id }); saveUI(); XVA = true; siteScan(); toast(`${mB((VIEWS.find(x => x.id === id) || {}).name || "Toutes")}\nTouche ${a}, puis Mes cartes : tes cartes s'affichent`, 3600); }
   const wvRe = () => { WVF = null; for (const h of WVH) h.classList.add("att"); location.reload(); };
   /* « Tout sélectionner » du site prend toutes les cartes qu'il a chargées, même cachées dans un groupe replié (0.51.1). On ne simule aucun geste : on fait en sorte qu'il ne les ait pas.
      ☑ touché alors que des cartes sont cachées : la page redemande d'abord ses cartes ; « Tout sélectionner » touché quand il en reste : retenu, avec un message. */
@@ -3030,9 +3119,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (a === "wvre") location.reload();
     if (a === "wval") alSet(false);
     if (a === "wvf") { const k = el.dataset.k, C = wvCalc(); if (!C) return; if (C.g != null) return wvGo(Object.assign({}, UI.wv, { g: null })); const F = new Set(UI.wv.f || []); F.has(k) ? F.delete(k) : F.add(k); UI.wv.f = [...F]; saveUI(); if (WVF && WVF.includes(k) && !F.has(k) && (C.pl.includes(k) || !wvSel().length)) wvRe(); else siteScan(); } // groupe replié au chargement : la page redemande ses cartes, celles des groupes ouverts seulement
-    if (a === "wvpan") { dockOpen(false); wvOpen(() => { sheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
+    if (a === "wvpan") { if (wvLarge() && el) { const r = el.getBoundingClientRect(); topVar(document.documentElement, "--wcs-px", Math.max(12, Math.round(innerWidth - r.right)) + "px"); topVar(document.documentElement, "--wcs-py", Math.round(r.bottom + 8) + "px"); } dockOpen(false); wvOpen(() => { sheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvqo") { qClean(); if (QUEUE.length) wvOpen(() => { qMode = true; ficheId = QUEUE[0]; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvsale") wvOpen(() => { saleSheet = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); });
+    if (a === "wvall") { const ids = wvVue().map(e => e.id); wvOpen(() => { SEL = new Set(ids); SELALL = true; actSheet = { mode: "" }; WBACK.re = true; WBACK.gr = JSON.stringify((wvView() || {}).group || ""); }); }
     if (a === "wvq") { const n0 = QUEUE.length; for (const id of wvSel()) if (!QUEUE.includes(id)) QUEUE.push(id); saveQ(); toast(`₩ ${nCart(QUEUE.length - n0)} de plus dans la file de prix`); siteScan(true); }
   }
   /* ---------- interactions ---------- */
@@ -3300,6 +3390,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "amiopen": amiAct(a, el.dataset.v); /* puis le Profil, ✕ revient à l'échange */
       case "openprof": SMP = {}; UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
       case "wvset": case "wvrev": case "wvg": case "wvre": case "wvpan": case "wvqo": case "wvsale": case "wvq": case "wvf": case "wval": wvAct(a, el); return;
+      case "wvall": wvAct(a, el); return;
+      case "xvset": xvSet(el.dataset.id); return;
+      case "wvper": UI.wvper = +el.dataset.v; saveUI(); WBACK && (WBACK.re = true); renderSheet(); return;
+      case "psopen": PRSO = PRSO === +el.dataset.i ? null : +el.dataset.i; siteScan(); return;
+      case "psset": { const S2 = profSlots().slice(); S2[PRSO] = el.dataset.v; UI.psite = S2; PRSO = null; saveUI(); siteScan(); return; }
       case "siteacts": document.documentElement.toggleAttribute("data-wcs-sa"); siteScan(); return;
       case "sitedock": if (dockQ()) { dockQset(false); return; } alSet(false); if (document.documentElement.hasAttribute("data-wcs-ow")) { wvAct("wvpan", el); return; } dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
       case "wishre": wishRead(el.dataset.v); return;
@@ -3562,7 +3657,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:var(--w-or)}
   #wcx .dens{display:flex;gap:4px}
   #wcx .dens button{border:0;background:none;color:var(--w-doux);padding:6px 8px;border-radius:var(--w-r-btn);line-height:0}
-  #wcx .dens button.on{color:var(--w-or);background:var(--w-or-14);box-shadow:inset 0 0 0 1px var(--w-or)}
+  #wcx .dens button.on{color:var(--w-or);background:var(--w-or-14);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}
   #wcx .row.rl{flex-wrap:nowrap;gap:5px}
   #wcx .row.rl .chip{flex:1;min-width:0;padding-left:0;padding-right:0;justify-content:center;text-align:center}
@@ -3847,7 +3942,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* gaucher : toute la symétrie */
   #wcx.lefty .hd,#wcx.lefty .shead{flex-direction:row-reverse}
   #wcx.lefty .hd .tt{text-align:left}
-  #wcx.lefty .psync{flex-direction:row-reverse}
+  #wcx.lefty :is(.psync,.tnew,.tsb,.row.end){flex-direction:row-reverse}
   #wcx.lefty .psync .sm{text-align:right}
   #wcx .hd .ic.xr{background:var(--w-rouge-14);color:var(--w-rouge)}
   #wcx .hd .pfb{border-radius:var(--w-r-rond);overflow:hidden;padding:0;display:grid;place-items:center}
@@ -4231,12 +4326,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* cartes : notre vignette au-dessus, celle du site invisible dessous mais toujours touchable */
   .wcx-in,.wcx-in *{pointer-events:none}
   .wcx-in>.tile{display:block;width:100%;height:100%;content-visibility:visible}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]{isolation:isolate;border-radius:var(--wcs-rad);background:none;box-shadow:none}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in){opacity:0}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){opacity:1;z-index:42;top:2px;right:2px}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card] button{padding:4px;color:var(--w-or)}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card] button svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1.5px rgba(0,0,0,.75))}
-  html:is([data-wcs],[data-wcs-fi]) [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:26px} /* place du vrai bouton favori */
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]{isolation:isolate;border-radius:var(--wcs-rad);background:none;box-shadow:none}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in){opacity:0}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>.wcx-in)>:not(.wcx-in):has(>button){opacity:1;z-index:42;top:2px;right:2px}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card] button{padding:4px;color:var(--w-or)}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card] button svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1.5px rgba(0,0,0,.75))}
+  html:is([data-wcs],[data-wcs-fi],[data-wcs-p=profile]) [data-wcs-card]:has(>:not(.wcx-in) button) .trt{margin-right:26px} /* place du vrai bouton favori */
   .wcx-in>.wlb{position:absolute;left:8%;right:8%;top:42%;padding:3px 5px;border-radius:7px;background:var(--w-or);color:var(--w-fond);font:700 var(--w-t)/1.2 Inter,sans-serif;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   html[data-wcs] [data-wcs-el=case]>:not([data-wcs-card]):not([class*=size-]){border-radius:var(--wcs-rad)}
   html[data-wcs] [data-wcs-el=case]>[class*=ring-4],html[data-wcs=echange] [data-wcs-el=case]>[data-wcs-card]~*{box-shadow:0 0 0 2px var(--w-fond),0 0 0 5px var(--w-or)}
@@ -4772,9 +4867,72 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-ac][data-wcs-fx][data-wcs-g] main [data-wcs-ac][data-wcs-ac][data-wcs-ac]{right:auto;left:12px}
     html[data-wcs-ac] [data-wcs-tp]::after{content:"";flex:none;height:80px}
   }
+  /* ---------- 0.53 ---------- */
+  #wcx .btn.vt{position:static}
+  @media (max-width:499px){
+    /* sélection : « Toute la vue », sur sa propre ligne en haut du panneau */
+    html[data-wcs-sb]:not([data-wcs-sa]) #wcx.wcx-sa .vt{display:none}
+    html[data-wcs-sa] #wcx.wcx-sa .vt{order:0;flex:0 0 100%;width:100%;box-sizing:border-box;height:44px;color:var(--w-or)}
+    /* recherche des onglets du Marché sans barre du site */
+    html[data-wcs] [data-wcs-nf]{display:none}
+    .wcx-mb input{box-sizing:border-box;padding:0 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);-webkit-appearance:none;appearance:none}
+    .wcx-mb>button[hidden]{display:none!important}
+    html[data-wcs=marche][style*="--wcs-n: 1"] [data-wcs-el=grid]{gap:14px}
+    html[data-wcs=marche][style*="--wcs-n: 1"] [data-wcs-el=vente]{width:min(100%,300px);margin:0 auto}
+    html[data-wcs=marche][style*="--wcs-n: 3"] [data-wcs-el=vente]{padding:4px}
+    html[data-wcs=marche][style*="--wcs-n: 3"] [data-wcs-el=vendeur]{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 3"] .wcx-in>.wown>span{display:none}
+    html[data-wcs=marche][style*="--wcs-n: 3"] .wcx-in>.wown{padding:2px}
+    /* choix des cartes : les vues, sous le titre */
+    html[data-wcs-tt=e] #wcx.wcx-xv{z-index:50;flex:none;height:44px;background:var(--w-verre-plein);box-shadow:var(--w-ombre);clip-path:inset(0 0 -40px)}
+    html[data-wcs-tt=e] [data-wcs-el=head][data-wcs-xr]::before{box-shadow:none!important}
+    #wcx.wcx-xv .views{padding:2px 16px 10px;overscroll-behavior:auto}
+    #wcx.wcx-xv,#wcx.wcx-xv *{pointer-events:auto}
+    /* Profil du site */
+    html[data-wcs-tt][data-wcs-p=profile] [data-wcs-tp][data-wcs-tp][data-wcs-tp]>:not(.wcx-tt){margin-top:12px;margin-bottom:0}
+    html[data-wcs-p=profile] [data-wcs-t=ban]{order:1}
+    html[data-wcs-p=profile] #wcx.wcx-ps{order:2}
+    html[data-wcs-p=profile] [data-wcs-t=vit]{order:3}
+    html[data-wcs-p=profile] [data-wcs-t=liens]{order:4}
+  }
+  html[data-wcs-p=profile] [data-wcs-t=ban]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  html[data-wcs-p=profile] [data-wcs-t=vit]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  html[data-wcs-p=profile] [data-wcs-t=vit] h3:not([data-wcs-card] *){font-family:var(--w-f-titre);color:var(--color-accent,var(--w-or))}
+  html[data-wcs-p=profile] [data-wcs-t=liens]>*{border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau)}
+  #wcx.wcx-ps,#wcx.wcx-ps *{pointer-events:auto}
+  #wcx.wcx-ps .pq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--w-ec-pil)}
+  #wcx.wcx-ps .pq button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:60px;margin:0;padding:6px 2px;border:1px solid var(--w-trait);border-radius:var(--w-r-bande);background:var(--w-panneau);color:var(--w-texte)}
+  #wcx.wcx-ps .pq button.on{border-color:var(--color-accent,var(--w-or))}
+  #wcx.wcx-ps .pq b{font:700 17px/1.2 var(--w-f-num);color:var(--color-accent,var(--w-or));white-space:nowrap}
+  #wcx.wcx-ps .pq b.lg{font-size:14px;letter-spacing:-.04em}
+  #wcx.wcx-ps .pq span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx.wcx-ps .pqc{margin-top:var(--w-ec-pil);padding:12px;border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  #wcx.wcx-ps .pqc small{display:block;margin-bottom:8px;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx.wcx-ps .plien{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:12px;padding:0 14px;border:1px solid var(--w-trait);border-radius:var(--w-r-bande);background:var(--w-panneau);color:var(--w-texte);text-decoration:none}
+  #wcx.wcx-ps .plien svg{width:20px;height:20px;color:var(--w-or)}
+  #wcx.wcx-ps .plien b{font:600 14px Inter,sans-serif}
+  #wcx.wcx-ps .plien i{margin-left:auto;font:400 20px Inter,sans-serif;color:var(--w-or)}
+  /* vues sur ordinateur */
+  @media (min-width:500px){
+    html[data-wcs-lg] [data-wcs-vp][data-wcs-vp]{display:flex;flex-direction:column}
+    html[data-wcs-lg] [data-wcs-vp]>*{flex:none;min-width:0}
+    html[data-wcs-lg] [data-wcs-vf]{display:none}
+    html[data-wcs-lg] [data-wcs-vp]>.wcx-vw{order:-2;margin:calc(-1*var(--wcs-lt,0px)) var(--wcs-hr,0px) 16px var(--wcs-hl,0px);background:var(--w-verre-plein);box-shadow:var(--w-ombre)}
+    html[data-wcs-lg] #wcx.wcx-vw .hd{box-sizing:border-box;min-height:60px;padding:12px var(--wcs-hi,24px) 6px calc(var(--wcs-hi,24px) + var(--wcs-hf,96px))}
+    #wcx.wcx-vw .vrow{display:flex;align-items:center;gap:12px;padding:0 var(--wcs-hi,24px) 12px}
+    #wcx.wcx-vw .vrow .views{flex:1;min-width:0;padding:2px 0}
+    #wcx.wcx-vw .vrow .btn{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px}
+    html[data-wcs-lg] [data-wcs-el=titre][data-wcs-el]{display:contents}
+    html[data-wcs-lg] [data-wcs-el=titre]>h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+    html[data-wcs-lg] main [data-wcs-el=titre]>[data-wcs-el=sel]{order:-1;align-self:flex-end;position:sticky;top:calc(var(--wcs-hs,0px) + 12px);z-index:31;display:inline-flex;align-items:center;gap:8px;width:auto;height:36px;margin:calc(-1*var(--wcs-hh,106px) - 4px) 0 calc(var(--wcs-hh,106px) - 32px);padding:0 14px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);font:600 14px Inter,sans-serif;box-shadow:none}
+    html[data-wcs-lg] .group:has(>[data-wcs-card])[data-wcs-gf]{display:none}
+    html[data-wcs-lg] .bgrp{flex:1 1 100%}
+    html[data-wcs-lg] #wcx .fabs{left:var(--wcs-fx0,16px);top:var(--wcs-fy,12px)}
+    #wcx .app.solo .sheet.pflo{left:auto;right:var(--wcs-px,24px);top:var(--wcs-py,120px);bottom:auto;width:374px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--wcs-py,120px) - 16px);margin:0;transform:none}
+  }
   /* le flou est écrit en toutes lettres : Safari ne lit pas toujours une variable dans -webkit-backdrop-filter */
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-    #wcx:is(.wcx-vw,.wcx-tt,.wcx-al).wcx-in,#wcx .app.solo .sheet.pflo,html[data-wcs]:not([data-wcs-sb]) [data-wcs-el=selbar],html[data-wcs-dk] [data-wcs-ls],html[data-wcs-dk][data-wcs] [data-wcs-d=dock]::after,html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]::before,html[data-wcs-sb] [data-wcs-s=bar]::after,html[data-wcs-sa][data-wcs-sb] [data-wcs-s=bar]::before,html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=head]::before{background:var(--w-verre);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+    #wcx:is(.wcx-vw,.wcx-tt,.wcx-al,.wcx-xv).wcx-in,#wcx .app.solo .sheet.pflo,html[data-wcs]:not([data-wcs-sb]) [data-wcs-el=selbar],html[data-wcs-dk] [data-wcs-ls],html[data-wcs-dk][data-wcs] [data-wcs-d=dock]::after,html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]::before,html[data-wcs-sb] [data-wcs-s=bar]::after,html[data-wcs-sa][data-wcs-sb] [data-wcs-s=bar]::before,html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=head]::before{background:var(--w-verre);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
   }
   /* --- END 0.26 --- */
   `;

@@ -40,7 +40,7 @@
   function dockCols(k) {
     if (k === "collection") { if (DCOL) DCOL.remove(); return; }
     if (!DCOL) { DCOL = document.createElement("div"); for (const [n, f, o] of HOSTL) DCOL.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) DCOL.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
-    const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[2, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
+    const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
     if (DCOL.className !== "wcx-in wcx-dc") DCOL.className = "wcx-in wcx-dc"; if (DCOL._h !== h) { DCOL._h = h; DCOL.innerHTML = h; } if (DCOL.parentNode !== DOCK.D) DOCK.D.appendChild(DCOL);
   }
   /* pages : la vraie rangée ‹ Page 1 / 202 › du site, posée dans la barre (data-wcs-pp : bas = celle qu'on garde, non = masquée). Une seule page : aucune. Seulement quand la barre est fixe ; sinon elles restent où le site les met. */
@@ -55,15 +55,26 @@
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    selOff(); dockUnfix(); dockPages(null); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
+    selOff(); dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
   }
+  /* Ventes, Enchères, Gagnées, Historique (0.53) : le site n'y a pas de recherche. MB = la nôtre, de même forme que la sienne pour servir de barre du bas ; elle cache les cartes affichées dont le titre ne correspond pas, sans rien demander */
+  let MB = null;
+  function mbPut(z) {
+    const t = z.querySelector('[data-wcs-el="titre"]'), P = t && t.parentNode, V = P && [...P.querySelectorAll('[data-wcs-el="vente"]')]; if (!P || !V.length) return null;
+    if (!MB) { MB = document.createElement("div"); MB.className = "wcx-mb"; MB.innerHTML = '<div class="relative"><input type="search" placeholder="Rechercher une carte…" aria-label="Filtrer les cartes affichées par titre" autocomplete="off"></div><button type="button" disabled hidden>Rechercher</button>'; const i = MB.querySelector("input"); for (const n of ["input", "change", "keydown", "keyup", "click"]) MB.addEventListener(n, ev => { if (!ev.target.closest(".wcx-in")) ev.stopPropagation(); if (n === "input") mbFiltre(P0()); if (n === "keydown" && ev.key === "Enter") i.blur(); }); }
+    if (MB.parentNode !== P) { MB.querySelector("input").value = ""; P.appendChild(MB); } const o = [...P.querySelector('[data-wcs-el="tabs"]')?.children || []].findIndex(x => /border-b-2/.test(x.className)); if (MB._o !== o) { MB._o = o; MB.querySelector("input").value = ""; } // un onglet, une recherche
+    mbFiltre(P); return MB.querySelector("input");
+  }
+  const P0 = () => MB && MB.parentNode;
+  function mbFiltre(P) { if (!P) return; const q = norm(MB.querySelector("input").value.trim()); for (const a of P.querySelectorAll('[data-wcs-el="vente"]')) { const h = [...a.querySelectorAll("h3")].find(x => !x.closest(".wcx-in")), non = !!(q && h && !norm(h.textContent).includes(q)), c = a.parentNode; if (c.hasAttribute("data-wcs-nf") !== non) c.toggleAttribute("data-wcs-nf", non); } }
+  function mbOff() { if (MB && MB.isConnected) MB.remove(); for (const x of document.querySelectorAll("[data-wcs-nf]")) x.removeAttribute("data-wcs-nf"); }
   /* repère le bloc ; null s'il n'a pas la forme attendue */
   function dockFind(k, z) {
     if (innerWidth >= 500 || !["collection", "globale", "marche", "echange"].includes(k)) return null;
-    const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in")); if (!i) return null;
+    const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in,.wcx-mb")) || (k === "marche" ? mbPut(z) : null); if (!i) { mbOff(); return null; } if (!i.closest(".wcx-mb")) mbOff();
     let S = i.parentNode; while (S && S !== document.body && !/auto|scroll/.test(getComputedStyle(S).overflowY)) S = S.parentNode; if (!S || S === document.body || !z.contains(S)) return null;
     const t = k !== "echange" && z.querySelector('[data-wcs-el="titre"]'), P = k === "echange" ? [...S.children].find(x => x.contains(i)) : t && t.parentNode, D = P && P !== i && [...P.children].find(x => x.contains(i));
     if (!D || D === i || P.children.length < 2 || !D.querySelector("button,select") || D.querySelector('h1,h2,[class*="glow-"]')) return null;
@@ -102,7 +113,7 @@
     for (const e of bar.querySelectorAll("*")) if (!M.has(e) && !e.closest(".wcx-in") && M.has(e.parentNode) && !B.includes(e.parentNode)) M.set(e, "txt");
     for (const x of document.querySelectorAll("[data-wcs-s]")) if (!M.has(x)) x.removeAttribute("data-wcs-s"); for (const [x, v] of M) if (x.getAttribute("data-wcs-s") !== v) x.setAttribute("data-wcs-s", v);
     if (!de.hasAttribute("data-wcs-sb")) { de.setAttribute("data-wcs-sb", ""); dockOpen(false); alSet(false); de.removeAttribute("data-wcs-q"); DOCK.bar = null; dockCale(); }
-    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
+    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>${wvReste(n)}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
     const y = DOCK.D.getBoundingClientRect().bottom, v = parseFloat(de.style.getPropertyValue("--wcs-sb")) || 0, d = Math.round(bar.getBoundingClientRect().bottom - y); if (Math.abs(d) > 1) de.style.setProperty("--wcs-sb", v + d + "px"); // même place que notre barre
   }
   function selOff(on) { const de = document.documentElement; if (!on) for (const a of ["sm", "su"]) de.removeAttribute("data-wcs-" + a); if (!de.hasAttribute("data-wcs-sb")) return; for (const a of ["sb", "sa"]) de.removeAttribute("data-wcs-" + a); siteHost("wcx-sa").remove(); for (const x of document.querySelectorAll("[data-wcs-s]")) x.removeAttribute("data-wcs-s"); }
