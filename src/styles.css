@@ -1127,6 +1127,13 @@
     html[data-wcs-fx] [data-wcs-d=page]::after{height:84px} /* place de la barre en fin de page */
     html[data-wcs-fx=""][data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{position:fixed;right:72px;margin:0}
     html[data-wcs-fx=""][data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{right:auto;left:72px;margin:0}
+    /* pages dans le bas de la barre (dockPages) */
+    html[data-wcs-fx][data-wcs] [data-wcs-pp=non]{display:none}
+    html[data-wcs-fx=""][data-wcs-pg][data-wcs] [data-wcs-d=dock][data-wcs-d]{padding-bottom:48px}
+    html[data-wcs-fx=""][data-wcs-pg][data-wcs] main [data-wcs-d=sel][data-wcs-d]{bottom:calc(var(--wcs-db,80px) + 48px)}
+    html[data-wcs-fx][data-wcs-pg][data-wcs] [data-wcs-d=page]::after{height:124px}
+    html[data-wcs-fx=""][data-wcs-dk=""][data-wcs] [data-wcs-pp=bas]{position:fixed;left:20px;right:20px;bottom:calc(var(--wcs-db,80px) + 8px);z-index:46;margin:0;padding:0}
+    html[data-wcs-fx][data-wcs] [data-wcs-pp=bas]>button:not([data-wcs-el]){padding:0;background:none;color:var(--w-doux)}
   }
   /* ---------- 0.50 : vues de WikiUI dans la Collection du site (13-vues.js) ---------- */
   @media (max-width:499px){

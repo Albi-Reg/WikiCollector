@@ -22,8 +22,15 @@
     if (pl && pl.getAttribute("data-wcs-nt") !== "pull") pl.setAttribute("data-wcs-nt", "pull"); for (const e of nt) if (!e.hasAttribute("data-wcs-nt")) e.setAttribute("data-wcs-nt", "");
     if (!de.hasAttribute("data-wcs-fx")) de.setAttribute("data-wcs-fx", "");
   }
+  /* pages : la vraie rangée ‹ Page 1 / 202 › du site, posée dans le bas de la barre (data-wcs-pp : bas = celle qu'on garde, non = masquée). Une seule page : aucune. Seulement quand la barre est fixe ; sinon elles restent où le site les met. */
+  function dockPages(z) {
+    const de = document.documentElement, L = z && de.hasAttribute("data-wcs-fx") ? [...z.querySelectorAll('[data-wcs-el^="pager"]')] : [], m = L.length && L[0].textContent.replace(/\s/g, "").match(/Page(\d+)\/(\d+)/), bas = m && +m[2] > 1 ? L[0] : null;
+    for (const x of document.querySelectorAll("[data-wcs-pp]")) if (!m || !L.includes(x)) x.removeAttribute("data-wcs-pp");
+    if (m) for (const x of L) { const v = x === bas ? "bas" : "non"; if (x.getAttribute("data-wcs-pp") !== v) x.setAttribute("data-wcs-pp", v); }
+    if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
+  }
   function dockOff() {
-    dockUnfix();
+    dockUnfix(); dockPages(null);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
@@ -54,7 +61,7 @@
     if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
-    if (k === "echange") dockUnfix(); else dockFix(S, D);
+    if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
     dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe();
   }
