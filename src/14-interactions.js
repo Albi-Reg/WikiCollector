@@ -35,6 +35,8 @@
       case "saleback": saleBack(el.dataset.id); saveCards(); saveAside(); break;
       case "sheet": hintOnce("sheet"); sheet = true; break;
       case "sheetx": sheet = null; break;
+      case "wvx": if (WBACK) wvx(); return;
+      case "pfl": PFL = el.dataset.v || null; renderSheet(); { const b = root.querySelector(".pflo .sbody"); if (b) b.scrollTop = 0; } return;
       case "view": UI.view = el.dataset.id; SELALL = false; DRAFT = null; saveUI(); break;
       case "vrevert": DRAFT = null; toast("Réglages enregistrés de la vue rétablis"); break;
       case "vsave": { const s0 = saved(), d = DRAFT && DRAFT.v;
@@ -53,11 +55,11 @@
       case "vbgreset": { const d = draftV(); if (d.bg && VBG[d.bg.k]) d.bg.c = [...VBG[d.bg.k][1]]; render(); if (sheet) renderSheet(); return; }
       case "delview": if (!confirm(`Supprimer cette vue ?\n\n${v.name}`)) return; { const s0 = saved(); VIEWS = VIEWS.filter(x => x !== s0); toast(`Vue ${mB(s0.name)} supprimée`); } DRAFT = null; UI.view = "tous"; sheet = null; saveViews(); saveUI(); break;
       case "set": {
-        const k = el.dataset.k, val = el.dataset.v; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
+        const k = el.dataset.k, val = el.dataset.v; if (WBACK && k === "cols" && v.id === "tous") { UI.site = Object.assign({}, UI.site, { collection: +val }); saveUI(); siteScan(true); renderSheet(); return; } if (WBACK && (PFL === "sort" || PFL === "group")) PFL = null; PAGE[v.id] = 0; SELALL = false; for (const g of Object.keys(GP)) if (g.startsWith(v.id + "\u0001")) delete GP[g];
         v = draftV();
         if (k === "rar" || k === "tags" || k === "qt" || k === "vt" || k === "th" || k === "wi") { const s = new Set(v[k] || []); s.has(val) ? s.delete(val) : s.add(val); v[k] = [...s]; }
         else if (el.dataset.col && k !== "img") { for (const [o] of FCOLS.find(x => x[0] === k)[2]) if (o) { if (o === val) v[o] = o === "pmin" ? v.pmin || UI.pmin || 20 : true; else if (o in saved()) v[o] = false; else delete v[o]; } }
-        else if (k === "notag" || k === "noth" || k === "tagx" || k === "thex") { v[k] = !v[k]; if (!v[k] && !(k in saved())) delete v[k]; }
+        else if (k === "notag" || k === "noth" || k === "tagx" || k === "thex" || k === "rarx") { v[k] = /x$/.test(k) && val ? val === "1" : !v[k]; if (!v[k] && !(k in saved())) delete v[k]; }
         else if (k === "pmin") { const n = Math.round(+val); if (!(n > 0)) return; v.pmin = UI.pmin = n; saveUI(); }
         else if (k === "cols" || k === "per") v[k] = +val; else v[k] = val;
         if (sheet) { renderSheet(); return; }
@@ -264,12 +266,12 @@
       case "amisel": case "amitag": case "amikw": case "amidel": case "amimk": amiAct(a, el.dataset.v); break;
       case "amiopen": amiAct(a, el.dataset.v); /* puis le Profil, ✕ revient à l'échange */
       case "openprof": SMP = {}; UI.open = true; saveUI(); designOpen = "profile"; PROFX = true; ficheId = null; sheet = null; if (dbReady && !all().length) setTimeout(() => sync(true), 300); break;
-      case "wvset": case "wvrev": case "wvg": case "wvre": case "wvpan": case "wvqo": case "wvsale": case "wvq": wvAct(a, el); return;
+      case "wvset": case "wvrev": case "wvg": case "wvre": case "wvpan": case "wvqo": case "wvsale": case "wvq": case "wvf": case "wval": wvAct(a, el); return;
       case "colsite": UI.colsite = el.dataset.v === "1"; saveUI(); break;
-      case "sitedock": dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
+      case "sitedock": if (dockQ()) { dockQset(false); return; } alSet(false); if (document.documentElement.hasAttribute("data-wcs-ow")) { wvAct("wvpan", el); return; } dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
       case "wishre": wishRead(el.dataset.v); return;
-      case "sitecols": if (!WCS) return; if (WCS.k === "collection" && wvOn()) { const n = siteCols("collection") === 2 ? 4 : 2, s0 = VIEWS.find(x => x.id === UI.wv.id); if (UI.wv.d) UI.wv.d.cols = n; if (s0 && s0.id !== "tous") { s0.cols = n; saveViews(); } saveUI(); WVC = null; siteScan(true); return; } // la largeur est celle de la vue
-        UI.site = Object.assign({}, UI.site, { [WCS.k]: siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
+      case "sitecols": if (!WCS) return;
+        UI.site = Object.assign({}, UI.site, { [WCS.k]: el.dataset.v ? +el.dataset.v : siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
       case "ovtoggle": UI.off = !UI.off; saveUI(); siteGold(); siteScan(true); toast(UI.off ? "Surcouche WikiUI coupée : WikiMasters reprend la main" : "Surcouche WikiUI active"); break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; dFin = ""; if (dTab === FTAB) dTab = "cadre"; break;

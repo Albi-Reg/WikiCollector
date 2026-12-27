@@ -22,15 +22,34 @@
     if (pl && pl.getAttribute("data-wcs-nt") !== "pull") pl.setAttribute("data-wcs-nt", "pull"); for (const e of nt) if (!e.hasAttribute("data-wcs-nt")) e.setAttribute("data-wcs-nt", "");
     if (!de.hasAttribute("data-wcs-fx")) de.setAttribute("data-wcs-fx", "");
   }
-  /* pages : la vraie rangée ‹ Page 1 / 202 › du site, posée dans le bas de la barre (data-wcs-pp : bas = celle qu'on garde, non = masquée). Une seule page : aucune. Seulement quand la barre est fixe ; sinon elles restent où le site les met. */
+  /* recherche repliée en loupe (barre avec pages) : c'est le vrai champ du site, rétréci ; le toucher l'ouvre sur toute la barre (data-wcs-q), ✕ rend la barre. data-wcs-qa : une recherche est active */
+  const dockQ = () => { const de = document.documentElement; return de.hasAttribute("data-wcs-pg") && de.hasAttribute("data-wcs-q"); };
+  function dockQset(on) { document.documentElement.toggleAttribute("data-wcs-q", !!on); if (on) { dockOpen(false); alSet(false); } else if (DOCK && DOCK.D.contains(document.activeElement)) document.activeElement.blur(); if (DOCK) dockBtn(); }
+  document.addEventListener("focusin", ev => { if (DOCK && document.documentElement.hasAttribute("data-wcs-pg") && ev.target.tagName === "INPUT" && ev.target.closest('[data-wcs-d="q"]')) dockQset(true); }, true);
+  /* « Aller à » (groupes d'une vue) : premier toucher sur le numéro = notre liste ; liste ouverte, ou vue sans groupes = le bouton « Aller à la page… » du site */
+  const alSet = on => document.documentElement.toggleAttribute("data-wcs-al", !!on);
+  document.addEventListener("click", ev => { const x = ev.target.closest && ev.target.closest("[data-wcs-np]"), de = document.documentElement; if (!x || !DOCK || x.tagName !== "BUTTON") return; if (de.hasAttribute("data-wcs-al") || !de.hasAttribute("data-wcs-wg")) { alSet(false); return; } ev.preventDefault(); ev.stopImmediatePropagation(); haptic(); dockOpen(false); alSet(true); }, true);
+  /* largeur des cartes dans ☰ (Marché, Collection Globale, échange) ; dans la Collection, elle est dans le panneau de WikiUI */
+  let DCOL = null;
+  function dockCols(k) {
+    if (k === "collection") { if (DCOL) DCOL.remove(); return; }
+    if (!DCOL) { DCOL = document.createElement("div"); for (const [n, f, o] of HOSTL) DCOL.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) DCOL.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[2, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
+    if (DCOL.className !== "wcx-in wcx-dc") DCOL.className = "wcx-in wcx-dc"; if (DCOL._h !== h) { DCOL._h = h; DCOL.innerHTML = h; } if (DCOL.parentNode !== DOCK.D) DOCK.D.appendChild(DCOL);
+  }
+  /* pages : la vraie rangée ‹ Page 1 / 202 › du site, posée dans la barre (data-wcs-pp : bas = celle qu'on garde, non = masquée). Une seule page : aucune. Seulement quand la barre est fixe ; sinon elles restent où le site les met. */
   function dockPages(z) {
-    const de = document.documentElement, L = z && de.hasAttribute("data-wcs-fx") ? [...z.querySelectorAll('[data-wcs-el^="pager"]')] : [], m = L.length && L[0].textContent.replace(/\s/g, "").match(/Page(\d+)\/(\d+)/), bas = m && +m[2] > 1 ? L[0] : null;
+    const de = document.documentElement, L = z && de.hasAttribute("data-wcs-fx") ? [...z.querySelectorAll('[data-wcs-el^="pager"]')] : [], i = z && DOCK && DOCK.D.querySelector('[data-wcs-d="q"]'), v = i && (i.tagName === "INPUT" ? i : i.querySelector("input")); if (L.length && L[0].querySelector("input") && L[0].hasAttribute("data-wcs-pp")) return; // saisie d'un numéro de page par le site
+    const m = L.length && L[0].textContent.replace(/\s/g, "").match(/Page(\d+)\/(\d+)/), bas = m && (+m[2] > 1 || de.hasAttribute("data-wcs-wg")) ? L[0] : null;
     for (const x of document.querySelectorAll("[data-wcs-pp]")) if (!m || !L.includes(x)) x.removeAttribute("data-wcs-pp");
     if (m) for (const x of L) { const v = x === bas ? "bas" : "non"; if (x.getAttribute("data-wcs-pp") !== v) x.setAttribute("data-wcs-pp", v); }
+    const qa = !!(v && v.value.trim()); if (de.hasAttribute("data-wcs-qa") !== qa) de.toggleAttribute("data-wcs-qa", qa);
+    const nb = bas && [...bas.children].find(x => /^Page/.test(x.textContent.trim())); if (nb && nb.getAttribute("data-wcs-np") !== m[1] + " / " + m[2]) nb.setAttribute("data-wcs-np", m[1] + " / " + m[2]);
+    for (const x of document.querySelectorAll("[data-wcs-np]")) if (x !== nb) x.removeAttribute("data-wcs-np");
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    dockUnfix(); dockPages(null);
+    dockUnfix(); dockPages(null); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
@@ -61,8 +80,8 @@
     if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
-    if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z);
-    if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
+    if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z); dockCols(k);
+    if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); if (DOCK && DOCK.S === S && Math.abs(S.scrollTop - DOCK.y0) > 60) { alSet(false); if (de.hasAttribute("data-wcs-q") && !DOCK.D.contains(document.activeElement)) dockQset(false); } }, { passive: true }); } // on repart voir les cartes : les filtres se referment
     dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe();
   }
   /* liste d'étiquettes ou de tri ouverte : le site l'accroche à <body>, sous son bouton, donc sous son menu ; on la cale au-dessus de la barre (repère data-wcs-ls), seulement si elle appartient à un bouton de la barre */
@@ -72,11 +91,12 @@
   }
   /* un filtre du site est actif : ☰ doré */
   function dockActive() {
-    const D = DOCK.D; return !!D.querySelector('[data-wcs-r]:not([class*="opacity-50"]),[aria-label="Retirer le filtre"]') || [...D.querySelectorAll("button")].some(b => { const t = b.textContent.trim(); return b.getAttribute("aria-label") === "Filtrer par étiquette" ? t !== "Toutes les étiquettes" : t === "Liste de souhaits" && !/opacity-[57]0/.test(b.className.replace(/hover:\S+/g, "")); });
+    const D = DOCK.D; if (document.documentElement.hasAttribute("data-wcs-ow")) return !!(UI.wv && UI.wv.d); // Collection : nos filtres
+    return !!D.querySelector('[data-wcs-r]:not([class*="opacity-50"]),[aria-label="Retirer le filtre"]') || [...D.querySelectorAll("button")].some(b => { const t = b.textContent.trim(); return b.getAttribute("aria-label") === "Filtrer par étiquette" ? t !== "Toutes les étiquettes" : t === "Liste de souhaits" && !/opacity-[57]0/.test(b.className.replace(/hover:\S+/g, "")); });
   }
   function dockBtn(sel) {
     if (sel != null) BARH.toggleAttribute("data-sel", sel);
-    const o = document.documentElement.hasAttribute("data-wcs-bo"), a = dockActive(), h = `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">☰</button>`;
+    const o = document.documentElement.hasAttribute("data-wcs-bo") || !!(WBACK && sheet), a = dockActive(), h = dockQ() ? `<button class="ic" data-a="sitedock" aria-label="Fermer la recherche">✕</button>` : `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">☰</button>`;
     BARH.className = "wcx-in wcx-dk" + (lefty() ? " lefty" : ""); if (BARH._h !== h) { BARH._h = h; BARH.innerHTML = h; }
   }
   /* hauteur : au-dessus de la barre du bas du site, de sa barre de sélection ou du clavier ; corrigée d'après la vraie place de la barre */
