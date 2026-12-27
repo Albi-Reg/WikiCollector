@@ -15,7 +15,7 @@
   }
   /* sinon : réglages du site gardés sur l'appareil (lecture seule) */
   function sensLocal() {
-    if (SENS) return; try { let on = null, w = null; const lire = (k, v, d) => { if (d > 3 || v == null) return; if (typeof v === "boolean" && /sensi/i.test(k) || typeof v === "boolean" && /blur|flou|sensi/i.test(k.replace(/^.*\./, ""))) on = v; else if (Array.isArray(v)) { if (/word|mot|block|bloqu|keyword/i.test(k) && v.every(x => typeof x === "string")) w = v; } else if (typeof v === "object") for (const x in v) lire(k + "." + x, v[x], d + 1); };
+    if (SENS) return; try { let on = null, w = null; const lire = (k, v, d) => { if (d > 3 || v == null) return; if (typeof v === "boolean" && /sensi/i.test(k) || typeof v === "boolean" && /blur|flou|sensi/i.test(k.replace(/^.*\./, ""))) on = v; else if (Array.isArray(v)) { if (/word|\bmots?\b|terme?s?\b/i.test(k) && /sensi|blur|flou|bloc?k|bloqu|filt/i.test(k) && v.every(x => typeof x === "string")) w = v; } else if (typeof v === "object") for (const x in v) lire(k + "." + x, v[x], d + 1); };
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^wcx:/.test(k) || !/sensi|blur|flou|block|word|pref|setting/i.test(k)) continue; let v = localStorage.getItem(k); try { v = JSON.parse(v); } catch (_) {} if (v === "1" || v === 1) v = true; if (v === "0" || v === 0) v = false; lire(k, v, 0); }
       if (on || w && w.length) sensSet(on !== false, w || []); } catch (_) {}
   }
