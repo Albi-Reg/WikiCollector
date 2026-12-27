@@ -6,7 +6,7 @@
      data-wcs-fx sur <html> = barre fixe à l'écran (position fixed), donc immobile quand on tire la page ou qu'elle rebondit. Pour ça, aucun bloc autour d'elle ne doit avoir de transform (dockFix) ; sinon, et dans un échange, elle reste collée en bas (sticky).
      Bloc non reconnu = page laissée comme avant. */
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
-  const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); } };
+  const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); dockListe(); } };
   /* barre fixe : le bloc que le site fait glisser (tirer pour actualiser : transform translateY dans son style) glisse par « top » à la place, au même rythme ; les autres transform et animations autour de la barre sont coupés */
   let PULL = null; const PULLO = new MutationObserver(() => dockPull());
   function dockPull() {
@@ -26,7 +26,7 @@
     dockUnfix();
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
-    de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d");
+    de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
   }
   /* repère le bloc ; null s'il n'a pas la forme attendue */
   function dockFind(k, z) {
@@ -56,7 +56,12 @@
     DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
     if (k === "echange") dockUnfix(); else dockFix(S, D);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
-    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale();
+    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe();
+  }
+  /* liste d'étiquettes ou de tri ouverte : le site l'accroche à <body>, sous son bouton, donc sous son menu ; on la cale au-dessus de la barre (repère data-wcs-ls), seulement si elle appartient à un bouton de la barre */
+  function dockListe() {
+    for (const u of document.querySelectorAll("body>ul[role=listbox]")) { const b = document.getElementById(u.getAttribute("aria-labelledby") || ""), on = !!(b && DOCK && DOCK.D.contains(b)); if (u.hasAttribute("data-wcs-ls") !== on) u.toggleAttribute("data-wcs-ls", on); }
+    if (DOCK) { const h = Math.round(innerHeight - DOCK.D.getBoundingClientRect().top + 6) + "px", s = document.documentElement.style; if (s.getPropertyValue("--wcs-lb") !== h) s.setProperty("--wcs-lb", h); }
   }
   /* un filtre du site est actif : ☰ doré */
   function dockActive() {

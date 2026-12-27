@@ -2315,7 +2315,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      data-wcs-fx sur <html> = barre fixe à l'écran (position fixed), donc immobile quand on tire la page ou qu'elle rebondit. Pour ça, aucun bloc autour d'elle ne doit avoir de transform (dockFix) ; sinon, et dans un échange, elle reste collée en bas (sticky).
      Bloc non reconnu = page laissée comme avant. */
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
-  const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); } };
+  const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); dockListe(); } };
   /* barre fixe : le bloc que le site fait glisser (tirer pour actualiser : transform translateY dans son style) glisse par « top » à la place, au même rythme ; les autres transform et animations autour de la barre sont coupés */
   let PULL = null; const PULLO = new MutationObserver(() => dockPull());
   function dockPull() {
@@ -2335,7 +2335,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     dockUnfix();
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
-    de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d");
+    de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
   }
   /* repère le bloc ; null s'il n'a pas la forme attendue */
   function dockFind(k, z) {
@@ -2365,7 +2365,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     DOCK = { S, D, P, bar: k === "echange" ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
     if (k === "echange") dockUnfix(); else dockFix(S, D);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); }, { passive: true }); } // on repart voir les cartes : les filtres se referment
-    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale();
+    dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe();
+  }
+  /* liste d'étiquettes ou de tri ouverte : le site l'accroche à <body>, sous son bouton, donc sous son menu ; on la cale au-dessus de la barre (repère data-wcs-ls), seulement si elle appartient à un bouton de la barre */
+  function dockListe() {
+    for (const u of document.querySelectorAll("body>ul[role=listbox]")) { const b = document.getElementById(u.getAttribute("aria-labelledby") || ""), on = !!(b && DOCK && DOCK.D.contains(b)); if (u.hasAttribute("data-wcs-ls") !== on) u.toggleAttribute("data-wcs-ls", on); }
+    if (DOCK) { const h = Math.round(innerHeight - DOCK.D.getBoundingClientRect().top + 6) + "px", s = document.documentElement.style; if (s.getPropertyValue("--wcs-lb") !== h) s.setProperty("--wcs-lb", h); }
   }
   /* un filtre du site est actif : ☰ doré */
   function dockActive() {
@@ -4289,6 +4294,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{order:95;flex:none;position:sticky;top:auto;bottom:calc(var(--wcs-db,80px) + 8px);z-index:46;align-self:flex-end;width:44px;height:44px;margin:-52px 56px 8px 0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);box-shadow:none}
     html[data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{align-self:flex-start;margin:-52px 0 8px 56px}
     html[data-wcs-dk][data-wcs] [data-wcs-el=pagerb]{padding:0}
+    /* liste d'étiquettes ou de tri du site : au-dessus de la barre, en pilules (dockListe) ; !important : le site écrit sa place dans le style de la liste */
+    html[data-wcs-dk] [data-wcs-ls]{position:fixed!important;top:auto!important;bottom:var(--wcs-lb,200px)!important;left:12px!important;width:calc(100vw - 24px)!important;z-index:47!important;display:flex;flex-wrap:wrap;align-content:flex-start;gap:var(--w-ec-pil);box-sizing:border-box;margin:0;padding:12px;max-height:min(46vh,340px)!important;overflow-y:auto;list-style:none;border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau);box-shadow:var(--w-ombre)}
+    html[data-wcs-dk]:not([data-wcs-bo]) [data-wcs-ls]{display:none}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls]>li{flex:none;max-width:100%;margin:0;padding:0}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option]{width:auto;max-width:100%;min-height:34px;padding:5px 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-pil);background:var(--w-bouton);color:var(--w-texte);font-size:13px;font-weight:600}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option][aria-selected=true]{background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
     /* barre fixe à l'écran : elle ne suit ni le glissement de la page ni le rebond (dockFix) */
     html[data-wcs-fx] [data-wcs-nt]{transform:none!important;will-change:auto!important;animation:none}
     html[data-wcs-fx] [data-wcs-nt=pull]{position:relative;top:var(--wcs-pull,0px);transition:var(--wcs-pullt,none)!important}

@@ -1114,6 +1114,12 @@
     html[data-wcs-dk=""][data-wcs] main [data-wcs-d=sel][data-wcs-d]{order:95;flex:none;position:sticky;top:auto;bottom:calc(var(--wcs-db,80px) + 8px);z-index:46;align-self:flex-end;width:44px;height:44px;margin:-52px 56px 8px 0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte);box-shadow:none}
     html[data-wcs-dk=""][data-wcs][data-wcs-g] main [data-wcs-d=sel][data-wcs-d]{align-self:flex-start;margin:-52px 0 8px 56px}
     html[data-wcs-dk][data-wcs] [data-wcs-el=pagerb]{padding:0}
+    /* liste d'étiquettes ou de tri du site : au-dessus de la barre, en pilules (dockListe) ; !important : le site écrit sa place dans le style de la liste */
+    html[data-wcs-dk] [data-wcs-ls]{position:fixed!important;top:auto!important;bottom:var(--wcs-lb,200px)!important;left:12px!important;width:calc(100vw - 24px)!important;z-index:47!important;display:flex;flex-wrap:wrap;align-content:flex-start;gap:var(--w-ec-pil);box-sizing:border-box;margin:0;padding:12px;max-height:min(46vh,340px)!important;overflow-y:auto;list-style:none;border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau);box-shadow:var(--w-ombre)}
+    html[data-wcs-dk]:not([data-wcs-bo]) [data-wcs-ls]{display:none}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls]>li{flex:none;max-width:100%;margin:0;padding:0}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option]{width:auto;max-width:100%;min-height:34px;padding:5px 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-pil);background:var(--w-bouton);color:var(--w-texte);font-size:13px;font-weight:600}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option][aria-selected=true]{background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
     /* barre fixe à l'écran : elle ne suit ni le glissement de la page ni le rebond (dockFix) */
     html[data-wcs-fx] [data-wcs-nt]{transform:none!important;will-change:auto!important;animation:none}
     html[data-wcs-fx] [data-wcs-nt=pull]{position:relative;top:var(--wcs-pull,0px);transition:var(--wcs-pullt,none)!important}
