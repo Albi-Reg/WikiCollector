@@ -276,7 +276,7 @@
   const sitePath = () => !UI.off && (!!WCSF || !!fichePanel() || /^\/(collection|trades|marketplace|pulls|global-collection|settings|profile)(\/|$)/.test(location.pathname));
   function siteWatch() {
     if (!sitePath()) { if (WCSobs) { WCSobs.disconnect(); WCSobs = null; } return; }
-    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || UI.open || M.every(m => { const x = m.target.closest ? m.target : m.target.parentNode; return x && x.closest && x.closest('#wcx,.wcx-in,[data-wcs-el="fin"]'); })) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
+    if (!WCSobs) { WCSobs = new MutationObserver(M => { if (WCSraf || (UI.open && !(WBACK && sheet)) || M.every(m => { const x = m.target.closest ? m.target : m.target.parentNode; return x && x.closest && x.closest('#wcx,.wcx-in,[data-wcs-el="fin"]'); })) return; WCSraf = requestAnimationFrame(() => { WCSraf = 0; siteScan(); }); }); WCSobs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "src"] }); }
   }
   /* doré de WikiUI à la place du vert de WikiMasters, sur toutes les pages du site (la variable --color-accent du site) ; ✕ rend le vert */
   const siteGold = () => document.documentElement.toggleAttribute("data-wcs-or", !UI.off);
@@ -296,4 +296,4 @@
   const amiBtn = () => WCS && WCS.ami && AMIS[WCS.ami] ? `<button class="mt" data-a="amiopen" data-v="${esc(WCS.ami)}" aria-label="Créer un thème d'après les étiquettes de ${esc(WCS.ami)}">${IC.book}</button>` : "";
   const siteBtn = () => WCS && WCS.k !== "paquet" && !DOCK && innerWidth < 500 && WCS.z.querySelector("[data-wcs-card]") ? `<button class="mt" data-a="sitecols" aria-label="Cartes de large dans ${SITEP[WCS.k]} : ${siteCols(WCS.k)}, toucher pour ${siteCols(WCS.k) === 2 ? 4 : 2}">${IC.dens(siteCols(WCS.k))}</button>${amiBtn()}` : amiBtn();
   let WCSdirty = false; const siteDirty = () => { WCSdirty = true; WVC = null; }; // collection, prix, réglages ou design changés
-  setInterval(() => { if (!root || !dbReady || document.hidden) return; siteGold(); if (UI.open) { WCSdirty = true; return; } siteWatch(); if (!WCS && !WCSP && !WCSF && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);
+  setInterval(() => { if (!root || !dbReady || document.hidden) return; siteGold(); if (UI.open && !(WBACK && sheet)) { WCSdirty = true; return; } siteWatch(); if (!WCS && !WCSP && !WCSF && !sitePath()) return; const f = WCSdirty; WCSdirty = false; siteScan(f); }, 500);

@@ -274,7 +274,7 @@
       case "psopen": PRSO = PRSO === +el.dataset.i ? null : +el.dataset.i; siteScan(); return;
       case "psset": { const S2 = profSlots().slice(); S2[PRSO] = el.dataset.v; UI.psite = S2; PRSO = null; saveUI(); siteScan(); return; }
       case "siteacts": document.documentElement.toggleAttribute("data-wcs-sa"); siteScan(); return;
-      case "sitedock": if (dockQ()) { dockQset(false); return; } alSet(false); if (document.documentElement.hasAttribute("data-wcs-ow")) { wvAct("wvpan", el); return; } dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
+      case "sitedock": if (dockQ()) { dockQset(false); return; } if (document.documentElement.hasAttribute("data-wcs-al")) { alSet(false); return; } if (WBACK && sheet) { wvx(); return; } if (document.documentElement.hasAttribute("data-wcs-ow")) { wvAct("wvpan", el); return; } dockOpen(!document.documentElement.hasAttribute("data-wcs-bo")); return;
       case "wishre": wishRead(el.dataset.v); return;
       case "sitecols": if (!WCS) return;
         UI.site = Object.assign({}, UI.site, { [WCS.k]: el.dataset.v ? +el.dataset.v : siteCols(WCS.k) === 2 ? 4 : 2 }); saveUI(); siteScan(); return;
@@ -290,7 +290,7 @@
       case "dset": dset(el.dataset.p, el.dataset.v, el.dataset.t); break;
       case "favk": { const v = el.dataset.v, m = dSize === "mini"; D.fav[dSize] = v ? ["star", "dia", "frame"].filter(k => (k === v) !== favHas(m, k)).join(" ") : ""; saveDesign(); applyDesign(); break; }
       case "dpre": edit(L => { L.typo = Object.assign({ preset: el.dataset.v }, TPRE[el.dataset.v]); }); break;
-      case "dpref": edit(L => { if (el.dataset.k === "fond") L.fond = clone(fondPre(el.dataset.v)); else L.cadre = clone(CADRE_PRE[el.dataset.v]); }); break;
+      case "dpref": edit(L => { if (el.dataset.k === "fond") L.fond = clone(fondPre(el.dataset.v)); else { const v = el.dataset.v; L.cadre = clone(v[0] === "a" ? CADRE_ANC[v.slice(1)] : CADRE_PRE[v]); } }); break;
       case "lksave": lkSave(); break;
       case "lksaveall": lkSaveAll(); break;
       case "lkreset": lkReset(); break;

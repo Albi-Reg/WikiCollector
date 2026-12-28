@@ -1,5 +1,5 @@
-  /* ---------- barre de retour ‹ Retour › (0.54) ----------
-     Fiche du site (téléphone) et page d'une enchère. À la place du ✕ : le vrai bouton du site (Fermer, Retour au marché) est posé, invisible, sous « Retour ».
+  /* ---------- la Navbar d'une carte : ‹ place › ✕ (0.54, refaite en 0.57) ----------
+     Fiche du site (téléphone) et page d'une enchère. ✕ : le vrai bouton du site (Fermer, Retour au marché) est posé, invisible, dessous.
      ‹ › dans la fiche : le site n'a pas de « carte suivante », et il ignore les gestes simulés. Rien n'est donc simulé : la fenêtre du site est trouée sous chaque flèche (clip-path) et la vraie carte voisine de la grille est
      placée juste dessous (data-wcs-nx, position fixe). Le doigt touche donc cette carte, et le site ouvre sa fiche comme d'habitude. Avant d'ouvrir un trou, on vérifie que c'est bien cette carte que le doigt atteindra
      (elementFromPoint) ; sinon la flèche reste éteinte. Les boutons de la carte placée (favori) sont inertes. Seulement dans la Collection et la Collection Globale : ailleurs, toucher une carte peut faire autre chose que l'ouvrir.
@@ -23,8 +23,8 @@
   }
   function navBarre(mode, n, tot, g, d) { // g, d : lien, true (carte dessous) ou null (éteinte)
     const V = siteHost("wcx-nv"), f = (s, x, l) => typeof x === "string" ? `<a class="nvb" href="${esc(x)}" aria-label="${l}">${s}</a>` : `<span class="nvb${x ? "" : " no"}">${s}</span>`;
-    const solo = !g && !d; // ni avant ni après : seulement le retour, côté pouce (Gabriel, 28/12)
-    const h = solo ? `<span class="nvr">${IC.aback}</span>` : `${f("‹", g, "Vente précédente")}<span class="nvr">Retour${mode === "f" ? IC.adn : ""}${tot ? `<small>${n}/${tot}</small>` : ""}</span>${f("›", d, "Vente suivante")}`;
+    const solo = !g && !d; // ni avant ni après : seulement ✕, côté pouce (Gabriel, 28/12)
+    const h = `${solo ? "" : `<span class="nvg">${f("‹", g, "Vente précédente")}<span class="nvn">${tot ? `${n}<small>/ ${tot}</small>` : ""}</span>${f("›", d, "Vente suivante")}</span>`}<span class="nvr">${IC.x}</span>`;
     const cl = "wcx-in wcx-nv" + (solo ? " solo" : "") + (lefty() ? " lefty" : ""); if (V.className !== cl) V.className = cl; if (V._h !== h) { V._h = h; V.innerHTML = h; } if (V.parentNode !== document.body) document.body.appendChild(V); V.style.opacity = ""; topAttr(document.documentElement, "data-wcs-nv", mode); return V;
   }
   function navScan() {

@@ -1,4 +1,5 @@
-  /* ---------- barre du bas des pages de WikiMasters (0.49) ----------
+  /* ---------- la Navbar : barre du bas des pages de WikiMasters (0.49, réunie en 0.57) ----------
+     Une seule barre, ✕ toujours au bout côté pouce. data-wcs-ov sur <html> = panneau ouvert (☰ ou « Aller à ») : loupe et sélection s'effacent, › glisse à leur place, ☰ devient ✕. Transitions en CSS seul. Celle d'une carte : 13-fiche-nav.js, même forme.
      Recherche, ☑ et ☰ en bas, comme dans Ma collection, sur toute page du site qui a un champ de recherche : Collection, Collection Globale, Marché (Parcourir), choix des cartes d'un échange. Téléphone seulement.
      C'est le VRAI bloc de recherche et de filtres du site : rien n'est déplacé dans la page, le CSS le range en dernier (order) et le colle en bas (sticky). ☰ (à nous, BARH) montre ou cache ses filtres.
      data-wcs-dk sur <html> = barre posée, data-wcs-bo = filtres ouverts ; data-wcs-d = rôle de chaque élément :
@@ -11,6 +12,7 @@
     let h = SITEH.find(x => x._c === cls); if (h) return h; h = hote(); h._c = cls; SITEH.push(h); return h;
   }
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
+  const dockSaisie = () => !!DOCK && DOCK.D.contains(document.activeElement) && !document.activeElement.closest(".wcx-dk"); // on écrit ou on choisit dans la barre (☰ seul ne compte pas)
   const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); dockListe(); } };
   /* barre fixe : le bloc que le site fait glisser (tirer pour actualiser : transform translateY dans son style) glisse par « top » à la place, au même rythme ; les autres transform et animations autour de la barre sont coupés */
   let PULL = null; const PULLO = new MutationObserver(() => dockPull());
@@ -32,7 +34,7 @@
   function dockQset(on) { document.documentElement.toggleAttribute("data-wcs-q", !!on); if (on) { dockOpen(false); alSet(false); } else if (DOCK && DOCK.D.contains(document.activeElement)) document.activeElement.blur(); if (DOCK) dockBtn(); }
   document.addEventListener("focusin", ev => { if (DOCK && document.documentElement.hasAttribute("data-wcs-pg") && ev.target.tagName === "INPUT" && ev.target.closest('[data-wcs-d="q"]')) dockQset(true); }, true);
   /* « Aller à » (groupes d'une vue) : premier toucher sur le numéro = notre liste ; liste ouverte, ou vue sans groupes = le bouton « Aller à la page… » du site */
-  const alSet = on => document.documentElement.toggleAttribute("data-wcs-al", !!on);
+  const alSet = on => { document.documentElement.toggleAttribute("data-wcs-al", !!on); dockBtn(); };
   document.addEventListener("click", ev => { const x = ev.target.closest && ev.target.closest("[data-wcs-np]"), de = document.documentElement; if (!x || !DOCK || x.tagName !== "BUTTON") return; if (de.hasAttribute("data-wcs-al") || !de.hasAttribute("data-wcs-wg")) { alSet(false); return; } ev.preventDefault(); ev.stopImmediatePropagation(); haptic(); dockOpen(false); alSet(true); }, true);
   /* largeur des cartes dans ☰ (Marché, Collection Globale, échange) ; dans la Collection, elle est dans le panneau de WikiUI */
   let DCOL = null;
@@ -54,7 +56,7 @@
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    selOff(); dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al"]) document.documentElement.removeAttribute("data-wcs-" + a);
+    selOff(); dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al", "ov"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
@@ -97,7 +99,7 @@
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" || document.documentElement.matches("[data-wcs-sb],[data-wcs-fx][data-wcs-sm]") ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
     if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z); dockCols(k);
-    if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !DOCK.D.contains(document.activeElement)) dockOpen(false); if (DOCK && DOCK.S === S && Math.abs(S.scrollTop - DOCK.y0) > 60) { alSet(false); if (de.hasAttribute("data-wcs-q") && !DOCK.D.contains(document.activeElement)) dockQset(false); } }, { passive: true }); } // on repart voir les cartes : les filtres se referment
+    if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !dockSaisie()) dockOpen(false); if (DOCK && DOCK.S === S && Math.abs(S.scrollTop - DOCK.y0) > 60) { alSet(false); if (de.hasAttribute("data-wcs-q") && !dockSaisie()) dockQset(false); } }, { passive: true }); } // on repart voir les cartes : les filtres se referment
     dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe(); selScan(F.sel);
   }
   /* sélection (0.51) : une seule barre. Celle du site prend la place de la nôtre : nombre, Page, Actions, ✕. Ce sont ses VRAIS boutons, mis en forme par le CSS (data-wcs-s) ; à nous, seulement le nombre et « Actions », qui montre les autres au-dessus (data-wcs-sa), par deux : étiquettes, favoris, puis page et Défausser (0.51.1 ; « Désélectionner la page » remplace « Tout sélectionner » quand toute la page est prise).
@@ -132,9 +134,11 @@
     return !!D.querySelector('[data-wcs-r]:not([class*="opacity-50"]),[aria-label="Retirer le filtre"]') || [...D.querySelectorAll("button")].some(b => { const t = b.textContent.trim(); return b.getAttribute("aria-label") === "Filtrer par étiquette" ? t !== "Toutes les étiquettes" : t === "Liste de souhaits" && !/opacity-[57]0/.test(b.className.replace(/hover:\S+/g, "")); });
   }
   function dockBtn(sel) {
-    if (sel != null) BARH.toggleAttribute("data-sel", sel);
-    const o = document.documentElement.hasAttribute("data-wcs-bo") || !!(WBACK && sheet), a = dockActive(), h = dockQ() ? `<button class="ic" data-a="sitedock" aria-label="Fermer la recherche">${IC.x}</button>` : `<button class="ic${o || a ? " on" : ""}" data-a="sitedock" aria-expanded="${o}" aria-label="${o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")}">${IC.menu}</button>`;
-    BARH.className = "wcx-in wcx-dk" + (lefty() ? " lefty" : ""); if (BARH._h !== h) { BARH._h = h; BARH.innerHTML = h; }
+    if (!BARH || !DOCK) return; if (sel != null) BARH.toggleAttribute("data-sel", sel);
+    const de = document.documentElement, q = dockQ(), al = de.hasAttribute("data-wcs-al"), o = al || de.hasAttribute("data-wcs-bo") || !!(WBACK && sheet), a = dockActive();
+    if (!BARH.firstChild) BARH.innerHTML = `<button class="ic" data-a="sitedock"><i>${IC.menu}</i><i>${IC.x}</i></button>`; const b = BARH.firstChild, on = a && !o && !q;
+    BARH.className = "wcx-in wcx-dk" + (lefty() ? " lefty" : ""); BARH.toggleAttribute("data-x", o || q); if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    topAttr(b, "aria-expanded", String(o)); topAttr(b, "aria-label", q ? "Fermer la recherche" : al ? "Fermer Aller à" : o ? "Fermer les filtres" : "Tri et filtres" + (a ? ", un filtre est actif" : "")); if (de.hasAttribute("data-wcs-ov") !== o) de.toggleAttribute("data-wcs-ov", o);
   }
   /* hauteur : au-dessus de la barre du bas du site, de sa barre de sélection ou du clavier ; corrigée d'après la vraie place de la barre */
   function dockCale() {

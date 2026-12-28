@@ -70,7 +70,7 @@
       <h4>Fiche carte</h4><p class="sm fnote">Elle se personnalise sur place : ouvre une carte, puis touche <i>${IC.edit}</i> en haut de la fiche.</p>`;
   }
   function badgeSetHTML() {
-    const z = EL()[dSize], fc = D.fav.c, fs = D.fav[dSize] || "", on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
+    const z = EL()[dSize], fc = D.fav.c, fcu = !!fc && fc.toUpperCase() !== FAVGOLD, fs = D.fav[dSize] || "", on = dSize === "mini" ? D.badges.mini : D.badges.big, b = (k, v, l, o) => `<button class="chip${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="${v}">${l}</button>`;
     const row = (l, h) => `<div class="row brow"><span class="bl">${l}</span>${h}</div>`, OFF = `<span class="eo" aria-label="Masqué">${EYEOFF}</span>`;
     const DZ = { sts: "all" }, zi = (k, v, l) => `<button class="chip${(z[k] || DZ[k]) === v ? " on" : ""}" data-a="dimg" data-k="${k}" data-v="${v}">${l}</button>`;
     const ck = (k, o) => `<button class="ck${o ? " on" : ""}" data-a="dbdg" data-k="${k}" data-v="t" aria-pressed="${!!o}"><i></i>Noir</button>`;
@@ -82,21 +82,22 @@
       + `<p class="sm">Prix au centre ; quand il est affiché, la popularité passe à droite, à côté de l'étoile.</p>`
       + `<h4>Favoris · ${dSize === "mini" ? "vignettes" : "grande carte"}, toutes les raretés</h4>`
       + row("Repère", `<button class="chip${!fs ? " on" : ""}" data-a="favk" data-v="">${OFF}</button>` + [["star", "Étoile"], ["dia", "Losange"], ["frame", "Cadre"]].map(([v, l]) => `<button class="chip${favHas(dSize === "mini", v) ? " on" : ""}" data-a="favk" data-v="${v}" aria-pressed="${favHas(dSize === "mini", v)}">${l}</button>`).join(""))
-      + (/frame/.test(fs) ? `<div class="row brow"><span class="bl">Cadre</span>${[["", "Bleu WikiUI"], [FAVGOLD, "Doré"]].map(([v, l]) => `<button class="chip${fc === v ? " on" : ""}" data-a="dset" data-p="fav.c" data-v="${v}">${l}</button>`).join("")}</div><div class="sw">${TCOLS.map(c => `<button class="${c === fc ? "on" : ""}" style="background:${c}" data-a="dset" data-p="fav.c" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(fc === FAVGOLD ? "" : fc || "", "favc", "")}</div>` : "")
+      + (/frame/.test(fs) ? `<div class="row brow"><span class="bl">Cadre</span><button class="chip cpr${!fcu ? " on" : ""}" data-a="dset" data-p="fav.c" data-v="" aria-pressed="${!fcu}"><i style="background:${FAVGOLD}"></i>Doré</button><label class="chip cpr cpl${fcu ? " on" : ""}"><i style="background:${fcu ? nacre(fc) : "conic-gradient(#ff7a7a,#ffd36e,#8ff0a4,#7cc8ff,#c59bff,#ff7a7a)"}"></i>Ma couleur<input type="color" data-c="favc" value="${fcu ? fc : "#19B5A5"}" aria-label="Couleur du cadre des favoris"></label></div>` : "")
       + `<p class="sm">Les repères se combinent.${favHas(dSize === "mini", "frame") ? " Le cadre des favoris passe avant celui de la rareté, qui ne se lit plus que par sa lettre." : ""}</p>`
       + `<p class="sm">Réglage commun à toutes les cartes, enregistré tout de suite.</p>`;
   }
   const PTABS = [["img", "Images"], ["elem", "Éléments"], ["txt", "Texte"], ["cadre", "Cadre"], ["fond", "Fond"]];
   function cadreHTML() {
     const k = LK(dRar).cadre, arc = k.style === "arc";
-    return `<h4>Préréglages</h4><div class="row">${Object.entries(CADRE_PRE).map(([v, c]) => `<button class="chip cpr${same(k, c) ? " on" : ""}" data-a="dpref" data-k="cadre" data-v="${v}"><i style="background:${frameGrad(c)}"></i>${CADRE_NOM[v]}</button>`).join("")}</div>
-      <h4>Couleurs</h4><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
-      <div class="cols">${k.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", arc ? "Couleur 1" : "Sombre") + dcol("R.mid", arc ? "Couleur 2" : "Moyen") + dcol("R.light", arc ? "Couleur 3" : "Clair")}</div>${k.style === "uni" ? "" : drng("R.angle", "Angle", 0, 360, 5, "°")}
+    return `<h4>Préréglages</h4><div class="row">${[[CADRE_PRE, CADRE_NOM, ""], [CADRE_ANC, CADRE_ANCN, "a"]].map(([L, N, p]) => Object.entries(L).reverse().map(([v, c]) => `<button class="chip cpr${same(k, c) ? " on" : ""}" data-a="dpref" data-k="cadre" data-v="${p + v}"><i style="background:${frameGrad(c)}"></i>${N[v]}</button>`).join("")).join(`</div><h4>Anciens cadres</h4><div class="row">`)}</div>
+      <h4>Style</h4><div class="row">${Object.entries(RST).map(([v, l]) => dchip("R.style", v, l)).join("")}</div>
+      <div class="cols">${k.style === "uni" ? dcol("R.mid", "Couleur") : dcol("R.dark", arc ? "Couleur 1" : "Sombre") + dcol("R.mid", arc ? "Couleur 2" : "Moyen") + dcol("R.light", arc ? "Couleur 3" : "Clair")}</div>${k.style === "uni" ? "" : drng("R.angle", "Angle", 0, 360, 5, "°")}${k.style === "meandres" ? drng("R.den", "Densité des méandres", 0, 5, 1) : ""}
       <h4>Brillance</h4><div class="row">${dchip("R.anim", true, "Animée", "b")}${dchip("R.anim", false, "Fixe", "b")}<span class="sp"></span><button class="chip${k.spark ? " on" : ""}" data-a="dset" data-p="R.spark" data-v="${!k.spark}" data-t="b">✦ Étincelles</button></div>${k.anim ? drng("R.speed", "Vitesse (s)", 1, 14, 0.5) : ""}${drng("R.halo", "Halo", 0, 1, 0.05)}`;
   }
   function fondHTML() {
     const F = EL().fond;
-    return `<h4>Préréglages</h4><div class="row">${Object.entries(FINS).filter(([v]) => v !== SHY).map(([v, l]) => `<button class="chip fp fp-${v}${same(F, fondPre(v)) ? " on" : ""}" data-a="dpref" data-k="fond" data-v="${v}">${l}</button>`).join("")}</div>
+    return `<h4>Préréglages</h4><div class="row"><button class="chip fp fp-rarete${F.tex === "rarete" ? " on" : ""}" style="--c1:${LK(dRar).cadre.light};--c2:${LK(dRar).cadre.mid}" data-a="dpref" data-k="fond" data-v="rarete">Rareté</button>${Object.entries(FINS).filter(([v]) => v !== SHY).map(([v, l]) => `<button class="chip fp fp-${v}${same(F, fondPre(v)) ? " on" : ""}" data-a="dpref" data-k="fond" data-v="${v}">${l}</button>`).join("")}</div>
+      <p class="sm"><b>Rareté</b> prend la teinte et les méandres du cadre. Appui long sur 💾 : le même fond pour les 6 raretés, chacune à sa couleur.</p>
       <h4>Papier</h4>${drng("F.alpha", "Opacité du papier", 0, 1, 0.05)}${F.glass ? drng("F.blur", "Flou du verre", 0, 1, 0.05) : ""}
       <h4>Texture</h4><div class="row">${Object.entries(TEX).map(([v, l]) => dchip("F.tex", v, l)).join("")}</div>${F.tex === "none" ? "" : drng("F.texO", "Intensité", 0, 1, 0.05) + drng("F.texS", "Échelle", 0.4, 3, 0.1)}
       <h4>Brillance</h4><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}
