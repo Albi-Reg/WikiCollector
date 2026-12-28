@@ -380,7 +380,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return R.map(([s, v]) => `${sel} ${s}{${v}}\n`).join("");
   }
   const applyDesign = () => { const st = document.getElementById("wcx-design"); if (st) st.textContent = designCSS(); if (document.getElementById("wcx-site")) siteStyle(); };
-  const saveCards = () => { if (!dbReady) return; siteDirty(); SAVEP = true; clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).then(() => { SAVEP = false; }).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => { siteDirty(); store("prices", PRICES); }, saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
+  const saveCards = () => { if (!dbReady) return; siteDirty(); rsvSoon(); SAVEP = true; clearTimeout(saveT); saveT = setTimeout(() => idbSet("cards", DB).then(() => { SAVEP = false; }).catch(() => {}), 400); }, saveMeta = () => store("meta", META), savePrices = () => { siteDirty(); store("prices", PRICES); }, saveViews = () => store("views", VIEWS), saveUI = () => store("ui", UI);
 
   /* ---------- lecture passive des réponses que le site charge déjà ---------- */
   const nativeFetch = window.fetch.bind(window);
@@ -634,20 +634,20 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const pkFree = s => agLibres(s, PKS, PKB); // boutons encore disponibles
   const pkCard = () => PKP && (PKP.ent || DB[PKP.ids[PKP.i]]) || null; // PKP.ent : carte d'un autre joueur (page d'une enchère), absente de DB
   const carteVue = () => DB[ficheId] || (PKP && PKP.ent && PKP.ent.id === ficheId ? PKP.ent : null);
-  /* chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; carte d'un autre joueur : toujours les thèmes */
-  const fpKind = c => PKP && (PKP.ent || UI.fpk && UI.fpk[c] === "themes") ? "themes" : "tags";
+  /* chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; sur la carte d'un autre joueur, un toucher réserve */
+  const fpKind = c => PKP && UI.fpk && UI.fpk[c] === "themes" ? "themes" : "tags";
   function themeCol(e) {
     const on = new Set(themesOf(e.card).map(t => t.id)), L = [...(UI.themes || [])].sort((a, b) => on.has(b.id) - on.has(a.id));
-    return L.map(t => { const n = (t.name || "").trim(), em = (t.emo || "").trim(), ini = em ? "" : (n.match(/[\p{L}\p{N}]/u) || ["◆"])[0].toUpperCase(); return `<button class="ft emo${ini ? " ini" : ""}${on.has(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="pktheme" data-id="${t.id}" title="${esc(n)}" aria-label="Thème ${esc(n)}">${esc(em || ini)}</button>`; }).join("");
+    return L.map(t => { const rs = pasAMoi(e) && thRes(t, e.card), n = (t.name || "").trim(), em = (t.emo || "").trim(), ini = em ? "" : (n.match(/[\p{L}\p{N}]/u) || ["◆"])[0].toUpperCase(); return `<button class="ft emo thq${ini ? " ini" : ""}${rs ? " res" : on.has(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="pktheme" data-id="${t.id}" title="${esc(n)}" aria-label="Thème ${esc(n)}${rs ? ", réservé" : ""}">${esc(em || ini)}${rs ? SABL : ""}</button>`; }).join("");
   }
   const autoSend = () => UI.autoapply !== false; // réglage « Appliquer » (par défaut) ou « Suggérer »
   /* étiquettes auto : posées quand la carte vue laisse la place à la suivante, une seule fois ; en cas d'erreur, un message et pas de nouvel essai */
   let pkQ = Promise.resolve();
   function pkAuto(id) {
-    const e = DB[id]; if (!PKP || !e || !autoSend() || PKP.sent[id] || PKP.ex[id]) return; const L = autoTags(e); if (!L.length) return;
+    const e = DB[id]; if (!PKP || !e || PKP.sent[id]) return; const rv = rsvOf(e.card), R = rsvVu(e), L = [...R, ...(autoSend() && !PKP.ex[id] ? autoTags(e).filter(t => !R.some(x => x.id === t.id)) : [])]; if (!L.length) return;
     PKP.sent[id] = 1;
     // setTag0 : un refus ici ne veut pas dire « carte en vente », elle vient de sortir du paquet
-    pkQ = pkQ.then(async () => { for (const t of L) await setTag0([id], { id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }, true); toast(`${mCard(e)} · ${L.map(t => { const T = themesOf(e.card).filter(x => x.auto === t.id); return T.length === 1 ? mTheme(T[0], t) : mTag(t); }).join(" ")}`, 3000); }).catch(err => toast(`Étiquette auto non posée sur ${mCard(e)} : ${err.message}`, 0, err)).then(() => pkRender());
+    pkQ = pkQ.then(async () => { for (const t of L) await setTag0([id], { id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }, true); if (rv) { RSV = RSV.filter(x => x !== rv); saveRSV(); } toast(`${mCard(e)} · ${L.map(t => { const T = themesOf(e.card).filter(x => x.auto === t.id); return T.length === 1 ? mTheme(T[0], t) : mTag(t); }).join(" ")}`, 3000); }).catch(err => toast(`Étiquette non posée sur ${mCard(e)} : ${err.message}`, 0, err)).then(() => pkRender());
   }
   const pkEnd = () => { if (PKP && PKP.seen && PKP.i === PKP.ids.length - 1) pkAuto(PKP.ids[PKP.i]); }; // dernière carte vue, paquet terminé
   function pkWatch() {
@@ -678,12 +678,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const e = pkCard(); if (!e) return ["", ""];
     const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; s.cols = fpCols(); if (fi) for (const k of PKS) s[k] = null; // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
     const hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
-    const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
+    const pp = PKP.ent ? { L: [], x: false } : pkProp(e), prop = pp.x ? [] : pp.L, alt = !PKP.ent && (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
     const okb = fi && pp.L.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
     const main = s.cols.includes("r") ? "r" : "l", mix = s.cols.length > 1 && fpKind("l") !== fpKind("r"); // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
     const cols = (edc ? ["r", "l"] : s.cols).map(c => {
-      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" aria-label="${on ? "Retirer" : "Ajouter"} la colonne de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${on && PKP.ent ? `<button class="pst pkc pkk na" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-disabled="true" aria-label="Carte d'un autre joueur : thèmes seulement">${IC.book}</button>` : on ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}${on ? `<button class="pst pkc pkx" data-w="${sd}" data-a="pkfix" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpFix(c) ? "fixe, toucher pour la faire défiler" : "défile, toucher pour la fixer"}">${fpFix(c) ? IC.pin : IC.scrol}</button>` : ""}` : "";
+      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" aria-label="${on ? "Retirer" : "Ajouter"} la colonne de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${on ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}${on ? `<button class="pst pkc pkx" data-w="${sd}" data-a="pkfix" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpFix(c) ? "fixe, toucher pour la faire défiler" : "défile, toucher pour la fixer"}">${fpFix(c) ? IC.pin : IC.scrol}</button>` : ""}` : "";
       if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
       return `<div class="pkbg${edc ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main || mix ? " main" : ""}" data-w="${sd}" ${fpFix(c) ? "data-fix" : ""} ${edc ? "inert" : ""}>${fpKind(c) === "themes" ? c === main || mix ? themeCol(e) : "" : c === main || mix ? okb + ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
     }).join("");
@@ -711,7 +711,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* PKN étiquettes dans la première colonne, la suite passe en haut de l'autre, qui défile. Icônes de 34 px, un peu moins si la colonne est trop basse pour PKN. Refait seulement si la hauteur ou le contenu change */
   const PKN = 10, pstY = el => el.classList.contains("pkk") ? -15 : el.classList.contains("pkx") ? 29 : -59; // pastilles d'une colonne : masquer, contenu, défilement
   const pkVoit = (c, n) => { // colonne fixe : n icônes ; une étiquette posée qui serait cachée prend la dernière place
-    const L = [...c.children], ok = x => x.classList.contains("on") || x.classList.contains("prop") || x.classList.contains("fok"), dehors = L.slice(n).filter(ok); let V = L.slice(0, n); for (const x of dehors) { const i = V.map(ok).lastIndexOf(false); if (i < 0) break; V.splice(i, 1); V.push(x); }
+    const L = [...c.children], ok = x => x.classList.contains("on") || x.classList.contains("res") || x.classList.contains("prop") || x.classList.contains("fok"), dehors = L.slice(n).filter(ok); let V = L.slice(0, n); for (const x of dehors) { const i = V.map(ok).lastIndexOf(false); if (i < 0) break; V.splice(i, 1); V.push(x); }
     for (const x of L) x.hidden = !V.includes(x);
   };
   function pkSplit(p) {
@@ -1294,12 +1294,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const KWRE = new Map();
   function kwRe(w) {
     const k = normT(w).trim(); if (!k || k === "*") return null; if (KWRE.has(k)) return KWRE.get(k);
+    if (k[0] === "=") { const x = k.slice(1).trim(), r = x ? new RegExp("^" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \u0001", "u") : null; KWRE.set(k, r); return r; } // « =Titre » : cet article seulement (thème réservé)
     const star = k.endsWith("*"), b = (star ? k.slice(0, -1) : k).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
     const re = b ? new RegExp("(^|[^\\p{L}\\p{N}])" + b + (star ? "" : "(?:s|x)?(?=$|[^\\p{L}\\p{N}])"), "u") : null;
     KWRE.set(k, re); return re;
   }
   const kwHit = (x, w) => { const r = kwRe(w); return !!r && r.test(x); };
-  const cardText = c => normT(c.wikipedia_title) + " " + normT(c.category || "");
+  const cardText = c => normT(c.wikipedia_title).trim() + " \u0001 " + normT(c.category || "");
   function themesOf(c) {
     const TH = UI.themes || []; if (!TH.length) return [];
     if (!THK) { THK = TH.map(t => [t, (t.kw || []).map(kwRe).filter(Boolean)]); THC = new WeakMap(); }
@@ -1413,7 +1414,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     disk: ico('<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6h9v6"/>', 16),
     dens: n => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor">${Array.from({ length: n }, (_, i) => { const g = 1.6, w = (20 - g * (n - 1)) / n; return `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="${n > 2 ? 4 : 3}" width="${w.toFixed(2)}" height="${n > 2 ? 7 : 18}" rx="1.3"/>${n > 2 ? `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="13" width="${w.toFixed(2)}" height="7" rx="1.3"/>` : ""}`; }).join("")}</svg>`
   };
-  const EMO = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
+  const EMO = /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*/u;
   function tagLine(tags, mini, st) {
     if (!tags.length) return "";
     st = st || "line";
@@ -1464,12 +1465,13 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
     for (const t of TAGS) used.set(t.id, Object.assign({}, used.get(t.id), t));
     const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const has = t => ids.length && ids.every(id => ((DB[id] || {}).tags || []).some(x => x.id === t.id));
+    const has = t => ids.length && ids.every(id => ((DB[id] || {}).tags || []).some(x => x.id === t.id)), cv = ficheId && carteVue(), rs = new Set(cv ? rsvVu(cv).map(t => t.id) : []), ed = tagSheet.ed && tagById(tagSheet.ed);
     const f = (tagSheet.q || "").toLowerCase();
     return `<div class="scrim" data-a="tagx"></div><div class="sheet tsh${ficheId ? "" : " float"}"><div class="grab"></div>
       <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
-      <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="${tcol(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${esc(t.name)}</button>`).join("")}
+      <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${rs.has(t.id) ? " res" : has(t) ? " on" : ""}${ed && ed.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="tagtoggle" data-long="tagsed" data-id="${t.id}" ${busy ? "disabled" : ""}>${esc(t.name)}${rs.has(t.id) ? SABL : ""}</button>`).join("")}
       ${f && !list.some(t => t.name.toLowerCase() === f) ? `<button class="chip add" data-a="tagnew">＋ Créer ${esc(tagSheet.q)}</button>` : ""}</div>
+      ${ed ? tagEditHTML(ed, tagOrder(allTagsUse(), null)) : `<p class="sm">${cv && pasAMoi(cv) ? "Toucher une étiquette la réserve : elle sera posée quand tu auras la carte." : "Toucher une étiquette la pose ou la retire."} Appui long pour la modifier.</p>`}
       ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
       <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="ic" data-a="tagx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
@@ -1478,7 +1480,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function thWords(c) {
     const STOP = new Set("les des une aux dans pour par sur avec sans entre sous chez est son ses leur leurs qui que dont plus tres the and of".split(" "));
     const w = [], seen = new Set(), add = x => { const k = normT(x).trim(); if (k.length >= 3 && !STOP.has(k) && !seen.has(k)) { seen.add(k); w.push(k); } };
-    const cat = (c.category || "").trim(); if (cat) add(cat);
+    const cat = (c.category || "").trim(); if (cat && cat.length <= 40) add(cat);
     for (const x of ((c.wikipedia_title || "") + " " + cat).split(/[\s,;:()«»"'’\-–—./]+/)) add(x);
     return w.slice(0, 14);
   }
@@ -1497,16 +1499,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   function thSheetHTML() {
     const e = ficheId && carteVue(); if (!e) return "";
-    const c = e.card, TH = UI.themes || [], x = normT(c.wikipedia_title) + " " + normT(c.category || "");
+    const c = e.card, TH = UI.themes || [], x = cardText(c);
     const mine = new Set(themesOf(c).map(t => t.id)), sel = TH.find(t => t.id === thSheet.t), W = thWords(c);
     const hit = t => (t.kw || []).filter(w => kwHit(x, w));
     return `<div class="scrim" data-a="thx"></div><div class="sheet tsh ths"><div class="grab"></div>
       <h4>Thèmes de <b>${esc(c.wikipedia_title)}</b></h4>
-      <div class="row tsl">${TH.map(t => `<button class="chip tagc${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="thsw" data-long="thsed" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
-      ${thSheet.ed && TH.some(t => t.id === thSheet.ed) ? themeEditHTML(TH.find(t => t.id === thSheet.ed)) : sel ? `<div class="thw"><h5>Ajouter à ${esc(sel.emo || "")} ${esc(sel.name)} · <b>${nCart(themeCount(sel))}</b></h5>
-        <div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${esc(w)}</button>`; }).join("")}</div>
-        <p class="sm">Toucher un mot l'ajoute aux mots-clés du thème (ou le retire). Mots entiers ; <b>*</b> à la fin d'un mot tapé = début de mot (<b>act*</b>).</p></div>` : `<p class="sm">Touche un thème pour lui ajouter un mot de cette carte ; appui long pour le personnaliser.</p>`}
-      <div class="tsb"><input class="q thq" placeholder="${sel ? `Autre mot-clé pour ${esc(sel.name)}…` : "Nom d'un nouveau thème…"}" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="${sel ? "thsadd" : "thsnew"}" data-id="${sel ? sel.id : ""}">${sel ? "Ajouter" : "Créer"}</button><button class="ic" data-a="thx" aria-label="Fermer">${IC.x}</button></div></div>`;
+      <div class="row tsl">${TH.map(t => `<button class="chip tagc thq${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="thsw" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).map(kwNom).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
+      ${sel ? themeEditHTML(sel, `<p class="sm">Mots de cette carte :</p><div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${esc(w)}</button>`; }).join("")}</div>`) : `<p class="sm">Touche un thème pour le modifier et lui ajouter un mot de cette carte.</p>`}
+      <div class="tsb"><input class="q thq" placeholder="Nom d'un nouveau thème…" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="thsnew">Créer</button><button class="ic" data-a="thx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
   function pagerHTML(PI, total) {
     if (PI.pages < 2) return "";
@@ -1756,11 +1756,11 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
-    let list = tagOrder([...use.values()], on);
+    const rs = new Set(rsvVu(e).map(t => t.id)); let list = tagOrder([...use.values()], rs.size ? new Set([...on, ...rs]) : on);
     const pr = new Set((prop || []).map(t => t.id)), al = new Set((alt || []).map(t => t.id));
     if (pr.size) list.sort((a, b) => pr.has(b.id) - pr.has(a.id)); // propositions automatiques en tête
     if (keep) list = list.filter(keep);
-    return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : al.has(t.id) ? " prop alt" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="${tcol(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
+    return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : al.has(t.id) ? " prop alt" : ""}${rs.has(t.id) ? " res" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="${tcol(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}${rs.has(t.id) ? SABL : ""}</button>`; }).join("");
   }
   /* historique des prix : courbe en fond du bandeau d'infos (semaines sans vente = trou) */
   function sparkSVG(H) {
@@ -1779,6 +1779,52 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return out.some(e => e.id === ficheId) ? out : L; // carte ouverte hors des groupes dépliés : liste complète
   }
   const ficheList = () => PACK && PACK.ids.includes(ficheId) ? PACK.ids.map(id => DB[id]).filter(Boolean) : qMode ? QUEUE.map(id => DB[id]).filter(Boolean) : viewOrder();
+  /* ---------- réservations (0.56) ----------
+     Étiquette choisie sur une carte qu'on n'a pas encore (ami, Marché, Collection Globale) : gardée ici, pour l'article, toutes raretés confondues, et posée sur la première obtenue.
+     Paquet : posée en passant à la carte suivante (pkAuto). Enchère, échange : bandeau « Poser », un toucher = une seule requête pour toutes.
+     Thème réservé : rien à poser, c'est un mot-clé « =Titre » du thème, qui ne vaut que pour cet article (kwRe).
+     RSV = [{ t: titre, tags: [id], at, has: { id de ma carte : exemplaires au moment du choix } }] */
+  let RSV = load("rsv", []); if (!Array.isArray(RSV)) RSV = [];
+  const saveRSV = () => store("rsv", RSV), rsvK = c => normT(c.wikipedia_title || "").trim();
+  const rsvOf = c => RSV.length ? RSV.find(r => normT(r.t).trim() === rsvK(c)) : null;
+  const rsvTags = r => r ? r.tags.map(tagById).filter(Boolean) : [];
+  const pasAMoi = e => !!e && !DB[e.id]; // carte d'un autre joueur
+  const rsvPk = e => !!PKP && !PKP.fi && PKP.ids.includes(e.id); // carte du paquet en cours d'ouverture
+  /* étiquettes à montrer « réservées » sur cette carte */
+  const rsvVu = e => { const r = rsvOf(e.card); return !r ? [] : pasAMoi(e) || rsvPk(e) || rsvNeuve(r, e) ? rsvTags(r).filter(t => !(e.tags || []).some(x => x.id === t.id)) : []; };
+  const rsvNeuve = (r, e) => (e.count || 1) > ((r.has || {})[e.id] || 0);
+  function rsvPose(e, tag) { // choisir ou retirer
+    let r = rsvOf(e.card); const on = !(r && r.tags.includes(tag.id));
+    if (!r) { const has = {}, k = rsvK(e.card); for (const x of all()) if (rsvK(x.card) === k) has[x.id] = x.count || 1; RSV.push(r = { t: e.card.wikipedia_title, tags: [], at: Date.now(), has }); }
+    r.tags = on ? [...r.tags, tag.id] : r.tags.filter(x => x !== tag.id); if (!r.tags.length) RSV = RSV.filter(x => x !== r); saveRSV();
+    return on;
+  }
+  /* cartes attendues et arrivées : [réservation, ma carte, étiquettes à poser] ; hors du paquet en cours, qui s'en charge */
+  function rsvDue() {
+    if (!RSV.length || !dbReady) return []; const by = new Map(RSV.map(r => [normT(r.t).trim(), r])), out = new Map();
+    for (const e of all()) { const r = by.get(rsvK(e.card)); if (!r || !rsvNeuve(r, e) || rsvPk(e) || PKP0 && !PKP0.fi && PKP0.ids.includes(e.id)) continue; const o = out.get(r); if (!o || String(e.obtained_at || "") > String(o.obtained_at || "")) out.set(r, e); }
+    let fini = false; const L = []; for (const [r, e] of out) { const T = rsvTags(r).filter(t => !(e.tags || []).some(x => x.id === t.id)); if (T.length) L.push([r, e, T]); else if (r.tags.every(tagById)) { RSV = RSV.filter(x => x !== r); fini = true; } } // déjà posées à la main : plus rien à attendre
+    if (fini) saveRSV(); return L;
+  }
+  let rsvT = null, RSVX = ""; // RSVX : arrivées déjà mises de côté avec ✕ (jusqu'au prochain chargement)
+  const rsvSoon = () => { if (!RSV.length && !(root && root.querySelector(".rsvb.on"))) return; clearTimeout(rsvT); rsvT = setTimeout(rsvBande, 900); };
+  function rsvBande() {
+    const b = root && root.querySelector(".rsvb"); if (!b) return; const L = UI.off || PKP && !PKP.fi ? [] : rsvDue(), k = L.map(x => x[1].id).join(), on = !!L.length && k !== RSVX;
+    b.classList.toggle("on", on); b.inert = !on; if (!on) return;
+    b.innerHTML = `<div>${L.length === 1 ? `${mHTML(mCard(L[0][1]))} est arrivée` : `<b>${nf(L.length)}</b> cartes attendues sont arrivées`}<div class="rvt">${mHTML([...new Map(L.flatMap(x => x[2]).map(t => [t.id, t])).values()].slice(0, 4).map(mTag).join(" "))}</div></div><button class="btn" data-a="rsvgo" ${busy ? "disabled" : ""}>Poser</button><button class="ic" data-a="rsvx" data-k="${k}" aria-label="Plus tard">${IC.x}</button>`;
+  }
+  async function rsvEnvoie(L) { // une seule requête, même pour plusieurs cartes et étiquettes
+    await rest("POST", "user_card_tags?on_conflict=user_card_id,tag_id", L.flatMap(([, e, T]) => T.map(t => ({ user_card_id: e.id, tag_id: t.id }))), "resolution=ignore-duplicates,return=minimal");
+    for (const [r, e, T] of L) { const d = DB[e.id]; if (d) d.tags = [...(d.tags || []).filter(x => !T.some(t => t.id === x.id)), ...T.map(t => ({ id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }))]; for (const t of T) TUSE[t.id] = Date.now(); RSV = RSV.filter(x => x !== r); }
+    store("tuse", TUSE); saveRSV(); TAGN = null; saveCards();
+  }
+  const rsvEchange = (a, b) => { let n = 0; for (const r of RSV) if (r.tags.includes(a)) { r.tags = [...new Set(r.tags.map(x => x === a ? b : x).filter(Boolean))]; n++; } if (n) { RSV = RSV.filter(r => r.tags.length); saveRSV(); } }; // étiquette fusionnée ou supprimée
+  const rsvHTML = () => !RSV.length ? "" : `<h5>Réservations · <b>${nf(RSV.length)}</b></h5><p class="sm">Posées sur la première carte obtenue, quelle que soit sa rareté.</p><div class="rsl">${[...RSV].sort((a, b) => b.at - a.at).map(r => `<div class="rsi"><span>${esc(r.t)}</span>${rsvTags(r).map(t => `<button class="ft emo res" style="${tcol(t.color)}" data-a="rsvdel" data-t="${esc(r.t)}" data-id="${t.id}" aria-label="Annuler ${esc(t.name)} pour ${esc(r.t)}">${rsvIc(t)}</button>`).join("")}<button class="ic dz" data-a="rsvdel" data-t="${esc(r.t)}" aria-label="Annuler la réservation de ${esc(r.t)}">${IC.x}</button></div>`).join("")}</div>`;
+  const rsvIc = t => { const f = tagFace(t.name)[0]; return esc(f === "#" ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : f) + SABL; };
+  const SABL = '<em aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M8 3v3.5L12 11l4-4.5V3M8 21v-3.5L12 13l4 4.5V21"/></svg></em>';
+  /* thème réservé pour cet article */
+  const thRes = (t, c) => (t.kw || []).find(w => w[0] === "=" && normT(w.slice(1)).trim() === rsvK(c));
+  const kwNom = w => w[0] === "=" ? "Carte : " + w.slice(1) : w;
   /* ---------- commerce déplié (0.55) : prix, graphique des 3 derniers mois, 5 dernières ventes, puis les infos en tuiles ----------
      Une demande au plus par toucher : déplier lit les dernières ventes de CETTE carte (…/sales, accord de Gabriel, 28/12) ; en passant à une autre carte, bloc resté ouvert, rien ne part sans toucher « Voir ». */
   function ventesLire(cid, r, force) {
@@ -1971,14 +2017,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
     if (!enSite()) f.acts = f.acts.filter(b => !FSO.includes(b)); if (!f.acts.length) f.acts = [...FL0.acts];
     if (enSite()) { const L = agListe(UI.fsa || f.acts.map(b => b === "star" ? "sell" : b), FLB.acts); if (L.length) f.acts = L;
-      if (autrui()) { const ok = b => FEA.includes(b) && !(b === "tags" && PKP.ent), X = agListe(UI.fsx, FLB.acts).filter(ok); if (X.length) f.acts = X; else { const A = f.acts.map(b => ({ rcy: "wish", sell: "mk" })[b] || b); f.acts = A.filter((b, i) => A.indexOf(b) === i && ok(b) && !(b !== f.acts[i] && f.acts.includes(b))); if (!f.acts.length) f.acts = ["art", "mk", "wish"]; } } }
+      if (autrui()) { const ok = b => FEA.includes(b), X = agListe(UI.fsx, FLB.acts).filter(ok); if (X.length) f.acts = X; else { const A = f.acts.map(b => ({ rcy: "wish", sell: "mk" })[b] || b); f.acts = A.filter((b, i) => A.indexOf(b) === i && ok(b) && !(b !== f.acts[i] && f.acts.includes(b))); if (!f.acts.length) f.acts = ["art", "mk", "wish"]; } } }
     return f;
   }
   /* fiche du site : sa propre barre d'action (UI.fsa), tout le reste est commun avec la fiche de WikiUI. Au départ, les enchères y prennent la place de l'étoile, qui se touche déjà sur la carte */
   const enSite = () => !!(PKP && PKP.fi && !UI.open);
   /* carte qui n'est pas à soi (enchère, carte d'un ami, 0.55) : sa propre barre d'action (UI.fsx, 0.56 : ce qui est réglé est ce qui s'affiche). Au départ, celle de ses cartes, où Recycler et Mettre aux enchères laissent leur place à Souhaits et Marché */
   const FEA = ["art", "mk", "wish", "price", "themes", "tags"], FSO = ["mk", "wish"]; // FSO : vrais boutons du site, donc absents de la fiche de WikiUI
-  const autrui = () => enSite() && (!!PKP.ent || !!ENCH && !WCSF), feDispo = b => autrui() ? FEA.includes(b) && !(b === "tags" && PKP.ent) : enSite() || !FSO.includes(b);
+  const autrui = () => enSite() && (!!PKP.ent || !!ENCH && !WCSF), feDispo = b => autrui() ? FEA.includes(b) : enSite() || !FSO.includes(b);
   /* bouton gardé dans l'agencement mais sans effet sur la carte affichée : grisé pendant le réglage, absent ensuite */
   const feNa = (b, e) => !autrui() ? "" : b === "price" && !e.card.id ? "WikiMasters ne donne pas l'identifiant de cette carte" : b === "art" && !e.card.wikipedia_url ? "pas de lien vers l'article" : FSO.includes(b) && !(WCSF || document).querySelector(`[data-wcs-f~="${b}"]`) ? "le site ne propose pas ce bouton ici" : "";
   const flSave = f => { if (enSite()) { UI[autrui() ? "fsx" : "fsa"] = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };
@@ -2100,6 +2146,22 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   let TEDIT = null, THEDIT = null, SHOWED = null;
   const TCOLS = ["#ef4444", "#fb923c", "#f59e0b", "#facc15", "#a3e635", "#4ade80", "#34d399", "#2dd4bf", "#38bdf8", "#3b82f6", "#6366f1", "#a78bfa", "#c084fc", "#f472b6", "#f4a4c0", "#9ca3af", "#4A4F57", "#F2EFE8", "#0B0B0D"];
   const cpick = (col, k, id) => { const own = col && !TCOLS.includes(col); return `<label class="cp${own ? " on" : ""}" style="${own ? "background:" + esc(col) : ""}" aria-label="Autre couleur">${own ? "" : "＋"}<input type="color" data-c="${k}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label>`; };
+  /* tête commune aux éditeurs d'étiquette et de thème (0.56) : numéro, icône (une seule), couleur, nom, puis flèches. k : « tg » ou « th » */
+  const edTete = (k, id, i, n, emo, name, col, lab, max) => `<div class="edh"><input type="text" class="ednum" inputmode="numeric" data-c="ednum" data-k="${k}" data-id="${id}" value="${i + 1}" aria-label="Place dans la liste, sur ${n}"><input type="text" class="edemo ${k === "th" ? "themo" : "temo"}" value="${esc(emo)}" data-v="${esc(emo)}" placeholder="☺" aria-label="Icône : un seul emoji"><label class="edcol" aria-label="Couleur"><i></i><input type="color" data-c="${k === "th" ? "thcolp" : "tcolp"}" data-id="${id}" value="${/^#[0-9a-f]{6}$/i.test(col || "") ? col : "#888888"}"></label><input type="text" class="${k === "th" ? "thname" : "tname"}" value="${esc(name)}" maxlength="${max}" aria-label="${lab}"></div>
+      <div class="tmv">${[["top", "atop", "Tout au début", i > 0], ["-1", "aup", "Avant", i > 0], ["1", "adn", "Après", i < n - 1], ["bottom", "abot", "Tout à la fin", i < n - 1]].map(([d, ic, l, ok]) => `<button class="mv" data-a="edmv" data-k="${k}" data-id="${id}" data-d="${d}" ${ok ? "" : "disabled"} aria-label="${l}">${IC[ic]}</button>`).join("")}</div>`;
+  /* un seul emoji : le dernier tapé remplace l'autre ; du texte sans emoji est refusé */
+  const unEmo = (v, old) => { const L = v.match(new RegExp(EMO.source, "gu")) || []; return L.find(x => x !== old) || L[0] || ""; };
+  /* d : top, bottom, -1, 1, ou « n° » (place voulue, à partir de 1) */
+  function edBouge(k, id, d) {
+    const L = k === "th" ? [...(UI.themes || [])] : tagOrder(allTagsUse(), null), i = L.findIndex(x => x.id === id); if (i < 0) return;
+    const j = Math.max(0, Math.min(L.length - 1, d === "top" ? 0 : d === "bottom" ? L.length - 1 : /^n/.test(d) ? +d.slice(1) - 1 : i + +d)); if (j === i) { render(); return; }
+    L.splice(j, 0, L.splice(i, 1)[0]); if (k === "th") { UI.themes = L; THK = null; } else { if (tordMode() !== "mine") toast("Ordre des étiquettes : Personnalisé"); UI.tagmine = L.map(t => t.id); UI.tagord = "mine"; }
+    saveUI(); render(); const b = $R(".tedit.thed"); if (b) b.scrollIntoView({ block: "nearest" });
+  }
+  let TDR = null; // étiquette en cours de modification : { id, emo, name, col }, gardée si autre chose redessine
+  const tagParts = n => { const [f, l] = tagFace(n); return f === "#" ? ["", n] : [f, n.replace(f, "").replace(/\s+/g, " ").trim()]; };
+  /* WikiMasters n'a pas d'icône d'étiquette : c'est l'emoji du nom, laissé où il était (avant ou après) */
+  const tagNom = (old, emo, name) => { const [e0, l0] = tagParts(old); name = name.trim(); if (emo === e0 && name === l0) return old; return (e0 && l0 && old.trim().endsWith(e0) ? [name, emo] : [emo, name]).filter(Boolean).join(" "); };
   /* source d'une étiquette : fusionner dans une autre, copier les cartes d'une autre, prendre les cartes d'un thème */
   let TSRC = "merge";
   const TSRCS = { merge: ["Fusionner dans une étiquette", "Fusionner", "Fusionner dans…"], dup: ["Dupliquer à partir d'une étiquette", "Dupliquer", "Étiquette à copier…"], theme: ["Créer à partir d'un thème", "Créer", "Choisir un thème…"] };
@@ -2108,9 +2170,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* pose une étiquette sur des cartes, par paquets ; les exemplaires en vente (verrouillés) sont laissés de côté */
   async function tagSpread(ids, tag) { const g = { id: tag.id, name: tag.name, color: tag.color }; for (const part of chunks(ids, 200)) await setTag(part, g, true); patchCardsAdd(ids, g); }
   function tagEditHTML(t, list) {
-    return `<div class="tedit thed" style="--c:${esc(t.color)}"><div class="tedb">
-      <input type="text" class="tname" value="${esc(t.name)}" maxlength="48" aria-label="Nom de l'étiquette">
-      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="tcol" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "tcolp", "")}</div>
+    const p = tagParts(t.name), d = TDR && TDR.id === t.id ? TDR : { emo: p[0], name: p[1], col: t.color };
+    return `<div class="tedit thed" style="--c:${esc(d.col)}"><div class="tedb">
+      ${edTete("tg", t.id, list.findIndex(x => x.id === t.id), list.length, d.emo, d.name, d.col, "Nom de l'étiquette", 48)}
       <select class="tact" data-c="tact" data-id="${t.id}" aria-label="Fusionner, dupliquer ou créer">${Object.entries(TSRCS).map(([k, x]) => `<option value="${k}" ${TSRC === k ? "selected" : ""}>${x[0]}</option>`).join("")}</select>
       <div class="row"><select class="tmerge" aria-label="Étiquette ou thème">${tsrcOpts(t.id)}</select><button class="btn ghost tgo" data-a="tmerge" data-id="${t.id}">${TSRCS[TSRC][1]}</button></div></div>
       <div class="tedf"><button class="ic dz" data-a="tdel" data-id="${t.id}" aria-label="Supprimer l'étiquette" title="Supprimer l'étiquette">${IC.trash}</button><span class="sp"></span><button class="ic sv" data-a="tsave" data-id="${t.id}" aria-label="Enregistrer" title="Enregistrer">${IC.disk}</button><button class="ic" data-a="tedit" data-id="" aria-label="Fermer" title="Fermer">${IC.x}</button></div></div>`;
@@ -2135,7 +2197,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     patchLocalTag(a, ts => { const o = ts.filter(x => x.id !== a); if (!o.some(x => x.id === b)) o.push({ id: B.id, name: B.name, color: B.color }); return o; });
     TAGS = TAGS.filter(x => x.id !== a); store("tags", TAGS);
     UI.tagmine = (UI.tagmine || []).filter(x => x !== a); saveUI();
-    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = [...new Set(v.tags.map(x => x === a ? b : x))]; saveViews(); finRelink("tags", a, b);
+    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = [...new Set(v.tags.map(x => x === a ? b : x))]; saveViews(); finRelink("tags", a, b); rsvEchange(a, b);
     return ids.length;
   }
   async function tagDelete(a) {
@@ -2144,12 +2206,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     patchLocalTag(a, ts => ts.filter(x => x.id !== a));
     TAGS = TAGS.filter(x => x.id !== a); store("tags", TAGS);
     UI.tagmine = (UI.tagmine || []).filter(x => x !== a); saveUI();
-    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = v.tags.filter(x => x !== a); saveViews(); finRelink("tags", a);
+    for (const v of VIEWS) if ((v.tags || []).includes(a)) v.tags = v.tags.filter(x => x !== a); saveViews(); finRelink("tags", a); rsvEchange(a);
     return n;
   }
   /* ---------- Réglages > Thèmes ---------- */
   const themeCount = th => { const k = (th.kw || []).map(kwRe).filter(Boolean); if (!k.length) return 0; let n = 0; for (const e of all()) { const x = cardText(e.card); if (k.some(r => r.test(x))) n++; } return n; };
-  const themeCards = th => { const k = (th.kw || []).map(kwRe).filter(Boolean); return all().filter(e => { const x = normT(e.card.wikipedia_title) + " " + normT(e.card.category || ""); return k.some(r => r.test(x)); }); };
+  const themeCards = th => { const k = (th.kw || []).map(kwRe).filter(Boolean); return all().filter(e => { const x = cardText(e.card); return k.some(r => r.test(x)); }); };
   function themesHTML() {
     const TH = UI.themes || [];
     const am = UI.automode || "case";
@@ -2157,27 +2219,25 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <h5>Étiquettes auto à l'ouverture d'un paquet</h5><div class="row">${[["1", "Appliquer"], ["0", "Suggérer"]].map(([k, l]) => `<button class="chip${(UI.autoapply !== false) === (k === "1") ? " on" : ""}" data-a="autoapply" data-v="${k}">${l}</button>`).join("")}</div>
       <p class="sm">${UI.autoapply !== false ? "L'étiquette est posée quand tu passes à la carte suivante. Touche son bouton pour ne pas la poser. Les cartes passées avec <b>Encore N cartes</b> ne reçoivent rien." : "Rien n'est posé tout seul : touche son bouton pour poser l'étiquette proposée."} Dans la fiche d'une carte, elle est toujours seulement proposée.</p>
       <h5>Carte dans plusieurs thèmes à étiquette auto</h5><div class="row">${[["case", "Au cas par cas"], ["prio", "Priorité"], ["all", "Toutes"]].map(([k, l]) => `<button class="chip${am === k ? " on" : ""}" data-a="automode" data-v="${k}">${l}</button>`).join("")}</div>
-      <p class="sm">${am === "case" ? "Une seule étiquette pré-cochée (celle du thème le plus haut dans la liste) ; touche une autre proposition pour la choisir à sa place." : am === "prio" ? "Seule l'étiquette du thème le plus haut dans la liste est retenue." : "Les étiquettes de tous les thèmes de la carte sont retenues ensemble."}${am !== "all" ? " Ordre de priorité : ↑ ↓ dans l'éditeur d'un thème." : ""}</p>
+      <p class="sm">${am === "case" ? "Une seule étiquette pré-cochée (celle du thème le plus haut dans la liste) ; touche une autre proposition pour la choisir à sa place." : am === "prio" ? "Seule l'étiquette du thème le plus haut dans la liste est retenue." : "Les étiquettes de tous les thèmes de la carte sont retenues ensemble."}${am !== "all" ? " Ordre de priorité : le numéro du thème." : ""}</p>
       <div class="tmg thl">${TH.map(t => `<div class="trow${THEDIT === t.id ? " ed" : ""}" style="--c:${esc(t.color || "#888")}"><i class="em" data-a="thedit" data-id="${t.id}">${esc(t.emo || "◆")}</i><span data-a="thedit" data-id="${t.id}">${esc(t.name)}</span><small>${themeCount(t)}</small></div>${THEDIT === t.id ? themeEditHTML(t) : ""}`).join("") || '<p class="sm">Aucun thème pour l\'instant.</p>'}</div>
       <div class="tnew"><input type="text" class="nth" data-c="nth" placeholder="Nouveau thème (ex. Football)" maxlength="40"><button class="btn" data-a="thnew">Créer</button></div>${amisHTML()}`;
   }
   let THDR = null; // emoji / nom en cours de saisie (gardés si autre chose redessine le panneau)
   /* cartes qui portent l'étiquette auto d'un thème sans en faire partie (ni d'un autre thème qui pose la même) */
   const thOut = t => { if (!t.auto) return []; const same = (UI.themes || []).filter(x => x.auto === t.auto); return all().filter(e => (e.tags || []).some(g => g.id === t.auto) && !themesOf(e.card).some(x => same.includes(x))); };
-  function themeEditHTML(t) {
-    const d = THDR && THDR.id === t.id ? THDR : t;
+  function themeEditHTML(t, mots) { // mots : ceux de la carte affichée, proposés sous la barre d'ajout
+    const d = THDR && THDR.id === t.id ? THDR : t, i = (UI.themes || []).indexOf(t);
     const tags = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return `<div class="tedit thed" style="--c:${esc(t.color || "#888")}"><div class="tedb">
-      <div class="row"><input type="text" class="themo" value="${esc(d.emo || "")}" maxlength="8" placeholder="Emoji" aria-label="Emoji"><input type="text" class="thname" value="${esc(d.name)}" maxlength="40" aria-label="Nom du thème"></div>
-      <div class="sw">${TCOLS.map(c => `<button class="${c === t.color ? "on" : ""}" style="background:${c}" data-a="thcol" data-id="${t.id}" data-v="${c}" aria-label="Couleur ${c}"></button>`).join("")}${cpick(t.color, "thcolp", t.id)}</div>
-      <h5>Mots-clés · <b class="thn">${themeCount(t)}</b> carte${themeCount(t) > 1 ? "s" : ""}</h5>
-      <div class="row">${(t.kw || []).map((w, k) => `<button class="chip bw" data-a="thkwdel" data-id="${t.id}" data-k="${k}">${esc(w)} ✕</button>`).join("") || '<span class="sm">Ajoute des mots : footballeur, stade, Coupe du monde…</span>'}</div>
-      <div class="tnew"><input type="text" class="thkw" data-c="thkw" data-id="${t.id}" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="thkwadd" data-id="${t.id}">Ajouter</button></div>
-      <p class="sm kwh">ⓘ Mots entiers, pluriel compris : <b>acteur</b> trouve <b>acteurs</b>, pas <b>tracteur</b>. Ajoute <b>*</b> à la fin pour un début de mot : <b>act*</b> trouve acteur, actrice, activiste.</p>
-      ${t.auto && (UI.automode || "case") !== "all" ? (() => { const L = UI.themes || [], i = L.indexOf(t); return `<div class="row thpr"><span class="bl">Priorité n° ${i + 1} / ${L.length}</span><button class="chip" data-a="thprio" data-id="${t.id}" data-d="-1" ${i ? "" : "disabled"} aria-label="Plus prioritaire">↑</button><button class="chip" data-a="thprio" data-id="${t.id}" data-d="1" ${i < L.length - 1 ? "" : "disabled"} aria-label="Moins prioritaire">↓</button></div>`; })() : ""}
+      ${edTete("th", t.id, i, (UI.themes || []).length, d.emo || "", d.name, t.color, "Nom du thème", 40)}
       <h5>Étiquette automatique</h5>
       <div class="row thar"><select class="fsel thauto" aria-label="Étiquette du thème"><option value="">Aucune étiquette auto</option>${tags.map(x => `<option value="${x.id}" ${t.auto === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select><button class="btn ghost" data-a="thauto" data-id="${t.id}">Appliquer auto</button>${t.auto ? `<button class="btn dz" data-a="thautox" data-id="${t.id}">Retirer</button>` : ""}</div>
-      ${t.auto && tagById(t.auto) ? (() => { const n = themeCards(t).filter(e => autoOk(e, t.auto)).length; return `<p class="sm"><b>${esc(tagById(t.auto).name)}</b> ${UI.autoapply !== false ? "est posée sur les nouvelles cartes du thème à l'ouverture d'un paquet, sauf si tu l'exclus" : "est proposée sur les nouvelles cartes du thème à l'ouverture d'un paquet"}.</p>${n ? `<div class="row"><button class="btn ghost" data-a="thapply" data-id="${t.id}">Appliquer aux ${n} carte${n > 1 ? "s" : ""} déjà en collection</button></div>` : ""}${(() => { const m = thOut(t).length; return m ? `<div class="row"><button class="btn dz" data-a="thclean" data-id="${t.id}">Retirer ${esc(tagById(t.auto).name)} des ${m} carte${m > 1 ? "s" : ""} hors thème</button></div>` : ""; })()}`; })() : ""}</div>
+      ${t.auto && tagById(t.auto) ? (() => { const n = themeCards(t).filter(e => autoOk(e, t.auto)).length; return `<p class="sm"><b>${esc(tagById(t.auto).name)}</b> ${UI.autoapply !== false ? "est posée sur les nouvelles cartes du thème à l'ouverture d'un paquet, sauf si tu l'exclus" : "est proposée sur les nouvelles cartes du thème à l'ouverture d'un paquet"}.</p>${n ? `<div class="row"><button class="btn ghost" data-a="thapply" data-id="${t.id}">Appliquer aux ${n} carte${n > 1 ? "s" : ""} déjà en collection</button></div>` : ""}${(() => { const m = thOut(t).length; return m ? `<div class="row"><button class="btn dz" data-a="thclean" data-id="${t.id}">Retirer ${esc(tagById(t.auto).name)} des ${m} carte${m > 1 ? "s" : ""} hors thème</button></div>` : ""; })()}`; })() : ""}
+      <h5>Mots-clés · <b class="thn">${themeCount(t)}</b> carte${themeCount(t) > 1 ? "s" : ""}</h5>
+      <div class="tnew"><input type="text" class="thkw" data-c="thkw" data-id="${t.id}" placeholder="Ajouter un mot-clé" maxlength="40"><button class="btn" data-a="thkwadd" data-id="${t.id}">Ajouter</button></div>
+      <div class="row">${(t.kw || []).map((w, k) => `<button class="chip bw" data-a="thkwdel" data-id="${t.id}" data-k="${k}">${esc(kwNom(w))} ✕</button>`).join("") || '<span class="sm">Ajoute des mots : footballeur, stade, Coupe du monde…</span>'}</div>${mots || ""}
+      <p class="sm kwh">ⓘ Mots entiers, pluriel compris : <b>acteur</b> trouve <b>acteurs</b>, pas <b>tracteur</b>. Ajoute <b>*</b> à la fin pour un début de mot : <b>act*</b> trouve acteur, actrice, activiste.</p></div>
       <div class="tedf"><button class="ic dz" data-a="thdel" data-id="${t.id}" aria-label="Supprimer le thème" title="Supprimer le thème">${IC.trash}</button><span class="sp"></span><button class="ic sv" data-a="thsave" data-id="${t.id}" aria-label="Enregistrer" title="Enregistrer">${IC.disk}</button><button class="ic" data-a="thedit" data-id="" aria-label="Fermer" title="Fermer">${IC.x}</button></div></div>`;
   }
   function tagsMgmtHTML() {
@@ -2186,11 +2246,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const sel = TEDIT && list.find(t => t.id === TEDIT);
     return `<div class="tfix"><div class="tord1"><span>Ordre</span><select class="fsel tosel" data-c="tagord" aria-label="Ordre des étiquettes">${TORDS.map(([k, l]) => `<option value="${k}" ${mode === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         <label class="ck"><input type="checkbox" data-c="tagfirst" ${first ? "checked" : ""}>Utilisés en tête</label></div>
-      ${sel && mode === "mine" ? `<div class="tmv"><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="top" aria-label="Tout au début">${IC.atop}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="-1" aria-label="Avant">${IC.aup}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="1" aria-label="Après">${IC.adn}</button><button class="mv" data-a="tagmv" data-id="${sel.id}" data-d="bottom" aria-label="Tout à la fin">${IC.abot}</button></div>` : ""}
       ${sel ? tagEditHTML(sel, list) : ""}</div>
       <div class="tmg fl${mode === "mine" ? " dd" : ""}">${list.map(t => { const [ic, lb] = tagFace(t.name); return `<span class="tpl${TEDIT === t.id ? " ed" : ""}" data-a="tedit" data-id="${t.id}" style="--c:${esc(t.color)}">${ic === "#" ? "" : `<i>${esc(ic)}</i>`}<span>${esc(lb)}</span><small>${t.n}</small></span>`; }).join("")}</div>
       <div class="tnew"><input type="text" class="ntag" data-c="ntag" placeholder="Nouvelle étiquette" maxlength="48"><button class="btn" data-a="newtag">Créer</button></div>
-      ${(UI.themes || []).length ? `<div class="tnew"><select class="nthsel" aria-label="Créer une étiquette à partir d'un thème"><option value="">À partir d'un thème…</option>${themeOpts()}</select><button class="btn ghost" data-a="th2tag">Créer</button></div>` : ""}`;
+      ${(UI.themes || []).length ? `<div class="tnew"><select class="nthsel" aria-label="Créer une étiquette à partir d'un thème"><option value="">À partir d'un thème…</option>${themeOpts()}</select><button class="btn ghost" data-a="th2tag">Créer</button></div>` : ""}${rsvHTML()}`;
   }
   /* fond de la vue (habillage + couleurs), comme les vitrines du prototype WikiCollector */
   const VBG = { "": ["Aucun", []], uni: ["Uni", ["#1D2B4A"]], rayures: ["Rayures", ["#F5B544", "#E8743B"]], nuit: ["Nuit étoilée", ["#14121C", "#FFFFFF"]], degrade: ["Dégradé", ["#1D2B4A", "#5B2A4A"]], pois: ["Pois", ["#14121C", "#F5B544"]] };
@@ -2608,7 +2667,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (o) pkFiche(o.id, el); else pkFiche("ench", el, entSite(s, m, id));
   }
   /* boutons sans objet sur cette carte : retirés de la barre (l'agencement choisi reste enregistré) */
-  const enchBtn = (h, e) => { const non = c => { h = h.replace(new RegExp(`<(button|a) class="ib ${c}[" ][^>]*>.*?</\\1>`), ""); }; if (!e.card.wikipedia_url) non("art"); if (!e.card.id) non("pw"); if (PKP.ent) non("tgb\" data-a=\"pkall"); return h; };
+  const enchBtn = (h, e) => { const non = c => { h = h.replace(new RegExp(`<(button|a) class="ib ${c}[" ][^>]*>.*?</\\1>`), ""); }; if (!e.card.wikipedia_url) non("art"); if (!e.card.id) non("pw"); return h; };
   /* ---------- en-tête collé en haut des pages du site, et action de page flottante (0.52) ----------
      Même bloc que la Collection (13-vues.js, .wcx-vw) sur le Marché, la Collection Globale et les Échanges : notre bloc .wcx-tt porte le verre et le titre ; les vrais onglets du site sont posés sur sa dernière ligne.
      data-wcs-tt sur <html> = bloc posé ; data-wcs-tp = conteneur de la page ; data-wcs-tb = onglets ; data-wcs-lb / data-wcs-nb = libellé court et nombre, dessinés par le CSS (le texte du site reste lu à voix haute).
@@ -3398,8 +3457,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "fichex": ficheId = null; break;
       case "packquit": PACK = null; ficheId = null; break;
       case "pkth": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: null }; pkRender(); return;
-      case "pktheme": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: el.dataset.id }; pkRender(); return;
-      case "pkkind": { const k = el.dataset.k; if (PKP && PKP.ent) { toast("Carte d'un autre joueur : thèmes seulement\nétiquettes ou thèmes : à choisir sur une de tes cartes", 4200); return; } UI.fpk = Object.assign({}, UI.fpk, { [k]: fpKind(k) === "themes" ? "tags" : "themes" }); saveUI(); pkRender(); return; }
+      case "pktheme": if (!PKP) return; { const e = pkCard(), t = (UI.themes || []).find(x => x.id === el.dataset.id); if (e && t && pasAMoi(e)) { const w = thRes(t, e.card); if (w || !themesOf(e.card).includes(t)) { t.kw = w ? t.kw.filter(x => x !== w) : [...(t.kw || []), "=" + e.card.wikipedia_title]; saveUI(); THK = null; pkRender(); toast(w ? `Réservation annulée : ${mTheme(t)}` : `${mCard(e)} réservée dans ${mTheme(t)}\nrangée dès que tu l'auras`, 3200); return; } } } PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: el.dataset.id }; pkRender(); return;
+      case "pkkind": { const k = el.dataset.k; UI.fpk = Object.assign({}, UI.fpk, { [k]: fpKind(k) === "themes" ? "tags" : "themes" }); saveUI(); pkRender(); return; }
       case "pkall": if (!PKP) return; PKP.tag = true; ficheId = PKP.ids[PKP.i]; tagSheet = { q: "" }; loadTags().then(() => pkRender()); pkRender(); return;
       case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); }); return; }
       case "pkrcy": {
@@ -3410,8 +3469,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "pkfix": { const k = el.dataset.k; UI.fpx = Object.assign({}, UI.fpx, { [k]: !fpFix(k) }); saveUI(); pkRender(); return; }
       case "pkprice": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; el.classList.add("wait"); refreshPrice(e.card.id, rarOf(e)).then(ok => { busy = false; if (ok) { const p = priceOf(e); toast(p ? `${mW(p.avg)} moyenne de la dernière semaine avec des ventes` : `${mW(null)} aucune vente récente`); } pkRender(); }); return; }
       case "pktag": {
-        const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return;
+        const e = pkCard(); if (!e || busy) return;
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(x => x.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        if (pasAMoi(e) || rsvPk(e) && rsvVu(e).some(t => t.id === tag.id)) { const on = rsvPose(e, tag); pkRender(); toast(on ? `${mTag(tag)} réservée pour ${mCard(e)}\nposée quand tu l'auras` : `Réservation annulée : ${mTag(tag)}`, 3200); return; }
         if (!autoTags(e).some(t => t.id === tag.id) && autoCands(e).some(t => t.id === tag.id)) { ASEL[e.id] = tag.id; delete PKP.ex[e.id]; pkRender(); return; } // au cas par cas : toucher une autre proposition = la choisir
         if (autoTags(e).some(t => t.id === tag.id)) { autoRefuse(e, tag.id); pkRender(); toast(`${mTag(tag)} ne sera plus proposée pour cette carte`); return; } // toucher une proposition = la refuser
         const on = !(e.tags || []).some(t => t.id === tag.id); if (!on) autoRefuse(e, tag.id); busy = true; pkRender();
@@ -3508,17 +3568,16 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "profile": SMP = {}; designOpen = "profile"; break;
       case "tagord": if (el.dataset.v === "mine" && !(UI.tagmine || []).length) UI.tagmine = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")).map(t => t.id); UI.tagord = el.dataset.v; saveUI(); break;
       case "tagfirst": UI.tagfirst = el.dataset.v === "1"; saveUI(); break;
-      case "tagmv": {
-        const ids = tagOrder(allTagsUse(), null).map(t => t.id), k = ids.indexOf(el.dataset.id), d = el.dataset.d; if (k < 0) return;
-        const [x] = ids.splice(k, 1), j = d === "top" ? 0 : d === "bottom" ? ids.length : Math.max(0, Math.min(ids.length, k + +d)); ids.splice(j, 0, x);
-        UI.tagmine = ids; UI.tagord = "mine"; saveUI();
-        const L = $R(".tmg"), y = L ? L.scrollTop : 0; render(); const L2 = $R(".tmg"); if (L2) { L2.scrollTop = d === "top" ? 0 : d === "bottom" ? L2.scrollHeight : y; const r = L2.querySelector(`.trow[data-id="${x}"]`); if (r) { r.classList.add("moved"); if (d === "top" || d === "bottom") r.scrollIntoView({ block: "nearest" }); } }
-        return;
-      }
-      case "tedit": TEDIT = el.dataset.id && TEDIT !== el.dataset.id ? el.dataset.id : null; break;
-      case "tcol": { const b = el.closest(".tedit"); b.querySelectorAll(".sw button").forEach(x => x.classList.toggle("on", x === el)); b.style.setProperty("--c", el.dataset.v); b.dataset.col = el.dataset.v; return; }
+      case "edmv": edBouge(el.dataset.k, el.dataset.id, el.dataset.d); return;
+      case "rsvgo": { const L = rsvDue(); if (busy || !L.length) return; busy = true; rsvBande(); rsvEnvoie(L).then(() => toast(L.length === 1 ? `${mCard(L[0][1])} · ${L[0][2].map(mTag).join(" ")}` : `Étiquettes réservées posées sur ${nCart(L.length)}`, 3200)).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); rsvBande(); }); return; }
+      case "rsvx": RSVX = el.dataset.k; rsvBande(); return;
+      case "rsvdel": { const r = RSV.find(x => x.t === el.dataset.t); if (!r) return; r.tags = el.dataset.id ? r.tags.filter(x => x !== el.dataset.id) : []; RSV = RSV.filter(x => x.tags.length); saveRSV(); rsvSoon(); toast(`Réservation annulée : ${mB(r.t)}`); break; }
+      case "tagsed": if (!tagSheet) return; TDR = null; tagSheet.ed = tagSheet.ed === el.dataset.id ? null : el.dataset.id; break;
+      case "edvoir": { // appui long sur une étiquette ou un thème d'une colonne : son éditeur
+        const th = el.dataset.a === "pktheme", id = el.dataset.id; if (PKP) { PKP[th ? "th" : "tag"] = true; ficheId = PKP.ids[PKP.i]; } if (!ficheId) return; TDR = THDR = null; if (th) thSheet = { q: "", t: id }; else tagSheet = { q: "", ed: id }; if (PKP) pkRender(); else render(); return; }
+      case "tedit": TDR = null; if (tagSheet) { tagSheet.ed = null; break; } TEDIT = el.dataset.id && TEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "tsave": { const b = el.closest(".tedit"), t = tagById(el.dataset.id); if (!t || busy) return; busy = true;
-        tagSave(t.id, b.querySelector(".tname").value, b.dataset.col || t.color).then(() => { TEDIT = null; const x = tagById(t.id) || t; toast(`${mTag(x)} enregistrée\n${nCart(all().filter(e => (e.tags || []).some(g => g.id === t.id)).length)}`, 3200); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        tagSave(t.id, tagNom(t.name, b.querySelector(".temo").value.trim(), b.querySelector(".tname").value), TDR && TDR.id === t.id && TDR.col || t.color).then(() => { TEDIT = null; TDR = null; if (tagSheet) tagSheet.ed = null; const x = tagById(t.id) || t; toast(`${mTag(x)} enregistrée\n${nCart(all().filter(e => (e.tags || []).some(g => g.id === t.id)).length)}`, 3200); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tmerge": { const b = el.closest(".tedit"), to = b.querySelector(".tmerge").value, A = tagById(el.dataset.id), B = tagById(to); if (busy || !A) return;
         if (TSRC !== "merge") { // dupliquer (cartes d'une autre étiquette) ou créer à partir d'un thème : la source n'est pas modifiée
           const th = TSRC === "theme" && (UI.themes || []).find(x => x.id === to); if (TSRC === "theme" ? !th : !B) { toast(TSRC === "theme" ? "Choisis d'abord un thème." : "Choisis d'abord l'étiquette à copier."); return; }
@@ -3529,18 +3588,17 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         }
         if (!B) { toast("Choisis l'étiquette de destination."); return; }
         if (!confirm(`Fusionner ces deux étiquettes ?\n\n${A.name}  →  ${B.name}\n\nLes ${nCart(A.n)} de la première reçoivent la seconde, puis la première est supprimée. Irréversible.`)) return; busy = true; toast("Fusion en cours…");
-        tagMerge(A.id, B.id).then(n => { toast(`${nCart(n)} passées dans ${mTag(B)}`); TEDIT = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
+        tagMerge(A.id, B.id).then(n => { toast(`${nCart(n)} passées dans ${mTag(B)}`); TEDIT = null; if (tagSheet) tagSheet.ed = null; }).catch(err => toast("✕ " + err.message + " Rien n'a été supprimé si l'étape a échoué avant la fin.")).finally(() => { busy = false; render(); }); return; }
       case "tdel": { const A = tagById(el.dataset.id); if (!A || !confirm(`Supprimer cette étiquette ?\n\n${A.name}\n\nElle sera retirée de ses ${nCart(A.n)}. Irréversible.`)) return; busy = true;
-        tagDelete(A.id).then(n => { toast(`${mTag(A)} supprimée (${nCart(n)})`); TEDIT = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
+        tagDelete(A.id).then(n => { toast(`${mTag(A)} supprimée (${nCart(n)})`); TEDIT = null; if (tagSheet) tagSheet.ed = null; }).catch(err => toast("✕ " + err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "thnew": { const i = $R(".nth"), name = (i && i.value || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [normT(name.replace(EMO, "")).trim()].filter(Boolean) }; UI.themes = [...(UI.themes || []), t]; saveUI(); THK = null; THEDIT = t.id; toast(`Thème créé : ${mTheme(t)}\n${nCart(themeCount(t))}`, 3200); break; }
-      case "thedit": THDR = null; if (thSheet) thSheet.ed = null;  THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
-      case "thcol": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; t.color = el.dataset.v; saveUI(); break; }
+      case "thedit": THDR = null; if (thSheet) { thSheet.t = null; break; } THEDIT = el.dataset.id && THEDIT !== el.dataset.id ? el.dataset.id : null; break;
       case "thkwadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), i = $R(".thkw"), w = (i && i.value || "").trim(); if (!t || !w) return; if ((t.kw || []).some(k => normT(k).trim() === normT(w).trim())) { toast(`${mB(w)} est déjà dans ${mTheme(t)}`); return; } const n0 = themeCount(t); t.kw = [...(t.kw || []), w]; saveUI(); THK = null; thToast(t, w, true, n0); break; }
       case "thkwdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const w = (t.kw || [])[+el.dataset.k], n0 = themeCount(t); if (w == null) return; t.kw = t.kw.filter((_, k) => k !== +el.dataset.k); saveUI(); THK = null; thToast(t, w, false, n0); break; }
       case "thsave": { THDR = null; const t = (UI.themes || []).find(x => x.id === el.dataset.id), b = el.closest(".tedit"); if (!t) return; t.name = b.querySelector(".thname").value.trim() || t.name; t.emo = b.querySelector(".themo").value.trim();
         const i = b.querySelector(".thkw"), w = (i && i.value || "").trim(), n0 = themeCount(t), plus = w && !(t.kw || []).some(k => normT(k).trim() === normT(w).trim()); if (plus) t.kw = [...(t.kw || []), w]; // mot tapé sans toucher Ajouter : pas perdu
-        saveUI(); THK = null; THEDIT = null; const n = themeCount(t), d = n - n0; toast(`${mTheme(t)} enregistré${plus ? `, avec ${mB(w)}` : ""}\n${nf(n)} carte${n > 1 ? "s" : ""} dans le thème${plus ? " · " + (d ? "+" + nf(d) : "aucune en plus") : ""}`, 3600); break; }
-      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer ce thème ?\n\n${t.name}\n\nLes cartes et les étiquettes ne sont pas touchées.`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); finRelink("themes", t.id); saveViews(); saveUI(); THK = null; THEDIT = null; toast(`Thème ${mTheme(t)} supprimé`); break; }
+        saveUI(); THK = null; THEDIT = null; if (thSheet) thSheet.t = null; const n = themeCount(t), d = n - n0; toast(`${mTheme(t)} enregistré${plus ? `, avec ${mB(w)}` : ""}\n${nf(n)} carte${n > 1 ? "s" : ""} dans le thème${plus ? " · " + (d ? "+" + nf(d) : "aucune en plus") : ""}`, 3600); break; }
+      case "thdel": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t || !confirm(`Supprimer ce thème ?\n\n${t.name}\n\nLes cartes et les étiquettes ne sont pas touchées.`)) return; UI.themes = UI.themes.filter(x => x.id !== t.id); for (const v of VIEWS) if ((v.th || []).includes(t.id)) v.th = v.th.filter(x => x !== t.id); finRelink("themes", t.id); saveViews(); saveUI(); THK = null; THEDIT = null; if (thSheet) thSheet.t = null; toast(`Thème ${mTheme(t)} supprimé`); break; }
       case "th2tag": { const s0 = $R(".nthsel"), t = (UI.themes || []).find(x => x.id === (s0 && s0.value)); if (busy) return; if (!t) { toast("Choisis d'abord un thème."); return; }
         const typed = (($R(".ntag") || {}).value || "").trim().slice(0, 48), name = typed || ((t.emo ? t.emo + " " : "") + t.name).slice(0, 48), same = x => x.trim().toLowerCase();
         const ex = allTagsUse().find(x => same(x.name) === same(name) || (!typed && same(x.name) === same(t.name)));
@@ -3551,7 +3609,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "thauto": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; const v = el.closest(".tedit").querySelector(".thauto").value; if (v) t.auto = v; else delete t.auto; saveUI(); toast(v ? `Auto : ${mTag(tagById(v) || {})} sera proposée à la révélation` : "Étiquette automatique retirée"); break; }
       case "autoapply": UI.autoapply = el.dataset.v === "1"; saveUI(); break;
       case "automode": UI.automode = el.dataset.v; saveUI(); break;
-      case "thprio": { const L = UI.themes || [], i = L.findIndex(x => x.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; saveUI(); THK = null; break; }
       case "thautox": { const t = (UI.themes || []).find(x => x.id === el.dataset.id); if (!t) return; delete t.auto; saveUI(); toast(`Étiquette auto retirée du thème ${mTheme(t)}`); break; }
       case "thclean": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), tag = t && tagById(t.auto); if (!tag || busy) return; const L = thOut(t); if (!L.length) return;
         if (!confirm(`Retirer cette étiquette de ${nCart(L.length)} qui ne sont plus dans le thème ?\n\nÉtiquette : ${tag.name}\nThème : ${t.name}\n\n${L.slice(0, 6).map(e => "· " + e.card.wikipedia_title).join("\n")}${L.length > 6 ? "\n…" : ""}\n\nAttention : l'étiquette est retirée même si tu l'avais posée à la main.`)) return;
@@ -3626,15 +3683,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tagx": tagSheet = null; actSheet = null; break;
       case "thsheet": thSheet = { q: "", t: null }; break;
       case "thx": thSheet = null; if (PKP) PKP.th = false; break;
-      case "thsed": if (!thSheet) return; thSheet.ed = el.dataset.id; THEDIT = el.dataset.id; THDR = null; break;
-      case "thsw": thSheet.ed = null; thSheet.t = thSheet.t === el.dataset.id ? null : el.dataset.id; thSheet.q = ""; break;
+      case "thsw": THDR = null; thSheet.t = thSheet.t === el.dataset.id ? null : el.dataset.id; thSheet.q = ""; break;
       case "thsword": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = el.dataset.w; if (!t || !w) return; const n0 = themeCount(t), has = (t.kw || []).some(k => normT(k) === w); t.kw = has ? (t.kw || []).filter(k => normT(k) !== w) : [...(t.kw || []), w]; saveUI(); THK = null; thToast(t, w, !has, n0); break; }
-      case "thsadd": { const t = (UI.themes || []).find(x => x.id === el.dataset.id), w = (thSheet.q || "").trim(); if (!t || !w) return; if ((t.kw || []).some(k => normT(k).trim() === normT(w).trim())) { toast(`${mB(w)} est déjà dans ${mTheme(t)}`); return; } const n0 = themeCount(t); t.kw = [...(t.kw || []), w]; thSheet.q = ""; saveUI(); THK = null; thToast(t, w, true, n0); break; }
       case "thsnew": { const name = (thSheet.q || "").trim(); if (!name) return; const t = { id: "th" + Date.now().toString(36), name, emo: (name.match(EMO) || [""])[0], color: TCOLS[(UI.themes || []).length % TCOLS.length], kw: [] }; UI.themes = [...(UI.themes || []), t]; thSheet = { q: "", t: t.id }; saveUI(); THK = null; toast(`Thème créé : ${mTheme(t)}\nchoisis ses mots-clés`, 3200); break; }
       case "star": { const e = DB[ficheId]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); }); return; }
       case "tagtoggle": {
         if (busy) return; const ids = ficheId ? [ficheId] : [...SEL];
         const tag = TAGS.find(t => t.id === el.dataset.id) || all().flatMap(e => e.tags || []).find(t => t.id === el.dataset.id); if (!tag) return;
+        if (ficheId && pasAMoi(carteVue())) { const e = carteVue(), on = rsvPose(e, tag); render(); toast(on ? `${mTag(tag)} réservée pour ${mCard(e)}\nposée quand tu l'auras` : `Réservation annulée : ${mTag(tag)}`, 3200); return; }
         const on = ficheId ? !(DB[ficheId].tags || []).some(t => t.id === tag.id) : true;
         busy = true; render();
         setTag(ids, { id: tag.id, name: tag.name, color: tag.color, user_id: tag.user_id, created_at: tag.created_at }, on).then(() => { if (ids.length > 1) toast(`${mTag(tag)} posée sur ${ids.length} cartes`); }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
@@ -3643,7 +3699,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       case "tagnew": {
         if (busy) return; const name = (tagSheet.q || "").trim(); if (!name) return; const ids = ficheId ? [ficheId] : [...SEL];
         busy = true; render();
-        createTag(name).then(t => t && setTag(ids, t, true).then(() => toast(`Étiquette créée : ${mTag(t)}\nposée sur ${ids.length > 1 ? nCart(ids.length) : mCard(DB[ids[0]])}`, 3200))).then(() => { if (tagSheet) tagSheet.q = ""; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
+        const cv = ficheId && carteVue(); createTag(name).then(t => t && (cv && pasAMoi(cv) ? Promise.resolve(rsvPose(cv, t)).then(() => toast(`Étiquette créée : ${mTag(t)}\nréservée pour ${mCard(cv)}`, 3200)) : setTag(ids, t, true).then(() => toast(`Étiquette créée : ${mTag(t)}\nposée sur ${ids.length > 1 ? nCart(ids.length) : mCard(DB[ids[0]])}`, 3200)))).then(() => { if (tagSheet) tagSheet.q = ""; }).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; render(); });
         return;
       }
     }
@@ -3724,7 +3780,32 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   @keyframes wcxmv{0%{filter:brightness(1.6)}100%{filter:none}}
   #wcx .tedit{display:flex;flex-direction:column;gap:var(--w-ec-bar);margin:0;padding:12px;border-radius:var(--w-r-bloc);background:var(--w-fond);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
   #wcx .tedit input[type=text]{height:40px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);color:var(--w-texte);font:15px Inter,sans-serif;padding:0 10px;flex:1;min-width:0}
-  #wcx .tedit .themo{flex:none;width:56px;text-align:center}
+  /* tête commune aux éditeurs d'étiquette et de thème : numéro, icône, couleur, nom ; flèches dessous */
+  #wcx .edh{display:flex;gap:var(--w-ec)}
+  #wcx .tedit .edh>:is(input[type=text],.edcol){height:44px;box-sizing:border-box}
+  #wcx .tedit .edh>:is(.ednum,.edemo,.edcol){flex:none;width:44px;padding:0;text-align:center}
+  #wcx .tedit .edh>.ednum{font:600 15px var(--w-f-num)}
+  #wcx .tedit .edh>.edemo{font-size:21px}
+  #wcx .tedit .edh>.edcol{position:relative;display:grid;padding:7px;border:1px solid var(--w-trait);border-radius:var(--w-r-btn);background:var(--w-panneau);cursor:pointer}
+  #wcx .edcol>i{border-radius:8px;background:var(--c)}
+  #wcx .edcol>input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;cursor:pointer}
+  #wcx .tedit .tmv{display:flex;gap:var(--w-ec)}
+  #wcx .tedit .mv{flex:1;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:var(--w-r-btn);background:var(--w-bouton);color:var(--w-texte)}
+  #wcx .tedit .mv:disabled{opacity:.38}
+  #wcx .tedit .mv svg{width:20px;height:20px}
+  /* réservé : pointillés et sablier ; thèmes en carré, étiquettes en rond */
+  #wcx .ft.thq.emo,#wcx .chip.tagc.thq{border-radius:9px}
+  #wcx :is(.ft,.tagc).res{position:relative;overflow:visible;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 22%,var(--w-fond))!important}
+  #wcx :is(.ft,.tagc).res>em{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;border-radius:var(--w-r-rond);background:var(--w-or);color:var(--w-fond);display:grid;place-items:center}
+  #wcx :is(.ft,.tagc).res>em svg{width:10px;height:10px}
+  #wcx .rsl{display:flex;flex-direction:column;gap:var(--w-ec);max-height:320px;overflow-y:auto}
+  #wcx .rsi{display:flex;align-items:center;gap:10px;min-height:44px}
+  #wcx .rsi>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--w-texte)}
+  #wcx .rsi .ft.emo{flex:none;margin:0;width:34px;height:34px;color:var(--w-texte)}
+  #wcx .rsvb{position:absolute;z-index:2147483646;left:12px;right:12px;top:calc(48px + env(safe-area-inset-top));max-width:480px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;gap:var(--w-ec);padding:10px 10px 10px 14px;border-radius:var(--w-r-bloc);background:var(--w-panneau);box-shadow:inset 0 0 0 1px var(--w-trait),0 6px 20px rgba(0,0,0,.45);color:var(--w-texte);font:500 13px/1.5 Inter,sans-serif;opacity:0;visibility:hidden;pointer-events:none}
+  #wcx .rsvb.on{opacity:1;visibility:visible;pointer-events:auto}
+  #wcx .rsvb>div{flex:1;min-width:0}
+  #wcx .rsvb .mn{font-weight:700}
   #wcx .sw{display:flex;flex-wrap:wrap;gap:var(--w-ec-pil)}
   #wcx .sw button{width:28px;height:28px;border-radius:var(--w-r-rond);border:2px solid transparent;padding:0}
   #wcx .sw button.on{border-color:var(--w-or);box-shadow:0 0 0 2px color-mix(in srgb,var(--w-or) 50%,transparent)}
@@ -4135,7 +4216,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .tmg.fl .tpl>span{font-size:var(--w-t)}
   #wcx .tmg.fl .tpl>i{font-size:var(--w-t)}
   #wcx .tmg.fl .tpl>small{font-size:var(--w-t)}
-  #wcx .tfix .tmv .mv svg{width:18px;height:18px}
   #wcx .tmg.thl .tedit,#wcx .tmg.thl>p{grid-column:1/-1}
   #wcx .thl .trow{box-shadow:none;padding-right:12px;min-width:0}
   #wcx .thl .trow span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4172,8 +4252,6 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sfoot .ic{background:var(--w-bouton);font-size:20px}
   #wcx .sfoot .svn{order:-1;margin:0;color:var(--w-or);flex:1 1 100%}
   #wcx .sfoot .svn svg{vertical-align:-3px}
-  #wcx .tfix .tmv{display:flex;gap:var(--w-ec);margin:0}
-  #wcx .tfix .tmv .mv{display:grid;place-items:center;flex:1;height:34px;border-radius:var(--w-r-btn);border:0;background:var(--w-bouton);color:var(--w-texte);font:700 17px Inter,sans-serif}
   #wcx .tmg.fl .tpl{height:26px;padding:0 9px;gap:4px;transition:transform .18s ease,box-shadow .18s ease;flex:none;margin:0;max-width:100%;touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
   #wcx .tmg.fl .tpl:active{transform:scale(.97)}
   #wcx .tmg.fl .tpl.ed{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent)}
@@ -5131,7 +5209,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     #wcx .app.solo .sheet.pflo{left:auto;right:var(--wcs-px,24px);top:var(--wcs-py,120px);bottom:auto;width:374px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--wcs-py,120px) - 16px);margin:0;transform:none}
   }
   /* ---------- 0.54 : page d'une enchère, barre de retour, texte entier ---------- */
-  #wcx .pkc.na{color:var(--w-doux)}#wcx .pkc.na svg,#wcx .eb.na>.ebi{opacity:.38} /* sans effet sur la carte affichée */
+  #wcx .eb.na>.ebi{opacity:.38} /* sans effet sur la carte affichée */
   #wcx .pkc:is(.pkk,.pkx) svg{width:16px;height:16px;display:block;margin:auto}
   #wcx .facts .mkb{color:var(--w-or)}
   #wcx .facts .ib:is(.mkb,.wsb){background:var(--w-bouton)}
@@ -5233,7 +5311,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     const st = document.createElement("style"); st.id = "wcx-css"; st.textContent = CSS; document.head.appendChild(st);
     const sd = document.createElement("style"); sd.id = "wcx-design"; document.head.appendChild(sd); applyDesign();
     root = document.createElement("div"); root.id = "wcx";
-    root.innerHTML = `<div class="fabs"><button class="fab" data-a="ovtoggle" aria-label="WikiUI" aria-pressed="${!UI.off}">${LOGO} WikiUI</button><span class="fabx"></span></div><div class="app"></div><div class="toast"></div>`;
+    root.innerHTML = `<div class="fabs"><button class="fab" data-a="ovtoggle" aria-label="WikiUI" aria-pressed="${!UI.off}">${LOGO} WikiUI</button><span class="fabx"></span></div><div class="app"></div><div class="rsvb" role="status" inert></div><div class="toast"></div>`;
     document.body.appendChild(root); siteGold();
     // ces boutons se touchent pendant qu'une fenêtre du site est ouverte : elle ne doit pas se croire touchée « à côté » et se fermer
     for (const n of TOUCH) root.addEventListener(n, ev => { if (ev.target.closest && ev.target.closest(".fabx,.pkp")) ev.stopPropagation(); }, { passive: true });
@@ -5299,7 +5377,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit" || t.dataset.c === "czoom") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
         if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else if (t.dataset.c === "czoom") { if (t.value) o.zoom = +t.value; else delete o.zoom; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }
         if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); render(); return; }
-      if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"), v = t.value, l = t.parentNode; b.querySelectorAll(".sw button").forEach(x => x.classList.remove("on")); l.classList.add("on"); l.style.background = v; l.firstChild.nodeType === 3 && (l.firstChild.textContent = ""); b.style.setProperty("--c", v); b.dataset.col = v; return; }
+      if (t.dataset && t.dataset.c === "ednum") { const n = parseInt(t.value, 10); if (n > 0) edBouge(t.dataset.k, t.dataset.id, "n" + n); else render(); return; }
+      if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"); b.style.setProperty("--c", t.value); TDR = { id: t.dataset.id, emo: b.querySelector(".temo").value, name: b.querySelector(".tname").value, col: t.value }; return; }
       if (t.dataset && t.dataset.c === "vbgc") { const d = draftV(); if (!d.bg) return; d.bg = { k: d.bg.k, c: [...(d.bg.c || VBG[d.bg.k][1])] }; d.bg.c[+t.dataset.i] = t.value; render(); if (sheet) renderSheet(); return; }
       if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
@@ -5311,13 +5390,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(hT), true));
     on("click", ev => { if (hFired && ev.target.closest("[data-hint]")) { ev.stopImmediatePropagation(); ev.preventDefault(); hFired = false; } }, true);
     let ftT = null, ftFired = false;
-    on("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
+    on("pointerdown", ev => { const b = ev.target.closest('.ft[data-a=ftag],.ft[data-a=pktag],.ft[data-a=pktheme]'); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; haptic(); act("edvoir", b); }, 550); });
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(ftT), true));
     on("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
     on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el) || PKH && PKH.contains(el) || BARH && BARH.contains(el) || DCOL && DCOL.contains(el) || SITEH.some(h => h.contains(el)) || WVH.some(h => h.contains(el)))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
     on("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
-    on("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
+    on("input", ev => { const T = ev.target, C = T.classList; if (!C) return; if (C.contains("edemo") && !ev.isComposing) { T.value = unEmo(T.value, T.dataset.v); T.dataset.v = T.value; }
+      const b = T.closest(".tedit"), id = b && b.querySelector(".ednum") && b.querySelector(".ednum").dataset.id; if (id && (C.contains("themo") || C.contains("thname"))) THDR = { id, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value };
+      if (id && (C.contains("temo") || C.contains("tname"))) TDR = { id, emo: b.querySelector(".temo").value, name: b.querySelector(".tname").value, col: b.querySelector('.edcol input').value }; });
     on("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // pendant le défilement de la collection, les cadres animés sont en pause (fluidité, ex. vue Favoris en cadre doré)
     let dfT = 0;
@@ -5355,7 +5436,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
       if (old) { localStorage.removeItem(K + "cards"); idbSet("cards", DB); }
     } catch (e) { console.warn("[WikiUI] IndexedDB indisponible", e); }
-    dbReady = true; const mig = saleMigrate(); saleCap(); saveCards(); render();
+    dbReady = true; const mig = saleMigrate(); saleCap(); saveCards(); render(); rsvSoon();
     if (mig && UI.open && all().length) setTimeout(() => sync(false), 1500);
     if (UI.open && !all().length) sync(true);
   })();

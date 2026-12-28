@@ -85,20 +85,20 @@
   const pkFree = s => agLibres(s, PKS, PKB); // boutons encore disponibles
   const pkCard = () => PKP && (PKP.ent || DB[PKP.ids[PKP.i]]) || null; // PKP.ent : carte d'un autre joueur (page d'une enchère), absente de DB
   const carteVue = () => DB[ficheId] || (PKP && PKP.ent && PKP.ent.id === ficheId ? PKP.ent : null);
-  /* chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; carte d'un autre joueur : toujours les thèmes */
-  const fpKind = c => PKP && (PKP.ent || UI.fpk && UI.fpk[c] === "themes") ? "themes" : "tags";
+  /* chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; sur la carte d'un autre joueur, un toucher réserve */
+  const fpKind = c => PKP && UI.fpk && UI.fpk[c] === "themes" ? "themes" : "tags";
   function themeCol(e) {
     const on = new Set(themesOf(e.card).map(t => t.id)), L = [...(UI.themes || [])].sort((a, b) => on.has(b.id) - on.has(a.id));
-    return L.map(t => { const n = (t.name || "").trim(), em = (t.emo || "").trim(), ini = em ? "" : (n.match(/[\p{L}\p{N}]/u) || ["◆"])[0].toUpperCase(); return `<button class="ft emo${ini ? " ini" : ""}${on.has(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="pktheme" data-id="${t.id}" title="${esc(n)}" aria-label="Thème ${esc(n)}">${esc(em || ini)}</button>`; }).join("");
+    return L.map(t => { const rs = pasAMoi(e) && thRes(t, e.card), n = (t.name || "").trim(), em = (t.emo || "").trim(), ini = em ? "" : (n.match(/[\p{L}\p{N}]/u) || ["◆"])[0].toUpperCase(); return `<button class="ft emo thq${ini ? " ini" : ""}${rs ? " res" : on.has(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="pktheme" data-id="${t.id}" title="${esc(n)}" aria-label="Thème ${esc(n)}${rs ? ", réservé" : ""}">${esc(em || ini)}${rs ? SABL : ""}</button>`; }).join("");
   }
   const autoSend = () => UI.autoapply !== false; // réglage « Appliquer » (par défaut) ou « Suggérer »
   /* étiquettes auto : posées quand la carte vue laisse la place à la suivante, une seule fois ; en cas d'erreur, un message et pas de nouvel essai */
   let pkQ = Promise.resolve();
   function pkAuto(id) {
-    const e = DB[id]; if (!PKP || !e || !autoSend() || PKP.sent[id] || PKP.ex[id]) return; const L = autoTags(e); if (!L.length) return;
+    const e = DB[id]; if (!PKP || !e || PKP.sent[id]) return; const rv = rsvOf(e.card), R = rsvVu(e), L = [...R, ...(autoSend() && !PKP.ex[id] ? autoTags(e).filter(t => !R.some(x => x.id === t.id)) : [])]; if (!L.length) return;
     PKP.sent[id] = 1;
     // setTag0 : un refus ici ne veut pas dire « carte en vente », elle vient de sortir du paquet
-    pkQ = pkQ.then(async () => { for (const t of L) await setTag0([id], { id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }, true); toast(`${mCard(e)} · ${L.map(t => { const T = themesOf(e.card).filter(x => x.auto === t.id); return T.length === 1 ? mTheme(T[0], t) : mTag(t); }).join(" ")}`, 3000); }).catch(err => toast(`Étiquette auto non posée sur ${mCard(e)} : ${err.message}`, 0, err)).then(() => pkRender());
+    pkQ = pkQ.then(async () => { for (const t of L) await setTag0([id], { id: t.id, name: t.name, color: t.color, user_id: t.user_id, created_at: t.created_at }, true); if (rv) { RSV = RSV.filter(x => x !== rv); saveRSV(); } toast(`${mCard(e)} · ${L.map(t => { const T = themesOf(e.card).filter(x => x.auto === t.id); return T.length === 1 ? mTheme(T[0], t) : mTag(t); }).join(" ")}`, 3000); }).catch(err => toast(`Étiquette non posée sur ${mCard(e)} : ${err.message}`, 0, err)).then(() => pkRender());
   }
   const pkEnd = () => { if (PKP && PKP.seen && PKP.i === PKP.ids.length - 1) pkAuto(PKP.ids[PKP.i]); }; // dernière carte vue, paquet terminé
   function pkWatch() {
@@ -129,12 +129,12 @@
     const e = pkCard(); if (!e) return ["", ""];
     const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; s.cols = fpCols(); if (fi) for (const k of PKS) s[k] = null; // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
     const hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
-    const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
+    const pp = PKP.ent ? { L: [], x: false } : pkProp(e), prop = pp.x ? [] : pp.L, alt = !PKP.ent && (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
     const okb = fi && pp.L.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
     const main = s.cols.includes("r") ? "r" : "l", mix = s.cols.length > 1 && fpKind("l") !== fpKind("r"); // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
     const cols = (edc ? ["r", "l"] : s.cols).map(c => {
-      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" aria-label="${on ? "Retirer" : "Ajouter"} la colonne de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${on && PKP.ent ? `<button class="pst pkc pkk na" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-disabled="true" aria-label="Carte d'un autre joueur : thèmes seulement">${IC.book}</button>` : on ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}${on ? `<button class="pst pkc pkx" data-w="${sd}" data-a="pkfix" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpFix(c) ? "fixe, toucher pour la faire défiler" : "défile, toucher pour la fixer"}">${fpFix(c) ? IC.pin : IC.scrol}</button>` : ""}` : "";
+      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" aria-label="${on ? "Retirer" : "Ajouter"} la colonne de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${on ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}${on ? `<button class="pst pkc pkx" data-w="${sd}" data-a="pkfix" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpFix(c) ? "fixe, toucher pour la faire défiler" : "défile, toucher pour la fixer"}">${fpFix(c) ? IC.pin : IC.scrol}</button>` : ""}` : "";
       if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
       return `<div class="pkbg${edc ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main || mix ? " main" : ""}" data-w="${sd}" ${fpFix(c) ? "data-fix" : ""} ${edc ? "inert" : ""}>${fpKind(c) === "themes" ? c === main || mix ? themeCol(e) : "" : c === main || mix ? okb + ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
     }).join("");
@@ -162,7 +162,7 @@
   /* PKN étiquettes dans la première colonne, la suite passe en haut de l'autre, qui défile. Icônes de 34 px, un peu moins si la colonne est trop basse pour PKN. Refait seulement si la hauteur ou le contenu change */
   const PKN = 10, pstY = el => el.classList.contains("pkk") ? -15 : el.classList.contains("pkx") ? 29 : -59; // pastilles d'une colonne : masquer, contenu, défilement
   const pkVoit = (c, n) => { // colonne fixe : n icônes ; une étiquette posée qui serait cachée prend la dernière place
-    const L = [...c.children], ok = x => x.classList.contains("on") || x.classList.contains("prop") || x.classList.contains("fok"), dehors = L.slice(n).filter(ok); let V = L.slice(0, n); for (const x of dehors) { const i = V.map(ok).lastIndexOf(false); if (i < 0) break; V.splice(i, 1); V.push(x); }
+    const L = [...c.children], ok = x => x.classList.contains("on") || x.classList.contains("res") || x.classList.contains("prop") || x.classList.contains("fok"), dehors = L.slice(n).filter(ok); let V = L.slice(0, n); for (const x of dehors) { const i = V.map(ok).lastIndexOf(false); if (i < 0) break; V.splice(i, 1); V.push(x); }
     for (const x of L) x.hidden = !V.includes(x);
   };
   function pkSplit(p) {

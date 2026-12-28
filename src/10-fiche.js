@@ -25,14 +25,14 @@
     for (const k of ["acts", "mkt"]) if (!f[k].length) f[k] = [...FL0[k]];
     if (!enSite()) f.acts = f.acts.filter(b => !FSO.includes(b)); if (!f.acts.length) f.acts = [...FL0.acts];
     if (enSite()) { const L = agListe(UI.fsa || f.acts.map(b => b === "star" ? "sell" : b), FLB.acts); if (L.length) f.acts = L;
-      if (autrui()) { const ok = b => FEA.includes(b) && !(b === "tags" && PKP.ent), X = agListe(UI.fsx, FLB.acts).filter(ok); if (X.length) f.acts = X; else { const A = f.acts.map(b => ({ rcy: "wish", sell: "mk" })[b] || b); f.acts = A.filter((b, i) => A.indexOf(b) === i && ok(b) && !(b !== f.acts[i] && f.acts.includes(b))); if (!f.acts.length) f.acts = ["art", "mk", "wish"]; } } }
+      if (autrui()) { const ok = b => FEA.includes(b), X = agListe(UI.fsx, FLB.acts).filter(ok); if (X.length) f.acts = X; else { const A = f.acts.map(b => ({ rcy: "wish", sell: "mk" })[b] || b); f.acts = A.filter((b, i) => A.indexOf(b) === i && ok(b) && !(b !== f.acts[i] && f.acts.includes(b))); if (!f.acts.length) f.acts = ["art", "mk", "wish"]; } } }
     return f;
   }
   /* fiche du site : sa propre barre d'action (UI.fsa), tout le reste est commun avec la fiche de WikiUI. Au départ, les enchères y prennent la place de l'étoile, qui se touche déjà sur la carte */
   const enSite = () => !!(PKP && PKP.fi && !UI.open);
   /* carte qui n'est pas à soi (enchère, carte d'un ami, 0.55) : sa propre barre d'action (UI.fsx, 0.56 : ce qui est réglé est ce qui s'affiche). Au départ, celle de ses cartes, où Recycler et Mettre aux enchères laissent leur place à Souhaits et Marché */
   const FEA = ["art", "mk", "wish", "price", "themes", "tags"], FSO = ["mk", "wish"]; // FSO : vrais boutons du site, donc absents de la fiche de WikiUI
-  const autrui = () => enSite() && (!!PKP.ent || !!ENCH && !WCSF), feDispo = b => autrui() ? FEA.includes(b) && !(b === "tags" && PKP.ent) : enSite() || !FSO.includes(b);
+  const autrui = () => enSite() && (!!PKP.ent || !!ENCH && !WCSF), feDispo = b => autrui() ? FEA.includes(b) : enSite() || !FSO.includes(b);
   /* bouton gardé dans l'agencement mais sans effet sur la carte affichée : grisé pendant le réglage, absent ensuite */
   const feNa = (b, e) => !autrui() ? "" : b === "price" && !e.card.id ? "WikiMasters ne donne pas l'identifiant de cette carte" : b === "art" && !e.card.wikipedia_url ? "pas de lien vers l'article" : FSO.includes(b) && !(WCSF || document).querySelector(`[data-wcs-f~="${b}"]`) ? "le site ne propose pas ce bouton ici" : "";
   const flSave = f => { if (enSite()) { UI[autrui() ? "fsx" : "fsa"] = f.acts; const o = UI.fl || flOld(); f.acts = o.acts || [...FL0.acts]; } UI.fl = f; saveUI(); };

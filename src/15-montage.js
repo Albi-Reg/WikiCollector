@@ -12,7 +12,7 @@
     const st = document.createElement("style"); st.id = "wcx-css"; st.textContent = CSS; document.head.appendChild(st);
     const sd = document.createElement("style"); sd.id = "wcx-design"; document.head.appendChild(sd); applyDesign();
     root = document.createElement("div"); root.id = "wcx";
-    root.innerHTML = `<div class="fabs"><button class="fab" data-a="ovtoggle" aria-label="WikiUI" aria-pressed="${!UI.off}">${LOGO} WikiUI</button><span class="fabx"></span></div><div class="app"></div><div class="toast"></div>`;
+    root.innerHTML = `<div class="fabs"><button class="fab" data-a="ovtoggle" aria-label="WikiUI" aria-pressed="${!UI.off}">${LOGO} WikiUI</button><span class="fabx"></span></div><div class="app"></div><div class="rsvb" role="status" inert></div><div class="toast"></div>`;
     document.body.appendChild(root); siteGold();
     // ces boutons se touchent pendant qu'une fenêtre du site est ouverte : elle ne doit pas se croire touchée « à côté » et se fermer
     for (const n of TOUCH) root.addEventListener(n, ev => { if (ev.target.closest && ev.target.closest(".fabx,.pkp")) ev.stopPropagation(); }, { passive: true });
@@ -78,7 +78,8 @@
       if (t.dataset && (t.dataset.c === "cimg" || t.dataset.c === "cfit" || t.dataset.c === "czoom") && ficheId && DB[ficheId]) { const id = DB[ficheId].card.id, o = CS[id] || {};
         if (t.dataset.c === "cimg") { if (t.value) o.img = t.value; else delete o.img; } else if (t.dataset.c === "czoom") { if (t.value) o.zoom = +t.value; else delete o.zoom; } else { if (t.value) { const [a, b] = t.value.split("|"); o.fit = a; o.anc = b; } else { delete o.fit; delete o.anc; } }
         if (Object.keys(o).length) CS[id] = o; else delete CS[id]; saveCS(); render(); return; }
-      if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"), v = t.value, l = t.parentNode; b.querySelectorAll(".sw button").forEach(x => x.classList.remove("on")); l.classList.add("on"); l.style.background = v; l.firstChild.nodeType === 3 && (l.firstChild.textContent = ""); b.style.setProperty("--c", v); b.dataset.col = v; return; }
+      if (t.dataset && t.dataset.c === "ednum") { const n = parseInt(t.value, 10); if (n > 0) edBouge(t.dataset.k, t.dataset.id, "n" + n); else render(); return; }
+      if (t.dataset && t.dataset.c === "tcolp") { const b = t.closest(".tedit"); b.style.setProperty("--c", t.value); TDR = { id: t.dataset.id, emo: b.querySelector(".temo").value, name: b.querySelector(".tname").value, col: t.value }; return; }
       if (t.dataset && t.dataset.c === "vbgc") { const d = draftV(); if (!d.bg) return; d.bg = { k: d.bg.k, c: [...(d.bg.c || VBG[d.bg.k][1])] }; d.bg.c[+t.dataset.i] = t.value; render(); if (sheet) renderSheet(); return; }
       if (t.dataset && t.dataset.c === "thcolp") { const th = (UI.themes || []).find(x => x.id === t.dataset.id); if (!th) return; th.color = t.value; saveUI(); render(); return; }
       if (!t.dataset || t.dataset.c !== "font" || !t.files || !t.files[0]) return; const f = t.files[0];
@@ -90,13 +91,15 @@
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(hT), true));
     on("click", ev => { if (hFired && ev.target.closest("[data-hint]")) { ev.stopImmediatePropagation(); ev.preventDefault(); hFired = false; } }, true);
     let ftT = null, ftFired = false;
-    on("pointerdown", ev => { const b = ev.target.closest(".ft"); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; toast(b.dataset.name); }, 500); });
+    on("pointerdown", ev => { const b = ev.target.closest('.ft[data-a=ftag],.ft[data-a=pktag],.ft[data-a=pktheme]'); if (!b) return; ftFired = false; ftT = setTimeout(() => { ftFired = true; haptic(); act("edvoir", b); }, 550); });
     ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach(n => on(n, () => clearTimeout(ftT), true));
     on("click", ev => { if (ftFired && ev.target.closest(".ft")) { ev.stopImmediatePropagation(); ev.preventDefault(); ftFired = false; } }, true);
     on("click", ev => { const el = ev.target.closest("[data-a]"); if (!el || !(root.contains(el) || FBAR && FBAR.contains(el) || PKH && PKH.contains(el) || BARH && BARH.contains(el) || DCOL && DCOL.contains(el) || SITEH.some(h => h.contains(el)) || WVH.some(h => h.contains(el)))) return; if (el.tagName === "A") return; ev.preventDefault(); if (!el.classList.contains("tile")) haptic(); act(el.dataset.a, el); });
     let qT;
     on("scroll", ev => { const b = ev.target; if (b && b.classList && b.classList.contains("dbody")) { const p = b.closest(".prof"); if (p) p.classList.toggle("sc", b.scrollTop > 200); } }, true);
-    on("input", ev => { const T = ev.target; if (T.classList && (T.classList.contains("themo") || T.classList.contains("thname")) && THEDIT) { const b = T.closest(".tedit"); THDR = { id: THEDIT, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value }; } });
+    on("input", ev => { const T = ev.target, C = T.classList; if (!C) return; if (C.contains("edemo") && !ev.isComposing) { T.value = unEmo(T.value, T.dataset.v); T.dataset.v = T.value; }
+      const b = T.closest(".tedit"), id = b && b.querySelector(".ednum") && b.querySelector(".ednum").dataset.id; if (id && (C.contains("themo") || C.contains("thname"))) THDR = { id, emo: b.querySelector(".themo").value, name: b.querySelector(".thname").value };
+      if (id && (C.contains("temo") || C.contains("tname"))) TDR = { id, emo: b.querySelector(".temo").value, name: b.querySelector(".tname").value, col: b.querySelector('.edcol input').value }; });
     on("input", ev => { if (ev.target.dataset.c === "thq") { thSheet.q = ev.target.value; return; } if (ev.target.dataset.c === "tq") { tagSheet.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = root.querySelector(".tq"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } return; } if (ev.target.dataset.c === "q") { vmeta("q", ev.target.value); clearTimeout(qT); qT = setTimeout(() => { saveViews(); const pos = ev.target.selectionStart; render(); const q = root.querySelector(".q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
     // pendant le défilement de la collection, les cadres animés sont en pause (fluidité, ex. vue Favoris en cadre doré)
     let dfT = 0;
@@ -134,7 +137,7 @@
       for (const [id, e] of Object.entries(base)) if (!DB[id] && e && e.card) DB[id] = slim(e);
       if (old) { localStorage.removeItem(K + "cards"); idbSet("cards", DB); }
     } catch (e) { console.warn("[WikiUI] IndexedDB indisponible", e); }
-    dbReady = true; const mig = saleMigrate(); saleCap(); saveCards(); render();
+    dbReady = true; const mig = saleMigrate(); saleCap(); saveCards(); render(); rsvSoon();
     if (mig && UI.open && all().length) setTimeout(() => sync(false), 1500);
     if (UI.open && !all().length) sync(true);
   })();

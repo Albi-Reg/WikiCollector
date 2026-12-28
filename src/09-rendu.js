@@ -31,12 +31,13 @@
   const KWRE = new Map();
   function kwRe(w) {
     const k = normT(w).trim(); if (!k || k === "*") return null; if (KWRE.has(k)) return KWRE.get(k);
+    if (k[0] === "=") { const x = k.slice(1).trim(), r = x ? new RegExp("^" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \u0001", "u") : null; KWRE.set(k, r); return r; } // « =Titre » : cet article seulement (thème réservé)
     const star = k.endsWith("*"), b = (star ? k.slice(0, -1) : k).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
     const re = b ? new RegExp("(^|[^\\p{L}\\p{N}])" + b + (star ? "" : "(?:s|x)?(?=$|[^\\p{L}\\p{N}])"), "u") : null;
     KWRE.set(k, re); return re;
   }
   const kwHit = (x, w) => { const r = kwRe(w); return !!r && r.test(x); };
-  const cardText = c => normT(c.wikipedia_title) + " " + normT(c.category || "");
+  const cardText = c => normT(c.wikipedia_title).trim() + " \u0001 " + normT(c.category || "");
   function themesOf(c) {
     const TH = UI.themes || []; if (!TH.length) return [];
     if (!THK) { THK = TH.map(t => [t, (t.kw || []).map(kwRe).filter(Boolean)]); THC = new WeakMap(); }
@@ -150,7 +151,7 @@
     disk: ico('<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6h9v6"/>', 16),
     dens: n => `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor">${Array.from({ length: n }, (_, i) => { const g = 1.6, w = (20 - g * (n - 1)) / n; return `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="${n > 2 ? 4 : 3}" width="${w.toFixed(2)}" height="${n > 2 ? 7 : 18}" rx="1.3"/>${n > 2 ? `<rect x="${(2 + i * (w + g)).toFixed(2)}" y="13" width="${w.toFixed(2)}" height="7" rx="1.3"/>` : ""}`; }).join("")}</svg>`
   };
-  const EMO = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/u;
+  const EMO = /\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*/u;
   function tagLine(tags, mini, st) {
     if (!tags.length) return "";
     st = st || "line";
@@ -201,12 +202,13 @@
     const used = new Map(); for (const e of all()) for (const t of e.tags || []) used.set(t.id, t);
     for (const t of TAGS) used.set(t.id, Object.assign({}, used.get(t.id), t));
     const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const has = t => ids.length && ids.every(id => ((DB[id] || {}).tags || []).some(x => x.id === t.id));
+    const has = t => ids.length && ids.every(id => ((DB[id] || {}).tags || []).some(x => x.id === t.id)), cv = ficheId && carteVue(), rs = new Set(cv ? rsvVu(cv).map(t => t.id) : []), ed = tagSheet.ed && tagById(tagSheet.ed);
     const f = (tagSheet.q || "").toLowerCase();
     return `<div class="scrim" data-a="tagx"></div><div class="sheet tsh${ficheId ? "" : " float"}"><div class="grab"></div>
       <h4>${ficheId ? "Étiquettes de la carte" : `Étiqueter ${ids.length} carte${ids.length > 1 ? "s" : ""}`}</h4>
-      <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${has(t) ? " on" : ""}" style="${tcol(t.color)}" data-a="tagtoggle" data-id="${t.id}" ${busy ? "disabled" : ""}>${esc(t.name)}</button>`).join("")}
+      <div class="row tsl">${list.filter(t => !f || t.name.toLowerCase().includes(f)).map(t => `<button class="chip tagc${rs.has(t.id) ? " res" : has(t) ? " on" : ""}${ed && ed.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="tagtoggle" data-long="tagsed" data-id="${t.id}" ${busy ? "disabled" : ""}>${esc(t.name)}${rs.has(t.id) ? SABL : ""}</button>`).join("")}
       ${f && !list.some(t => t.name.toLowerCase() === f) ? `<button class="chip add" data-a="tagnew">＋ Créer ${esc(tagSheet.q)}</button>` : ""}</div>
+      ${ed ? tagEditHTML(ed, tagOrder(allTagsUse(), null)) : `<p class="sm">${cv && pasAMoi(cv) ? "Toucher une étiquette la réserve : elle sera posée quand tu auras la carte." : "Toucher une étiquette la pose ou la retire."} Appui long pour la modifier.</p>`}
       ${!ficheId ? '<p class="sm">Depuis une sélection, toucher une étiquette l\'ajoute à toutes les cartes choisies (comme l\'étiquetage groupé de WikiMasters).</p>' : ""}
       <div class="tsb"><input class="q tq" placeholder="Chercher ou créer une étiquette…" value="${esc(tagSheet.q || "")}" data-c="tq"><button class="ic" data-a="tagx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
@@ -215,7 +217,7 @@
   function thWords(c) {
     const STOP = new Set("les des une aux dans pour par sur avec sans entre sous chez est son ses leur leurs qui que dont plus tres the and of".split(" "));
     const w = [], seen = new Set(), add = x => { const k = normT(x).trim(); if (k.length >= 3 && !STOP.has(k) && !seen.has(k)) { seen.add(k); w.push(k); } };
-    const cat = (c.category || "").trim(); if (cat) add(cat);
+    const cat = (c.category || "").trim(); if (cat && cat.length <= 40) add(cat);
     for (const x of ((c.wikipedia_title || "") + " " + cat).split(/[\s,;:()«»"'’\-–—./]+/)) add(x);
     return w.slice(0, 14);
   }
@@ -234,16 +236,14 @@
   }
   function thSheetHTML() {
     const e = ficheId && carteVue(); if (!e) return "";
-    const c = e.card, TH = UI.themes || [], x = normT(c.wikipedia_title) + " " + normT(c.category || "");
+    const c = e.card, TH = UI.themes || [], x = cardText(c);
     const mine = new Set(themesOf(c).map(t => t.id)), sel = TH.find(t => t.id === thSheet.t), W = thWords(c);
     const hit = t => (t.kw || []).filter(w => kwHit(x, w));
     return `<div class="scrim" data-a="thx"></div><div class="sheet tsh ths"><div class="grab"></div>
       <h4>Thèmes de <b>${esc(c.wikipedia_title)}</b></h4>
-      <div class="row tsl">${TH.map(t => `<button class="chip tagc${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="thsw" data-long="thsed" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
-      ${thSheet.ed && TH.some(t => t.id === thSheet.ed) ? themeEditHTML(TH.find(t => t.id === thSheet.ed)) : sel ? `<div class="thw"><h5>Ajouter à ${esc(sel.emo || "")} ${esc(sel.name)} · <b>${nCart(themeCount(sel))}</b></h5>
-        <div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${esc(w)}</button>`; }).join("")}</div>
-        <p class="sm">Toucher un mot l'ajoute aux mots-clés du thème (ou le retire). Mots entiers ; <b>*</b> à la fin d'un mot tapé = début de mot (<b>act*</b>).</p></div>` : `<p class="sm">Touche un thème pour lui ajouter un mot de cette carte ; appui long pour le personnaliser.</p>`}
-      <div class="tsb"><input class="q thq" placeholder="${sel ? `Autre mot-clé pour ${esc(sel.name)}…` : "Nom d'un nouveau thème…"}" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="${sel ? "thsadd" : "thsnew"}" data-id="${sel ? sel.id : ""}">${sel ? "Ajouter" : "Créer"}</button><button class="ic" data-a="thx" aria-label="Fermer">${IC.x}</button></div></div>`;
+      <div class="row tsl">${TH.map(t => `<button class="chip tagc thq${mine.has(t.id) ? " on" : ""}${sel && sel.id === t.id ? " cur" : ""}" style="${tcol(t.color)}" data-a="thsw" data-id="${t.id}">${esc(t.emo || "◆")} ${esc(t.name)}${mine.has(t.id) ? ` <small>· ${esc(hit(t).map(kwNom).join(", "))}</small>` : ""}</button>`).join("") || '<span class="sm">Aucun thème : crée le premier ci-dessous.</span>'}</div>
+      ${sel ? themeEditHTML(sel, `<p class="sm">Mots de cette carte :</p><div class="row">${W.map(w => { const has = (sel.kw || []).some(k => normT(k) === w); return `<button class="chip bw${has ? " on" : ""}" data-a="thsword" data-id="${sel.id}" data-w="${esc(w)}" aria-pressed="${has}">${esc(w)}</button>`; }).join("")}</div>`) : `<p class="sm">Touche un thème pour le modifier et lui ajouter un mot de cette carte.</p>`}
+      <div class="tsb"><input class="q thq" placeholder="Nom d'un nouveau thème…" value="${esc(thSheet.q || "")}" data-c="thq"><button class="btn ghost" data-a="thsnew">Créer</button><button class="ic" data-a="thx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
   function pagerHTML(PI, total) {
     if (PI.pages < 2) return "";
@@ -493,11 +493,11 @@
     const on = new Set((e.tags || []).map(t => t.id)), use = new Map();
     for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); }
     for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t));
-    let list = tagOrder([...use.values()], on);
+    const rs = new Set(rsvVu(e).map(t => t.id)); let list = tagOrder([...use.values()], rs.size ? new Set([...on, ...rs]) : on);
     const pr = new Set((prop || []).map(t => t.id)), al = new Set((alt || []).map(t => t.id));
     if (pr.size) list.sort((a, b) => pr.has(b.id) - pr.has(a.id)); // propositions automatiques en tête
     if (keep) list = list.filter(keep);
-    return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : al.has(t.id) ? " prop alt" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="${tcol(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}</button>`; }).join("");
+    return list.map(t => { const em = t.name.match(EMO), ini = round && !em ? (t.name.trim().match(/[\p{L}\p{N}]/u) || ["#"])[0].toUpperCase() : ""; return `<button class="ft${on.has(t.id) ? " on" : ""}${pr.has(t.id) ? " prop" : al.has(t.id) ? " prop alt" : ""}${rs.has(t.id) ? " res" : ""}${em || ini ? " emo" : ""}${ini ? " ini" : ""}" style="${tcol(t.color)}" data-a="ftag" data-id="${t.id}" data-name="${esc(t.name)}" title="${esc(t.name)}" aria-label="${esc(t.name)}" ${busy ? "disabled" : ""}>${em ? esc(em[0]) : ini ? esc(ini) : `<span>${esc(t.name)}</span>`}${rs.has(t.id) ? SABL : ""}</button>`; }).join("");
   }
   /* historique des prix : courbe en fond du bandeau d'infos (semaines sans vente = trou) */
   function sparkSVG(H) {

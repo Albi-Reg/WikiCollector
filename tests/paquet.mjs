@@ -37,6 +37,11 @@ const propre = (R, t) => { const L = [...R.b, ...R.c]; ok(t + " : aucun bouton d
   await carte(p, 1); await carte(p, 2); ok("carte revue : pas de second envoi", p.S.envois.filter(x => x === n1).length === 1);
   await carte(p, 0); ok("paquet quitté avant la fin : dernière vue non étiquetée", p.S.envois.length === 2, p.S.envois.join()); await fin(p, "auto");
 }
+{ // étiquette réservée avant d'avoir la carte (0.56)
+  const p = await ouvrir("/pulls", { autoapply: false }, { rsv: [{ t: "Paquet 1", tags: [T2], at: 1, has: {} }, { t: "Paquet 2", tags: [T3], at: 2, has: {} }] }), rs = () => p.evaluate(() => JSON.parse(localStorage.getItem("wcx:rsv")).map(x => x.t).join());
+  ok("réservée : montrée, rien d'envoyé à la révélation", await nb(p, ".pkcol .res") === 1 && !p.S.envois.length); await p.screenshot({ path: OUT + "/13-reservee.png" }); await carte(p, 2); ok("réservée : posée en passant, même en « Suggérer », puis oubliée", p.S.envois.length === 1 && await rs() === "Paquet 2", p.S.envois.join() + " " + await rs());
+  await clic(p, ".pkcol .res"); await carte(p, 3); ok("réservation annulée au passage : rien d'envoyé", p.S.envois.length === 1 && !(await rs())); await carte(p, 0); await fin(p, "réservée");
+}
 { // rien à proposer : cercle vide, les voisins ne bougent pas
   const pkl = { cols: ["r"], lo: "auto", li: "art", ro: "price", up: "themes" }, pos = async p => (await rects(p)).b.filter(b => b.k === "lu").map(b => [b.l, b.t].join()).join();
   const a = await ouvrir("/pulls", { themes: TH, pkl }), x = await pos(a); await fin(a, "avec proposition"); const b = await ouvrir("/pulls", { pkl }), y = await pos(b); ok("sans proposition : cercle vide", await nb(b, ".pk0") === 1 && !(await nb(b, ".pka"))); ok("🌐 à la même place", x && x === y, x + " / " + y); propre(await rects(b), "cercle vide"); await b.screenshot({ path: OUT + "/12-vide.png" }); await fin(b, "sans proposition");
