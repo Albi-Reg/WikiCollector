@@ -2,16 +2,26 @@
      Même bloc que la Collection (13-vues.js, .wcx-vw) sur le Marché, la Collection Globale et les Échanges : notre bloc .wcx-tt porte le verre et le titre ; les vrais onglets du site sont posés sur sa dernière ligne.
      data-wcs-tt sur <html> = bloc posé ; data-wcs-tp = conteneur de la page ; data-wcs-tb = onglets ; data-wcs-lb / data-wcs-nb = libellé court et nombre, dessinés par le CSS (le texte du site reste lu à voix haute).
      Choix des cartes : le haut de la fenêtre reste celui du site, passé par-dessus la zone qui défile. Page non reconnue = laissée telle quelle. */
-  const topScroll = e => { while (e && e !== document.body && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e && e !== document.body ? e : null; };
+  /* zone qui défile vraiment ; à défaut (page courte), la plus extérieure : un bloc à overflow-x caché a l'air de défiler sans le faire */
+  const topScroll = (e, z) => { let l = null; for (; e && (!z || z.contains(e)) && e !== document.body && e !== document.documentElement; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) { l = e; if (e.scrollHeight - e.clientHeight > 8) break; } return l; };
   const topAttr = (el, a, v) => { if (v == null) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== String(v)) el.setAttribute(a, v); };
   const topVar = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
   /* texte montré par le site : un libellé peut exister en deux versions, téléphone et ordinateur, dont une masquée (0.53). Lu une fois, puis gardé tant que le contenu ne change pas (nos libellés masquent ensuite l'original) */
   function topTxt(b) { const t = b.textContent; if (b._tt !== t) { const l = b.getAttribute("data-wcs-lb"); b.removeAttribute("data-wcs-lb"); const f = x => [...x.childNodes].map(y => y.nodeType === 3 ? y.data : y.nodeType === 1 && !y.classList.contains("wcx-in") && getComputedStyle(y).display !== "none" ? f(y) : "").join(""); b._tv = f(b).replace(/\s+/g, " ").trim(); b._tt = t; if (l != null) b.setAttribute("data-wcs-lb", l); } return b._tv; }
+  /* 0.58 : le bloc est fixé à l'écran, comme la Navbar ; « collé » (sticky) ne tenait pas sur le vrai site.
+     TOPF = conteneur tenu par l'en-tête ; data-wcs-tf sur <html> ; data-wcs-tq sur le conteneur, dont le ::before garde la place. Si un parent a un transform (dockFix refuse), on reste en « collé » */
+  let TOPF = null;
+  function topFixe(V, P, S) {
+    const de = document.documentElement; if (TOPF && TOPF !== P) topLache(); dockFix(S, V); if (!de.hasAttribute("data-wcs-fx")) return topLache();
+    const sr = S.getBoundingClientRect(); TOPF = P; topAttr(P, "data-wcs-tq", ""); topAttr(de, "data-wcs-tf", "");
+    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px");
+  }
+  function topLache() { const de = document.documentElement; if (!TOPF) return; TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {
-    const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - sr.top + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
+    topFixe(V, P, S); const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - Math.max(0, sr.top) + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
     topVar(V, "--wcs-hl", Math.round(sr.left - pr.left - (parseFloat(cp.paddingLeft) || 0)) + "px"); topVar(V, "--wcs-hr", Math.round(pr.right - (parseFloat(cp.paddingRight) || 0) - sr.left - S.clientWidth) + "px");
-    topVar(V, "--wcs-ht", y + "px"); topVar(V, "--wcs-hp", Math.max(8, h) + "px"); topVar(V, "--wcs-hs", "-" + (parseFloat(getComputedStyle(S).paddingTop) || 0) + "px");
+    topVar(V, "--wcs-ht", y + "px"); topVar(P, "--wcs-ht", y + "px"); topVar(V, "--wcs-hp", Math.max(8, h) + "px"); topVar(V, "--wcs-hs", "-" + (parseFloat(getComputedStyle(S).paddingTop) || 0) + "px");
   }
   /* libellés courts : « Mes ventes (2/5) » → Ventes 2/5 ; Gagnées et Historique sans nombre */
   function topLabels(T, nb) {
@@ -19,7 +29,7 @@
       const l = m[1][0].toUpperCase() + m[1].slice(1), n = nb && m[2] && !/^(Gagnées|Historique)$/.test(l) ? m[2].replace(/\s/g, "") : ""; topAttr(b, "data-wcs-lb", l); topAttr(b, "data-wcs-nb", n || null); }
   }
   let TOPM = []; // éléments repérés au dernier passage
-  function topOff() { const de = document.documentElement; if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); siteHost("wcx-xv").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
+  function topOff() { const de = document.documentElement; if (TOPF && !TOPF.querySelector(":scope>.wcx-vw")) topLache(); if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); siteHost("wcx-xv").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
   function topScan() {
     if (UI.off || innerWidth >= 500) return topOff();
     const Z = WCS && siteZone(), k = Z ? Z[0] : ""; if (k === "echange") return topEchange(Z[1]);
@@ -43,7 +53,7 @@
   }
   /* action de page (data-wcs-ac) : le vrai bouton du site, fixe en bas côté pouce. Rien ne l'entoure de fixe (barre du bas, fenêtre) ; si la page ne s'y prête pas, il reste à sa place */
   let ACT = null;
-  function actOff() { if (!ACT) return; ACT.removeAttribute("data-wcs-ac"); document.documentElement.removeAttribute("data-wcs-ac"); document.documentElement.style.removeProperty("--wcs-ab"); ACT = null; if (!DOCK) dockUnfix(); }
+  function actOff() { if (!ACT) return; ACT.removeAttribute("data-wcs-ac"); document.documentElement.removeAttribute("data-wcs-ac"); document.documentElement.style.removeProperty("--wcs-ab"); ACT = null; if (!DOCK && !TOPF) dockUnfix(); }
   function actScan() {
     const de = document.documentElement, m = !UI.off && innerWidth < 500 && WCSP === "trades" && !siteZone() && de.hasAttribute("data-wcs-tt") && document.querySelector("main"), b = m && [...m.querySelectorAll("button,a")].find(x => !x.closest(".wcx-in,.card-frame,[data-wcs-tb]") && /^\+?\s*(Échanger|Proposer un échange)$/.test(topTxt(x))), S = b && topScroll(b.parentNode); if (!S) return actOff();
     if (ACT && ACT !== b) actOff(); dockFix(S, b); if (!de.hasAttribute("data-wcs-fx")) return actOff();

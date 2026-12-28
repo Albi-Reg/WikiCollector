@@ -47,8 +47,8 @@
   };
   const CADRE_ANCN = { C: "Blanc", PC: "Bronze", R: "Argent", SR: "Or", UR: "Arc-en-ciel", L: "Nuit" };
   const TXTMAX = 9; // grande carte : « Tout » = autant de résumé que la carte peut en montrer (0.54)
-  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: TXTMAX, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
-  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: TXTMAX, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "auto", anc: "center", dlh: 1.25 };
+  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "auto", anc: "center", dlh: 1.25 };
   /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
      Ordre unique : réglage de LA carte (CS) > finition (D.fins) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
   const defLook = r => clone({ big: BIG0, mini: MINI0, typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]), fond: FOND_PRE.standard, cadre: CADRE_PRE[r], fx: {} });
@@ -223,6 +223,12 @@ ${n === "fvf" ? "" : pli ? `#wcx .cd.mini.${n}:not(.fvf){--frame:${frameGrad(r)}
     for (const L of [D.look, DR]) for (const r of Object.keys(CADRE_ANC)) if (L[r] && pareil(L[r].cadre, CADRE_ANC[r])) { L[r].cadre = clone(CADRE_PRE[r]); ch = true; }
     const s = finBy(SHY); if (s && s.look.fond.tex === "courbes" && !s.look.fond.texC && s.look.fond.paper === FOND_PRE.shiny.paper && s.look.fond.ink === FOND_PRE.shiny.ink) { s.look.fond = clone(FOND_PRE.shiny); ch = true; }
     for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; if (ch) { saveDesign(); saveDR(); } store("rar57", true);
+  }
+  /* 0.58 : une seule fois, le cadrage resté d'origine (Remplit, Centre) passe à Auto */
+  if (!load("cad58", false)) {
+    let ch = false; const L = [...Object.values(D.look), ...Object.values(DR), ...Object.values(FDR), ...D.fins.map(f => f.look)];
+    for (const l of L) for (const k of ["big", "mini"]) { const z = l && l[k]; if (z && z.fit === "cover" && (z.anc || "center") === "center") { z.fit = "auto"; ch = true; } }
+    if (ch) { saveDesign(); saveDR(); saveFDR(); } store("cad58", true);
   }
   const rarLine = r => { const x = LK(r).cadre; return lum(x.mid) < 0.3 ? x.light : x.mid; };
   const rarInk = r => { const x = LK(r).cadre; return x.style === "meandres" ||  (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };

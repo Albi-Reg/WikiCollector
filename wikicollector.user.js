@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.57.0
+// @version      0.58.0
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -176,8 +176,8 @@
   };
   const CADRE_ANCN = { C: "Blanc", PC: "Bronze", R: "Argent", SR: "Or", UR: "Arc-en-ciel", L: "Nuit" };
   const TXTMAX = 9; // grande carte : « Tout » = autant de résumé que la carte peut en montrer (0.54)
-  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: TXTMAX, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
-  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "cover", anc: "center", dlh: 1.25 };
+  const BIG0 = { nsz: 1.15, stat: 1, tag: 0.5, title: 2, desc: TXTMAX, tags: true, price: true, tstyle: "line", rarb: true, img: "auto", fit: "auto", anc: "center", dlh: 1.25 };
+  const MINI0 = { nsz: 1.5, stat: 1.25, tag: 0.75, title: 2, desc: 0, tags: true, price: true, frame: 0.42, tstyle: "line", rarb: true, img: "auto", fit: "auto", anc: "center", dlh: 1.25 };
   /* APPARENCE d'une rareté : tout ce qui la dessine, au même endroit. Même structure pour les futurs styles graphiques (champs facultatifs ; fx = effets à venir).
      Ordre unique : réglage de LA carte (CS) > finition (D.fins) > apparence de sa rareté (D.look) > défaut WikiUI (defLook) */
   const defLook = r => clone({ big: BIG0, mini: MINI0, typo: Object.assign({ preset: "Actuel" }, TPRE["Actuel"]), fond: FOND_PRE.standard, cadre: CADRE_PRE[r], fx: {} });
@@ -352,6 +352,12 @@ ${n === "fvf" ? "" : pli ? `#wcx .cd.mini.${n}:not(.fvf){--frame:${frameGrad(r)}
     for (const L of [D.look, DR]) for (const r of Object.keys(CADRE_ANC)) if (L[r] && pareil(L[r].cadre, CADRE_ANC[r])) { L[r].cadre = clone(CADRE_PRE[r]); ch = true; }
     const s = finBy(SHY); if (s && s.look.fond.tex === "courbes" && !s.look.fond.texC && s.look.fond.paper === FOND_PRE.shiny.paper && s.look.fond.ink === FOND_PRE.shiny.ink) { s.look.fond = clone(FOND_PRE.shiny); ch = true; }
     for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; if (ch) { saveDesign(); saveDR(); } store("rar57", true);
+  }
+  /* 0.58 : une seule fois, le cadrage resté d'origine (Remplit, Centre) passe à Auto */
+  if (!load("cad58", false)) {
+    let ch = false; const L = [...Object.values(D.look), ...Object.values(DR), ...Object.values(FDR), ...D.fins.map(f => f.look)];
+    for (const l of L) for (const k of ["big", "mini"]) { const z = l && l[k]; if (z && z.fit === "cover" && (z.anc || "center") === "center") { z.fit = "auto"; ch = true; } }
+    if (ch) { saveDesign(); saveDR(); saveFDR(); } store("cad58", true);
   }
   const rarLine = r => { const x = LK(r).cadre; return lum(x.mid) < 0.3 ? x.light : x.mid; };
   const rarInk = r => { const x = LK(r).cadre; return x.style === "meandres" ||  (lum(x.dark) + lum(x.mid) + lum(x.light)) / 3 > 0.45 ? "#111316" : "#FFFFFF"; };
@@ -1442,7 +1448,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     gavel: ico('<path d="m14 13-8.5 8.5a2.1 2.1 0 1 1-3-3L11 10M16 16l6-6M8 8l6-6M9 7l8 8M21 11l-8-8"/>'),
     book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
     img: ico('<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8.5"/>'),
-    wrench: ico('<path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a6 6 0 0 1-7.6 1.6L6 21.6 2.4 18 9.8 10.6A6 6 0 0 1 11.4 3l1.3 1.3a4 4 0 0 0 2 2z"/>'),
+    wrench: ico('<path d="M18 3.4l-2.9 2.8.9 2.1 2 .8 2.7-2.8a5.6 5.6 0 0 1-6.8 7L8 20.2a3.1 3.1 0 0 1-4.5-4.3l7.4-5.7A5.6 5.6 0 0 1 18 3.4z"/>'), acts: ico('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>', 20), tpage: ico('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 17l2.5 2.5L21 15"/>', 20),
     pages: ico('<rect x="7" y="3" width="13" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/>'),
     smile: ico('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/>'),
     q: ico('<path d="M12 2.5l2.4 1.8 3-.2.9 2.9 2.4 1.8-1 2.8 1 2.8-2.4 1.8-.9 2.9-3-.2L12 21.5l-2.4-1.8-3 .2-.9-2.9-2.4-1.8 1-2.8-1-2.8 2.4-1.8.9-2.9 3 .2z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>'),
@@ -1463,7 +1469,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     tagx: ico('<path d="M3 12V4h8l10 10-8 8z"/><path d="M6 7l3 3M9 7l-3 3"/>'),
     star: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>',
     staro: ico('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'),
-    recy: ico('<path d="M7.5 9.5L10 5.2a2.3 2.3 0 0 1 4 0l1.2 2"/><path d="M16.8 5.6l-1.6 1.6-2.2-.6"/><path d="M18.3 12.5l2.1 3.7a2.3 2.3 0 0 1-2 3.4h-2.6"/><path d="M17.3 21.2l-1.5-1.6.6-2.2"/><path d="M9 19.6H5.6a2.3 2.3 0 0 1-2-3.4l1.4-2.4"/><path d="M3.5 13.4l2.2-.3 1.1 2"/>'),
+    recy: ico('<path d="M10.2 3.7a8.5 8.5 0 0 0 0 16.6"/><path d="M7 21.5l3.2-1.2-1.7-2.9"/><path d="M13.8 20.3a8.5 8.5 0 0 0 0-16.6"/><path d="M17 2.5l-3.2 1.2 1.7 2.9"/>'),
     x: ico('<path d="M6 6l12 12M18 6 6 18"/>', 20), menu: ico('<path d="M4 7h16M4 12h16M4 17h16"/>', 20), sel: ico('<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>', 20), undo: ico('<path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/><path d="M8 5 4 9l4 4"/>', 14),
     unsel: ico('<circle cx="12" cy="12" r="8.5"/>'),
     qx: ico('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>'),
@@ -1499,15 +1505,30 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     return { ns: Math.round(ns * 100) / 100, dl };
   }
   /* ff : aperçu de l'éditeur, « » = sans finition, sinon cette finition ; les réglages propres à la carte d'exemple sont alors ignorés */
+  /* cadrage Auto (0.58) : remplit le cadre, calé vers le haut ; image à fond transparent (logo, blason) = entière, sur un fond uni.
+     Le fond n'est mesuré que sur les formats qui peuvent être transparents, une fois par image ; IMGT (wcx:imgt) retient les transparentes : 1 = dessin foncé ou coloré, 2 = dessin clair, posé sur un fond sombre */
+  const IMGT = new Map(load("imgt", [])), IMGV = new Set(); let IMGs = 0;
+  const imgCle = u => { let h = 5381; for (let i = 0; i < u.length; i++) h = (h * 33 ^ u.charCodeAt(i)) >>> 0; return h.toString(36); }, imgSrc = u => { try { const m = String(u).match(/[?&]url=([^&]+)/); return m ? decodeURIComponent(m[1]) : String(u); } catch (_) { return String(u); } };
+  const imgAuto = u => { const t = IMGT.get(imgCle(imgSrc(u))); return t ? " tr" + (t === 2 ? " cl" : "") : ""; };
+  function imgLue(im) {
+    const c = im.closest(".cd.fit-auto"), b = im.parentNode; if (!c || !b || !b.classList.contains("im")) return; const u = imgSrc(im.dataset.raw || im.currentSrc || im.src); if (!/\.(svg|png|gif|webp)\b/i.test(u)) return;
+    const k = imgCle(u); let t = IMGT.get(k) || 0;
+    if (!t && !IMGV.has(k)) {
+      IMGV.add(k); try { const v = document.createElement("canvas"), n = 24, x = v.getContext("2d", { willReadFrequently: true }); v.width = v.height = n; x.drawImage(im, 0, 0, n, n); const p = x.getImageData(0, 0, n, n).data; let vide = 0, l = 0, s = 0; for (let i = 0; i < p.length; i += 4) { const a = p[i + 3]; if (a < 100) vide++; else { l += p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11; s++; } } if (vide > n * n * .08 && s) t = l / s > 215 ? 2 : 1; } catch (_) { t = /\.svg/i.test(u) ? 1 : 0; } // image illisible : un SVG est presque toujours sur fond transparent
+      if (t) { IMGT.set(k, t); while (IMGT.size > 3000) IMGT.delete(IMGT.keys().next().value); clearTimeout(IMGs); IMGs = setTimeout(() => store("imgt", [...IMGT]), 1500); }
+    }
+    if (t) { b.classList.add("tr"); b.classList.toggle("cl", t === 2); }
+  }
+  document.addEventListener("load", ev => { if (ev.target.tagName === "IMG") imgLue(ev.target); }, true);
   function card(e, mini, ff) {
     const c = e.card, r = rarOf(e), p = priceOf(e);
     const cs = ff == null ? CS[c.id] : null, fi = ff == null ? finOf(e) : ff, fin = fi || "r-" + r, bon = mini ? D.badges.mini : D.badges.big, lk = mixLook(LK(r), fi && FK(fi));
     const bl = sensOf(c), z = mini ? lk.mini : lk.big, hi = hasImg(e);
-    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? lk.big : z, fit = (cs && cs.fit) || zc.fit || "cover", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
+    let fm = (cs && cs.img) || z.img || "auto"; if (!["auto", "half", "full"].includes(fm)) fm = "auto"; const zc = mini && cs && (cs.zoom || cs.fit || cs.anc) ? lk.big : z, fit = (cs && cs.fit) || zc.fit || "auto", anc = (cs && cs.anc) || zc.anc || "center"; // image réglée dans la fiche : la vignette reprend le cadrage de la grande carte
     const ic = hi ? ` i-${fm} fit-${fit} an-${anc}${fm === "full" ? " sc-" + (z.scrim || "1") : ""}` : " i-auto";
     const LY = cardLayout(e, z, mini), bq = bmode(z, "bq", bon), bv = bmode(z, "bv", bon), vr = !!p && z.price !== false, fv = k => e.starred && favHas(mini, k), sts = z.sts || "all";
     return `<div class="cd${bl ? " bl" : ""} r-${r} f-${fin}${lum(lk.fond.ink) > 0.5 ? " dk" : ""}${mini ? " mini" : ""}${cs && cs.fin && fi ? " cust" : ""}${fv("frame") ? " fvf" : ""}${fv("dia") && sts === "off" ? " dlo" : ""}${ic}"><div class="pp">
-      ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}"${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
+      ${hasImg(e) ? `<div class="im${cs && cs.zoom < 1 ? " zo" : ""}${fit === "auto" ? imgAuto(c.image_url) : ""}"${fit === "contain" || (cs && cs.zoom) ? ` style="${fit === "contain" || cs.zoom < 1 ? `--bg:url('${esc(prox(c.image_url))}');` : ""}${cs && cs.zoom ? `--zm:${cs.zoom};--zo:${fit === "auto" ? "8%" : anc === "top" ? "0%" : anc === "bottom" ? "100%" : "50%"}` : ""}"` : ""}><img loading="lazy" decoding="async" alt="" src="${esc(prox(c.image_url))}" data-raw="${esc(c.image_url)}"></div>` : (T => `<div class="im ta" style="--tc:${T[1]}" title="${T[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[3]}</svg></div>`)(typeOf(c))}
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm${LY.ns !== 1 ? " ns" : ""}"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c._tx || c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini, z.tstyle)}
@@ -1591,7 +1612,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         ${multi ? `<p class="warn">${multi} carte${multi > 1 ? "s" : ""} en plusieurs exemplaires (×2 et plus) ignorée${multi > 1 ? "s" : ""} : on ne sait pas encore si le recyclage en retire un seul ou tous. Recycle-les à la main sur WikiMasters.</p>` : ""}
         ${hi ? `<p class="warn">Attention : ${hi} carte${hi > 1 ? "s" : ""} Super rare, Ultra rare ou Légendaire dans le lot.</p>` : ""}
         <p class="sm">C'est irréversible. Le recyclage passe par l'outil de recyclage groupé de WikiMasters.</p>
-        <div class="row end"><button class="btn ghost" data-a="actback">Annuler</button><button class="btn danger" data-a="recycle" ${ok.length && !busy ? "" : "disabled"}>Recycler ${ok.length}${all0 > ok.length ? ` (sur ${all0})` : ""}</button></div></div>`;
+        <div class="row end"><button class="btn ghost" data-a="actback">Annuler</button><button class="btn danger" data-a="recycle" aria-label="Recycler ${nCart(ok.length)}" title="Recycler ${nCart(ok.length)}" ${ok.length && !busy ? "" : "disabled"}>${IC.recy}${ok.length}${all0 > ok.length ? ` (sur ${all0})` : ""}</button></div></div>`;
     }
     const anyOff = sel.some(e => !e.starred), anyOn = sel.some(e => e.starred);
     return `<div class="scrim" data-a="actx"></div><div class="sheet float"><div class="grab"></div><h4>${WBACK ? `Toute la vue · ${nCart(ids.length)}` : `${ids.length} carte${ids.length > 1 ? "s" : ""} sélectionnée${ids.length > 1 ? "s" : ""}`}</h4>
@@ -1606,9 +1627,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
         ${WBACK ? "" : `<button class="wide" data-a="selnone"><b>${IC.unsel}</b>Tout désélectionner</button>`}
       </div><div class="row end"><button class="ic" data-a="actx" aria-label="Fermer">${IC.x}</button></div></div>`;
   }
-  const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
+  const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis ⋯.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.57.0";
+  const APPV = "0.58.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -1637,7 +1658,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const id of v.tags) { const m = (TAGN.get(id) || "").match(EMO); if (m) return m[0]; }
     return "";
   }
-  const revBtn = (a, l, t) => `<button class="btn ghost vrev" data-a="${a}" aria-label="${t}">${IC.undo}${l}</button>`; // action : rectangle neutre, à côté de la vue modifiée (point doré)
+  const revBtn = (a, l, t) => `<button class="btn ghost vrev" data-a="${a}" aria-label="${t}" title="${t}">${IC.undo}${l === "Revenir" ? "" : l}</button>`; // action : rectangle neutre, à côté de la vue modifiée (point doré)
   function viewChip(x, on, mod) {
     const ic = viewIcon(x), mode = x.disp || UI.vdisp || "both", showName = !ic || mode !== "icon", showIc = ic && mode !== "name";
     return `<button class="chip vchip${on ? " on" : ""}${showIc && !showName ? " ico" : ""}${mod ? " mod" : ""}" data-a="view" data-id="${x.id}" title="${esc(x.name)}" aria-label="${esc(x.name)}${mod ? ", modifiée" : ""}">${showIc ? `<i>${esc(ic)}</i>` : ""}${showName ? esc(x.name) : ""}</button>`;
@@ -1717,7 +1738,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       <div class="body">${!n ? `<div class="empty"><p>Ta collection n'est pas encore chargée ici.</p><button class="btn" data-a="sync">Synchroniser maintenant</button><p class="sm">La synchro lit tes pages de collection une par une, comme si tu les faisais défiler.</p></div>` :
         !L.length ? `<div class="empty"><p>Aucune carte ne correspond.</p><p class="sm">Change la recherche ou les filtres de cette vue.</p></div>` :
         G.map(([t, arr, k, shown, gp, gps], gi) => { const f = t && !(v.open || []).includes(k); return `${t ? `<button class="gh${f ? " f" : ""}" data-a="fold" data-k="${esc(k)}"><span>▾</span>${esc(t)} <small>${arr.length}</small></button>` : ""}${f ? "" : `${virt ? vGrid(gi, v) : `<div class="grid c${v.cols}">${shown.map(e => tileHTML(e, v)).join("")}</div>`}${gps > 1 ? `<nav class="pager gp"><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="-1" ${gp ? "" : "disabled"} aria-label="Cartes précédentes du groupe">‹</button><span>${nf(gp * PI.per + 1)}–${nf(Math.min(arr.length, gp * PI.per + PI.per))} sur ${nf(arr.length)}</span><button class="ic" data-a="gpg" data-k="${esc(k)}" data-d="1" ${gp < gps - 1 ? "" : "disabled"} aria-label="Cartes suivantes du groupe">›</button></nav>` : ""}`}`; }).join("")}
-      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall">☑ Page</button><button class="btn" data-a="selacts" ${SEL.size ? "" : "disabled"}>Actions</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">${IC.x}</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
+      ${n && !PI.groups ? pagerHTML(PI, L.length) : ""}</div>${SEL ? selBannerHTML(L, PI) : ""}<div class="dock${SEL ? " sel" : ""}"><div class="tools">${SEL ? `<span class="selc">${selTxt()}</span><button class="btn ghost" data-a="selall" aria-label="Sélectionner toute la page" title="Toute la page">${IC.tpage}</button><button class="btn" data-a="selacts" aria-label="Actions" title="Actions" ${SEL.size ? "" : "disabled"}>${IC.acts}</button><button class="ic" data-a="selmode" aria-label="Quitter la sélection">${IC.x}</button>` : `<input class="q" type="search" placeholder="Chercher un titre, une catégorie…" value="${esc(v.q)}" data-c="q">
         <button class="ic" data-a="selmode" data-hint="selmode" aria-label="Sélectionner plusieurs cartes">${IC.sel}</button>`}<button class="ic" data-a="sheet" data-hint="sheet" aria-label="Affichage, tri et filtres">${IC.menu}</button></div></div>${sheet ? sheetHTML(v) : ""}<div class="lay">${layHTML()}</div>`;
     vMount(G.map(g => g[3]), v, y);
     restore(); vFill();
@@ -1976,7 +1997,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* nouvelle finition : copie complète de ce qui est affiché (tous les onglets sauf le cadre), à renommer et à lier dans l'onglet Finition */
   function finNew() {
     const L = clone(EL()), look = { fond: L.fond, typo: L.typo };
-    const def = { img: "auto", fit: "cover", anc: "center", scrim: "1", tstyle: "line", rbk: false, qbk: false, vbk: false, sts: "all" };
+    const def = { img: "auto", fit: "auto", anc: "center", scrim: "1", tstyle: "line", rbk: false, qbk: false, vbk: false, sts: "all" };
     for (const s of ["big", "mini"]) { const z = look[s] = {}, on = s === "mini" ? D.badges.mini : D.badges.big; for (const k of Object.values(ZTAB).flat()) { const v = L[s][k] !== undefined ? L[s][k] : k === "bq" || k === "bv" ? bmode(L[s], k, on) : def[k]; if (v !== undefined) z[k] = v; } }
     let n = 1; const nom = () => "Ma finition" + (n > 1 ? " " + n : ""); while (D.fins.some(f => f.nom === nom())) n++;
     const f = { id: "x" + Date.now().toString(36), nom: nom(), look: finLook(look), tags: [], themes: [] };
@@ -2007,14 +2028,14 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* fiche : Format, Cadrage et Zoom en boutons icônes (liste native au toucher) */
   const SVGI = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const FMI = { auto: SVGI('<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="7.5" y="5.5" width="9" height="8" rx="1" fill="currentColor" stroke="none"/><path d="M8 16.5h8M8 18.5h5"/>'), half: SVGI('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 12h14V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z" fill="currentColor" stroke="none"/><path d="M8 15.5h8M8 18h5"/>'), full: SVGI('<rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor"/><path d="M8 16.5h8M8 18.5h5" stroke="#111316"/>') };
-  const FTI = { cover: SVGI('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.5" fill="currentColor"/>'), contain: SVGI('<rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="2 2.2"/><rect x="7" y="7.5" width="10" height="9" rx="1"/><path d="M7 14l3-3 2.5 2.5L17 9"/>') };
+  const FTI = { auto: SVGI('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8.5 15.5l3.5-8 3.5 8M9.8 12.8h4.4"/>'), cover: SVGI('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.5" fill="currentColor"/>'), contain: SVGI('<rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="2 2.2"/><rect x="7" y="7.5" width="10" height="9" rx="1"/><path d="M7 14l3-3 2.5 2.5L17 9"/>') };
   const ANI = { top: "↑", center: "", bottom: "↓" };
   const ZMI = SVGI('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 8v5M8 10.5h5"/>');
   function ficheImgCtl(e, cs) {
-    const z = LKE(e).big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "cover", anc = cs.anc || z.anc || "center", zm = cs.zoom || 1;
+    const z = LKE(e).big, fm = ["auto", "half", "full"].includes(cs.img) ? cs.img : ["auto", "half", "full"].includes(z.img) ? z.img : "auto", fit = cs.fit || z.fit || "auto", anc = fit === "auto" ? "center" : cs.anc || z.anc || "center", zm = cs.zoom || 1;
     const sel = (c, lbl, opts, cur) => `<select class="fsel" data-c="${c}" aria-label="${lbl}">${opts.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<label class="fic${cs.img ? " own" : ""}" title="Format de l'image">${FMI[fm]}${sel("cimg", "Format de l'image de cette carte", [["", "Format : réglage général"], ["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]], cs.img || "")}</label>`
-      + `<label class="fic${cs.fit ? " own" : ""}" title="Cadrage de l'image">${FTI[fit] || FTI.cover}${ANI[anc] ? `<b>${ANI[anc]}</b>` : ""}${sel("cfit", "Cadrage de l'image de cette carte", [["", "Cadrage : réglage général"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]], cs.fit ? cs.fit + "|" + (cs.anc || "center") : "")}</label>`
+      + `<label class="fic${cs.fit ? " own" : ""}" title="Cadrage de l'image">${FTI[fit] || FTI.cover}${ANI[anc] ? `<b>${ANI[anc]}</b>` : ""}${sel("cfit", "Cadrage de l'image de cette carte", [["", "Cadrage : réglage général"], ["auto|center", "Auto"], ["cover|center", "Remplit"], ["cover|top", "Remplit ↑"], ["cover|bottom", "Remplit ↓"], ["contain|center", "S'adapte"], ["contain|top", "S'adapte ↑"], ["contain|bottom", "S'adapte ↓"]], cs.fit ? cs.fit + "|" + (cs.anc || "center") : "")}</label>`
       + `<label class="fic${cs.zoom ? " own" : ""}" title="Zoom de l'image">${ZMI}${zm !== 1 ? `<b>${Math.round(zm * 100)}</b>` : ""}${sel("czoom", "Zoom de l'image de cette carte", [["", "Zoom : 100 %"], ["0.7", "70 %"], ["0.8", "80 %"], ["0.9", "90 %"], ["1.1", "110 %"], ["1.2", "120 %"], ["1.3", "130 %"], ["1.4", "140 %"], ["1.5", "150 %"]], cs.zoom ? String(cs.zoom) : "")}</label>`;
   }
   function sampleFor(r) {
@@ -2409,7 +2430,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (![...PT, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
     let body = "";
     if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>
-      <h4>Cadrage</h4><div class="row">${[["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(z.fit || "cover") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(z.anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}</div>
+      <h4>Cadrage</h4><div class="row">${[["auto", "Auto"], ["cover", "Remplit"], ["contain", "S'adapte"]].map(([k, l]) => `<button class="chip${(z.fit || "auto") === k ? " on" : ""}" data-a="dimg" data-k="fit" data-v="${k}">${l}</button>`).join("")}${(z.fit || "auto") === "auto" ? "" : `<span class="sp"></span>${[["top", "Haut"], ["center", "Centre"], ["bottom", "Bas"]].map(([k, l]) => `<button class="chip${(z.anc || "center") === k ? " on" : ""}" data-a="dimg" data-k="anc" data-v="${k}">${l}</button>`).join("")}`}</div>${(z.fit || "auto") === "auto" ? `<p class="sm">L'image remplit le cadre, calée vers le haut. Un logo ou un blason à fond transparent reste entier.</p>` : ""}
       <h4>Voile du full art · ${SZ}</h4><div class="row">${[["0", "Aucun"], ["1", "Léger"], ["2", "Fort"]].map(([k, l]) => `<button class="chip${String(z.scrim || "1") === k ? " on" : ""}" data-a="dimg" data-k="scrim" data-v="${k}">${l}</button>`).join("")}</div>
       <p class="sm">Dégradé sombre sous le titre, le résumé et les étiquettes des cartes en full art, pour les lire sur une image claire.</p>
       <p class="sm">La carte se construit depuis le bas : stats, étiquettes, résumé, titre (2 lignes au plus) ; l'image remplit toute la place restante. Le full art ne s'applique que si tu le choisis, ici ou dans la fiche d'une carte.</p>`;
@@ -2595,7 +2616,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (de.hasAttribute("data-wcs-pg") !== !!bas) de.toggleAttribute("data-wcs-pg", !!bas);
   }
   function dockOff() {
-    selOff(); dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al", "ov"]) document.documentElement.removeAttribute("data-wcs-" + a);
+    selOff(); if (!TOPF || !TOPF.isConnected) dockUnfix(); dockPages(null); mbOff(); if (DCOL) DCOL.remove(); for (const a of ["q", "qa", "al", "ov"]) document.documentElement.removeAttribute("data-wcs-" + a);
     if (BARH) BARH.remove(); if (DOCK) for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); DOCK = null;
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) return;
     de.removeAttribute("data-wcs-dk"); de.removeAttribute("data-wcs-bo"); for (const x of document.querySelectorAll("[data-wcs-d]")) x.removeAttribute("data-wcs-d"); dockListe(); de.style.removeProperty("--wcs-lb");
@@ -2615,7 +2636,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function dockFind(k, z) {
     if (innerWidth >= 500 || !["collection", "globale", "marche", "echange"].includes(k)) return null;
     const i = [...z.querySelectorAll('input[placeholder^="Rechercher"]')].find(x => !x.closest(".wcx-in,.wcx-mb")) || (k === "marche" ? mbPut(z) : null); if (!i) { mbOff(); return null; } if (!i.closest(".wcx-mb")) mbOff();
-    let S = i.parentNode; while (S && S !== document.body && !/auto|scroll/.test(getComputedStyle(S).overflowY)) S = S.parentNode; if (!S || S === document.body || !z.contains(S)) return null;
+    const S = topScroll(i.parentNode, z); if (!S) return null;
     const t = k !== "echange" && z.querySelector('[data-wcs-el="titre"]'), P = k === "echange" ? [...S.children].find(x => x.contains(i)) : t && t.parentNode, D = P && P !== i && [...P.children].find(x => x.contains(i));
     if (!D || D === i || P.children.length < 2 || !D.querySelector("button,select") || D.querySelector('h1,h2,[class*="glow-"]')) return null;
     return { S, P, D, i, sel: t && t.querySelector('[data-wcs-el="sel"]') };
@@ -2637,7 +2658,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     if (!BARH) BARH = hote();
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" || document.documentElement.matches("[data-wcs-sb],[data-wcs-fx][data-wcs-sm]") ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
-    if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z); dockCols(k);
+    if (k === "echange" && !TOPF) dockUnfix(); else if (k !== "echange") dockFix(S, D); dockPages(z); dockCols(k);
     if (!S._wcd) { S._wcd = 1; S.addEventListener("scroll", () => { if (DOCK && DOCK.S === S && de.hasAttribute("data-wcs-bo") && Math.abs(S.scrollTop - DOCK.y0) > 60 && !dockSaisie()) dockOpen(false); if (DOCK && DOCK.S === S && Math.abs(S.scrollTop - DOCK.y0) > 60) { alSet(false); if (de.hasAttribute("data-wcs-q") && !dockSaisie()) dockQset(false); } }, { passive: true }); } // on repart voir les cartes : les filtres se referment
     dockBtn(!!F.sel); if (BARH.parentNode !== D) D.appendChild(BARH); dockCale(); dockListe(); selScan(F.sel);
   }
@@ -2653,7 +2674,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     for (const e of bar.querySelectorAll("*")) if (!M.has(e) && !e.closest(".wcx-in") && M.has(e.parentNode) && !B.includes(e.parentNode)) M.set(e, "txt");
     for (const x of document.querySelectorAll("[data-wcs-s]")) if (!M.has(x)) x.removeAttribute("data-wcs-s"); for (const [x, v] of M) if (x.getAttribute("data-wcs-s") !== v) x.setAttribute("data-wcs-s", v);
     if (!de.hasAttribute("data-wcs-sb")) { de.setAttribute("data-wcs-sb", ""); dockOpen(false); alSet(false); de.removeAttribute("data-wcs-q"); DOCK.bar = null; dockCale(); }
-    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>${wvReste(n)}${n && WCS && WCS.k === "collection" ? `<button class="btn ghost vt fp" data-a="wvq">₩ Ajouter à la file de prix</button>` : ""}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
+    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-label="Actions" title="Actions" aria-expanded="${o}">${IC.acts}</button>${wvReste(n)}${n && WCS && WCS.k === "collection" ? `<button class="btn ghost vt fp" data-a="wvq">₩ Ajouter à la file de prix</button>` : ""}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
     const y = DOCK.D.getBoundingClientRect().bottom, v = parseFloat(de.style.getPropertyValue("--wcs-sb")) || 0, d = Math.round(bar.getBoundingClientRect().bottom - y); if (Math.abs(d) > 1) de.style.setProperty("--wcs-sb", v + d + "px"); // même place que notre barre
   }
   function selOff(on) { const de = document.documentElement; if (!on) for (const a of ["sm", "su"]) de.removeAttribute("data-wcs-" + a); if (!de.hasAttribute("data-wcs-sb")) return; for (const a of ["sb", "sa"]) de.removeAttribute("data-wcs-" + a); siteHost("wcx-sa").remove(); for (const x of document.querySelectorAll("[data-wcs-s]")) x.removeAttribute("data-wcs-s"); }
@@ -2758,16 +2779,26 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      Même bloc que la Collection (13-vues.js, .wcx-vw) sur le Marché, la Collection Globale et les Échanges : notre bloc .wcx-tt porte le verre et le titre ; les vrais onglets du site sont posés sur sa dernière ligne.
      data-wcs-tt sur <html> = bloc posé ; data-wcs-tp = conteneur de la page ; data-wcs-tb = onglets ; data-wcs-lb / data-wcs-nb = libellé court et nombre, dessinés par le CSS (le texte du site reste lu à voix haute).
      Choix des cartes : le haut de la fenêtre reste celui du site, passé par-dessus la zone qui défile. Page non reconnue = laissée telle quelle. */
-  const topScroll = e => { while (e && e !== document.body && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e = e.parentElement; return e && e !== document.body ? e : null; };
+  /* zone qui défile vraiment ; à défaut (page courte), la plus extérieure : un bloc à overflow-x caché a l'air de défiler sans le faire */
+  const topScroll = (e, z) => { let l = null; for (; e && (!z || z.contains(e)) && e !== document.body && e !== document.documentElement; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) { l = e; if (e.scrollHeight - e.clientHeight > 8) break; } return l; };
   const topAttr = (el, a, v) => { if (v == null) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== String(v)) el.setAttribute(a, v); };
   const topVar = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
   /* texte montré par le site : un libellé peut exister en deux versions, téléphone et ordinateur, dont une masquée (0.53). Lu une fois, puis gardé tant que le contenu ne change pas (nos libellés masquent ensuite l'original) */
   function topTxt(b) { const t = b.textContent; if (b._tt !== t) { const l = b.getAttribute("data-wcs-lb"); b.removeAttribute("data-wcs-lb"); const f = x => [...x.childNodes].map(y => y.nodeType === 3 ? y.data : y.nodeType === 1 && !y.classList.contains("wcx-in") && getComputedStyle(y).display !== "none" ? f(y) : "").join(""); b._tv = f(b).replace(/\s+/g, " ").trim(); b._tt = t; if (l != null) b.setAttribute("data-wcs-lb", l); } return b._tv; }
+  /* 0.58 : le bloc est fixé à l'écran, comme la Navbar ; « collé » (sticky) ne tenait pas sur le vrai site.
+     TOPF = conteneur tenu par l'en-tête ; data-wcs-tf sur <html> ; data-wcs-tq sur le conteneur, dont le ::before garde la place. Si un parent a un transform (dockFix refuse), on reste en « collé » */
+  let TOPF = null;
+  function topFixe(V, P, S) {
+    const de = document.documentElement; if (TOPF && TOPF !== P) topLache(); dockFix(S, V); if (!de.hasAttribute("data-wcs-fx")) return topLache();
+    const sr = S.getBoundingClientRect(); TOPF = P; topAttr(P, "data-wcs-tq", ""); topAttr(de, "data-wcs-tf", "");
+    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px");
+  }
+  function topLache() { const de = document.documentElement; if (!TOPF) return; TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {
-    const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - sr.top + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
+    topFixe(V, P, S); const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - Math.max(0, sr.top) + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
     topVar(V, "--wcs-hl", Math.round(sr.left - pr.left - (parseFloat(cp.paddingLeft) || 0)) + "px"); topVar(V, "--wcs-hr", Math.round(pr.right - (parseFloat(cp.paddingRight) || 0) - sr.left - S.clientWidth) + "px");
-    topVar(V, "--wcs-ht", y + "px"); topVar(V, "--wcs-hp", Math.max(8, h) + "px"); topVar(V, "--wcs-hs", "-" + (parseFloat(getComputedStyle(S).paddingTop) || 0) + "px");
+    topVar(V, "--wcs-ht", y + "px"); topVar(P, "--wcs-ht", y + "px"); topVar(V, "--wcs-hp", Math.max(8, h) + "px"); topVar(V, "--wcs-hs", "-" + (parseFloat(getComputedStyle(S).paddingTop) || 0) + "px");
   }
   /* libellés courts : « Mes ventes (2/5) » → Ventes 2/5 ; Gagnées et Historique sans nombre */
   function topLabels(T, nb) {
@@ -2775,7 +2806,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
       const l = m[1][0].toUpperCase() + m[1].slice(1), n = nb && m[2] && !/^(Gagnées|Historique)$/.test(l) ? m[2].replace(/\s/g, "") : ""; topAttr(b, "data-wcs-lb", l); topAttr(b, "data-wcs-nb", n || null); }
   }
   let TOPM = []; // éléments repérés au dernier passage
-  function topOff() { const de = document.documentElement; if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); siteHost("wcx-xv").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
+  function topOff() { const de = document.documentElement; if (TOPF && !TOPF.querySelector(":scope>.wcx-vw")) topLache(); if (!TOPM.length && !de.hasAttribute("data-wcs-tt")) return; de.removeAttribute("data-wcs-tt"); siteHost("wcx-tt").remove(); siteHost("wcx-xv").remove(); for (const a of ["tp", "tb", "lb", "nb", "ti", "th"]) for (const x of document.querySelectorAll(`[data-wcs-${a}]`)) x.removeAttribute("data-wcs-" + a); for (const x of TOPM) for (const v of ["--wcs-tt", "--wcs-rc", "--wcs-hl", "--wcs-hr"]) x.style.removeProperty(v); TOPM = []; }
   function topScan() {
     if (UI.off || innerWidth >= 500) return topOff();
     const Z = WCS && siteZone(), k = Z ? Z[0] : ""; if (k === "echange") return topEchange(Z[1]);
@@ -2799,7 +2830,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* action de page (data-wcs-ac) : le vrai bouton du site, fixe en bas côté pouce. Rien ne l'entoure de fixe (barre du bas, fenêtre) ; si la page ne s'y prête pas, il reste à sa place */
   let ACT = null;
-  function actOff() { if (!ACT) return; ACT.removeAttribute("data-wcs-ac"); document.documentElement.removeAttribute("data-wcs-ac"); document.documentElement.style.removeProperty("--wcs-ab"); ACT = null; if (!DOCK) dockUnfix(); }
+  function actOff() { if (!ACT) return; ACT.removeAttribute("data-wcs-ac"); document.documentElement.removeAttribute("data-wcs-ac"); document.documentElement.style.removeProperty("--wcs-ab"); ACT = null; if (!DOCK && !TOPF) dockUnfix(); }
   function actScan() {
     const de = document.documentElement, m = !UI.off && innerWidth < 500 && WCSP === "trades" && !siteZone() && de.hasAttribute("data-wcs-tt") && document.querySelector("main"), b = m && [...m.querySelectorAll("button,a")].find(x => !x.closest(".wcx-in,.card-frame,[data-wcs-tb]") && /^\+?\s*(Échanger|Proposer un échange)$/.test(topTxt(x))), S = b && topScroll(b.parentNode); if (!S) return actOff();
     if (ACT && ACT !== b) actOff(); dockFix(S, b); if (!de.hasAttribute("data-wcs-fx")) return actOff();
@@ -2897,9 +2928,15 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
      PRS = notre bloc ; UI.psite = les quatre stats choisies ; PRSO = bloc touché (choix ouvert). La couleur est celle du thème de profil du joueur (--color-accent, posée par le site). */
   const PSITE = ["v", "p", "d", "f"], PSL = { v: "W estimés", p: "paquets", d: "par jour", f: "favoris", u: "uniques", x: "doublons", t: "étiquettes", c: "cartes", w: "wikibidous", rL: "légendaires", rUR: "ultra rares", rSR: "super rares", rR: "rares" };
   let PRSO = null, PRSD = null; const profSlots = () => Array.isArray(UI.psite) && UI.psite.length === 4 ? UI.psite : PSITE;
-  function profMarks(m, h1, set) {
-    const P = h1.parentNode, B = [...P.children].find(x => x !== h1 && !x.classList.contains("wcx-in") && x.classList.contains("card-frame") && x.querySelector('button[title="Modifier la photo de profil"],h1')); if (!B) return;
-    set(P, "prof"); set(B, "ban"); for (const x of P.children) if (!x.classList.contains("wcx-in") && x !== h1 && x !== B) set(x, x.querySelector('a[href*="/collection"],a[href*="/friends"],a[href*="/amis"]') && !x.querySelector("h3") ? "liens" : "vit");
+  function profMarks(m, h1, set) { // la bannière est reconnue à « Modifier la photo » ou « Personnaliser », où qu'elle soit (0.58) : la page réelle n'est pas rangée comme supposé en 0.53
+    const tx = x => x.textContent.replace(/\s+/g, " ").trim(), O = [...m.querySelectorAll("button,a")].filter(x => !x.closest(".wcx-in")), ph = O.find(x => /Modifier la photo de profil/.test(x.title + (x.getAttribute("aria-label") || ""))), pe = O.find(x => /^Personnaliser$/.test(tx(x)) || /^Personnaliser/.test(x.getAttribute("aria-label") || "")), r = ph || pe; if (!r) return;
+    let P = h1.parentNode; while (P !== m && !P.contains(r)) P = P.parentNode; if (!P.contains(r)) return; const de = x => { let e = x; while (e.parentNode !== P) e = e.parentNode; return e; }, B = de(r), T = de(h1); if (B === T) return;
+    set(P, "prof"); set(B, "ban"); if (pe && B.contains(pe)) set(pe, "per"); if (ph) set(ph, "photo");
+    const G = [...B.querySelectorAll("span,a,div")].filter(x => /×\s*\d+$/.test(tx(x)) && x.style.borderColor); if (G.length > 1 && G.every(x => x.parentNode === G[0].parentNode)) set(G[0].parentNode, "etqs");
+    for (const x of P.children) if (!x.classList.contains("wcx-in") && x !== B && x !== T) {
+      const L = [...x.querySelectorAll("a")], q = a => /\/collection/.test(a.getAttribute("href") || "") ? "lcol" : /\/(friends|amis)/.test(a.getAttribute("href") || "") ? "lami" : ""; if (x.querySelector("h3") || !L.some(q)) { set(x, "vit"); continue; }
+      set(x, "liens"); if (L.length === 2 && L.every(q) && L.every(a => a.parentNode === x)) L.forEach(a => set(a, q(a)));
+    }
   }
   function profScan(full) {
     const P = WCSP === "profile" && document.querySelector('[data-wcs-t="prof"]'); if (!P) return profOff(); if (full) PRSD = WCSix = null; if (!WCSix) WCSix = siteIndex();
@@ -3241,7 +3278,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   /* ---------- page Échanges (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
      data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
-  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["profile", /^\/profile\/?$/, "Mon Profil"], ["settings", /^\/settings\/?$/, ""]];
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["profile", /^\/profile(\/[^/]+)?\/?$/, "Mon Profil"], ["settings", /^\/settings\/?$/, ""]];
   let WCSP = "";
   function pageMarks(k, m, h1) {
     const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
@@ -3796,7 +3833,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   const CSS = `
   /* 9 couleurs, pas une de plus : --w-or doré (accent) · --w-fond fond de l'interface et des panneaux ouverts · --w-panneau blocs · --w-bouton boutons · --w-trait bordures · --w-texte texte · --w-doux texte secondaire et légendes · --w-rouge alerte, suppression · --w-vert succès.
      Teintes calculées, jamais choisies à la main : --w-or-14 (fond) et --w-or-35 (bord), idem rouge et vert. Hors palette : raretés, finitions, étiquettes et thèmes du joueur, bleu des favoris, contour multicolore du bouton Étiquettes, blanc sur image et messages. --w-los losange, --w-logo ◈. --w-t : LA petite taille de texte (11 px depuis la 0.52, 10 en 0.51 ; une seule valeur à changer). Champs de saisie à part. --cible-toucher : taille minimum d'une zone de toucher (0.56), même nom que dans le design system. */
-  #wcx,html[data-wcs],html[data-wcs-fi],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-t:11px;--cible-toucher:44px;--w-verre-plein:color-mix(in srgb,var(--w-fond) 97%,transparent);--w-verre:color-mix(in srgb,var(--w-fond) 86%,transparent);--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:'WikiUI Titre',Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-recy:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9.5L10 5.2a2.3 2.3 0 0 1 4 0l1.2 2'/%3E%3Cpath d='M16.8 5.6l-1.6 1.6-2.2-.6'/%3E%3Cpath d='M18.3 12.5l2.1 3.7a2.3 2.3 0 0 1-2 3.4h-2.6'/%3E%3Cpath d='M17.3 21.2l-1.5-1.6.6-2.2'/%3E%3Cpath d='M9 19.6H5.6a2.3 2.3 0 0 1-2-3.4l1.4-2.4'/%3E%3Cpath d='M3.5 13.4l2.2-.3 1.1 2'/%3E%3C/svg%3E");--w-croix:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E");--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
+  #wcx,html[data-wcs],html[data-wcs-fi],html[data-wcs-or],html[data-wcs-p]{--w-or:#F5B544;--w-fond:#111316;--w-panneau:#1C1F24;--w-bouton:#22262C;--w-trait:#2E333A;--w-texte:#F2EFE8;--w-doux:#A8A39A;--w-rouge:#FF8A8E;--w-vert:#7BD88F;--w-or-14:color-mix(in srgb,var(--w-or) 14%,var(--w-panneau));--w-or-35:color-mix(in srgb,var(--w-or) 35%,var(--w-panneau));--w-rouge-14:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau));--w-rouge-35:color-mix(in srgb,var(--w-rouge) 35%,var(--w-panneau));--w-vert-14:color-mix(in srgb,var(--w-vert) 14%,var(--w-panneau));--w-t:11px;--cible-toucher:44px;--w-verre-plein:color-mix(in srgb,var(--w-fond) 97%,transparent);--w-verre:color-mix(in srgb,var(--w-fond) 86%,transparent);--w-r-bloc:18px;--w-r-btn:12px;--w-r-bande:12px;--w-r-act:18px;--w-ombre:0 6px 22px rgba(0,0,0,.6);--w-ec:10px;--w-ec-pil:6px;--w-ec-bar:8px;--w-mg:12px;--w-mg-pan:14px;--w-r-pil:99px;--w-r-rond:50%;--w-f-texte:Inter,system-ui,-apple-system,sans-serif;--w-f-titre:'WikiUI Titre',Inter,sans-serif;--w-f-num:ui-monospace,monospace;--w-recy:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.2 3.7a8.5 8.5 0 0 0 0 16.6'/%3E%3Cpath d='M7 21.5l3.2-1.2-1.7-2.9'/%3E%3Cpath d='M13.8 20.3a8.5 8.5 0 0 0 0-16.6'/%3E%3Cpath d='M17 2.5l-3.2 1.2 1.7 2.9'/%3E%3C/svg%3E");--w-tpage:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='6' height='6' rx='1'/%3E%3Crect x='14' y='4' width='6' height='6' rx='1'/%3E%3Crect x='4' y='14' width='6' height='6' rx='1'/%3E%3Cpath d='M14 17l2.5 2.5L21 15'/%3E%3C/svg%3E");--w-livre:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10 5 7 4.5 3 4.5v13c4 0 7 .5 9 2 2-1.5 5-2 9-2v-13c-4 0-7 .5-9 2z'/%3E%3Cpath d='M12 6.5v13'/%3E%3C/svg%3E");--w-amis:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20a6.5 6.5 0 0 1 13 0'/%3E%3Cpath d='M16 4.8a3.5 3.5 0 0 1 0 6.4'/%3E%3Cpath d='M18.2 14.2a6.5 6.5 0 0 1 3.3 5.8'/%3E%3C/svg%3E");--w-croix:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E");--w-los:polygon(50% 0,100% 50%,50% 100%,0 50%);--w-logo:polygon(evenodd,50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 12%,88% 50%,50% 88%,12% 50%,50% 12%,50% 28%,72% 50%,50% 72%,28% 50%,50% 28%,50% 0)}
   #wcx{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font:14px/1.35 Inter,system-ui,-apple-system,sans-serif;color:var(--w-texte);-webkit-text-size-adjust:100%}
   #wcx *{box-sizing:border-box}
   #wcx .fab{pointer-events:auto;position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top));border:0;border-radius:var(--w-r-pil);background:color-mix(in srgb,var(--w-fond) 92%,transparent);color:var(--w-or);font:700 var(--w-t) Inter,system-ui,sans-serif;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--w-or) 33%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -4018,7 +4055,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .sheet h4 i{display:inline-flex;vertical-align:-2px;margin-right:6px;color:var(--w-or)}
   #wcx .dens{display:flex;gap:4px}
   #wcx .dens button{border:0;background:none;color:var(--w-doux);padding:6px 8px;border-radius:var(--w-r-btn);line-height:0}
-  #wcx .dens button.on{color:var(--w-or);background:var(--w-or-14);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  #wcx .dens button.on{color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   #wcx .chip.rc{border-color:var(--rc);border-width:1.5px}
   #wcx .row.rl{flex-wrap:nowrap;gap:5px}
   #wcx .row.rl .chip{flex:1;min-width:0;padding-left:0;padding-right:0;justify-content:center;text-align:center}
@@ -4059,7 +4096,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   /* vignettes : pas d'animation ni de flou (défilement fluide sur iPhone) */
   #wcx .cd.mini,#wcx .cd.mini .sh,#wcx .cd.mini::after,#wcx .cd.mini::before{animation:none}
   #wcx .chip{flex:none;border:1px solid var(--w-trait);background:var(--w-panneau);border-radius:var(--w-r-pil);padding:7px 12px;font-size:var(--w-t);font-weight:600;white-space:nowrap}
-  #wcx .chip.on{background:var(--w-or-14);color:var(--w-or);border-color:var(--w-or)}
+  #wcx .chip.on{color:var(--w-or);border-color:var(--w-or)}
   #wcx .chip.add{border-style:dashed}
   #wcx .chip.tagc{border-color:var(--c);font-size:var(--w-t);padding:4px 9px;font-weight:600}
   #wcx .chip.tagc small{opacity:.6}
@@ -4160,8 +4197,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .tabs{flex:none;display:flex;gap:2px;border-bottom:1px solid var(--w-trait);overflow-x:auto;scrollbar-width:none;padding:0 8px}
   #wcx .tabs::-webkit-scrollbar{display:none}
   #wcx .tabs button{flex:1;border:0;background:none;color:var(--w-doux);font-weight:600;font-size:var(--w-t);padding:10px 8px;border-bottom:2px solid transparent;white-space:nowrap}
-  #wcx .tabs button[aria-pressed=true]{position:relative;color:var(--w-or)}
-  #wcx .tabs button[aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:0;width:8px;height:8px;margin-left:-4px;background:var(--w-or);clip-path:var(--w-los)}
+  #wcx .tabs button[aria-pressed=true]{color:var(--w-or);background:var(--w-bouton);border-radius:var(--w-r-btn) var(--w-r-btn) 0 0}
   #wcx .ced .ctabs{padding:0;margin-bottom:8px}
   #wcx .ced .ctabs button{padding:10px 4px}
   #wcx .ced .ctabs button.dv{color:var(--w-doux);background:color-mix(in srgb,var(--w-texte) 3%,transparent)}
@@ -4194,7 +4230,9 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .shead small{color:var(--w-doux);font-size:var(--w-t)}
   #wcx .sbody{flex:1;min-height:0;overflow-y:auto;padding:0 14px 12px;-webkit-overflow-scrolling:touch}
   #wcx .sfoot{flex-wrap:wrap;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:var(--w-ec-bar);padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--w-trait);background:var(--w-fond)}
-  #wcx .btn.vrev{flex:none;display:flex;align-items:center;gap:5px;height:32px;padding:0 10px;align-self:center;font-size:var(--w-t);white-space:nowrap}
+  #wcx .btn:has(>svg:only-child):not(.vrev){min-width:var(--cible-toucher);min-height:var(--cible-toucher);display:inline-grid;place-items:center}
+  #wcx .btn.danger>svg{width:20px;height:20px;margin-right:6px;vertical-align:-4px}
+  #wcx .btn.vrev{flex:none;display:flex;align-items:center;justify-content:center;min-width:36px;gap:5px;height:32px;padding:0 10px;align-self:center;font-size:var(--w-t);white-space:nowrap}
   #wcx .vchip.mod{position:relative;overflow:visible}
   #wcx .vchip.mod::after{content:"";position:absolute;right:1px;top:-1px;width:9px;height:9px;border-radius:var(--w-r-rond);background:var(--w-or);box-shadow:0 0 0 2px var(--w-fond)}
   #wcx .pager.gp{margin:4px 0 14px}
@@ -4273,6 +4311,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .cd .im.zo::before,#wcx .cd.fit-contain .im::before{content:"";position:absolute;inset:-20%;background:var(--bg) center/cover;filter:blur(14px) saturate(1.15);opacity:.9}
   #wcx .cd.fit-contain .im img{inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
   #wcx .cd.an-top .im img{object-position:50% 0}
+  #wcx .cd.fit-auto .im img{object-position:50% 8%}
+  #wcx .cd.fit-auto:not(.i-full) .im.tr{background:#E9E6DF}
+  #wcx .cd.fit-auto:not(.i-full) .im.tr.cl{background:#2A2D33}
+  #wcx .cd.fit-auto:not(.i-full) .im.tr img{box-sizing:border-box;inset:0;width:100%;height:100%;padding:7%;object-fit:contain;object-position:50% 50%}
   #wcx .cd.an-bottom .im img{object-position:50% 100%}
   #wcx .cd .nm,#wcx .cd .ca,#wcx .cd .tg,#wcx .cd .sb{flex:none;margin-top:0;position:relative}
   #wcx .cd .sb{gap:var(--g,.35em)}
@@ -4330,6 +4372,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pchoose small{display:block;margin-bottom:6px;color:var(--w-doux);font-size:var(--w-t);text-transform:uppercase;letter-spacing:.06em}
   #wcx .pchoose .row{gap:var(--w-ec-pil)}
   #wcx .pchoose .chip{padding:5px 10px;font-size:var(--w-t)}
+  #wcx .sfoot .vsv:not(:disabled){color:var(--w-or)} /* changements pas encore enregistrés */
   #wcx .sfoot .vsv:disabled{opacity:.35}
   #wcx .sfoot .ic{background:var(--w-bouton);font-size:20px}
   #wcx .sfoot .svn{order:-1;margin:0;color:var(--w-or);flex:1 1 100%}
@@ -4373,7 +4416,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .ib.rcy:disabled{opacity:.3}
   #wcx .ib.pw{background:var(--w-bouton);color:var(--w-or)} /* action : neutre, icône dorée ; le contour doré est réservé aux choix actifs */
   #wcx .ib.star{background:var(--w-bouton);color:var(--w-texte)}
-  #wcx .ib.star.on{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  #wcx .ib.star.on{color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   #wcx .ib.tgb{background:var(--w-panneau);color:var(--w-texte);border:1.5px solid transparent;background:linear-gradient(var(--w-panneau),var(--w-panneau)) padding-box,linear-gradient(135deg,var(--w-rouge),var(--w-or),var(--w-vert),#6FB7FF,#C49BFF) border-box}
   #wcx .ib.tgb svg{width:22px;height:22px}
   #wcx .ib.pnext{flex:2.2;background:var(--w-or);color:var(--w-fond);font:700 14px Inter,sans-serif}
@@ -4750,12 +4793,12 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs] [data-wcs-el="recap+"]{background:none;border:0;padding-top:0}
   html[data-wcs] [data-wcs-el=tabs]{gap:var(--w-ec-bar);padding:0 12px 10px;border:0}
   html[data-wcs] [data-wcs-el=tabs]>button{height:34px;padding:0 12px;border:0;border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-doux);font-size:var(--w-t);font-weight:600}
-  html[data-wcs] [data-wcs-el=tabs]>button[class*=border-b-2]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  html[data-wcs] [data-wcs-el=tabs]>button[class*=border-b-2]{background:var(--w-panneau);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   html[data-wcs] [data-wcs-el=filters]{justify-content:flex-start}
   html[data-wcs] [data-wcs-el=filters]>div:first-of-type{margin-left:auto}
   html[data-wcs] [data-wcs-el=filters] button:not([role=option]){height:32px;padding:0 12px;border-radius:var(--w-r-pil);font-weight:600}
   html[data-wcs] [data-wcs-el=filters]>button{border-style:dashed;border-color:var(--w-or);color:var(--w-or)}
-  html[data-wcs] [data-wcs-el=filters] button:has([aria-label="Retirer le filtre"]){background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
+  html[data-wcs] [data-wcs-el=filters] button:has([aria-label="Retirer le filtre"]){background:var(--w-panneau);border-color:var(--w-or);color:var(--w-or)}
   html[data-wcs] [data-wcs-el=wb]{border-radius:var(--w-r-bloc);background:var(--w-panneau);border-color:var(--w-trait)}
   html[data-wcs] [data-wcs-el=wb] button{border-radius:var(--w-r-btn)}
   html[data-wcs] [data-wcs-el=body]>div{padding-left:12px;padding-right:12px}
@@ -4771,7 +4814,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-p] [data-wcs-t=sub]{display:none}
   html[data-wcs-p] [data-wcs-t=tabs]{gap:var(--w-ec-bar);border:0}
   html[data-wcs-p] [data-wcs-t^=tab]:is(button){flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:var(--w-ec-pil);height:36px;padding:0 8px;border:0;border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-doux);font-size:var(--w-t);font-weight:600;white-space:nowrap}
-  html[data-wcs-p] [data-wcs-t^=tab]:is(button)[class*=border-b-2]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  html[data-wcs-p] [data-wcs-t^=tab]:is(button)[class*=border-b-2]{background:var(--w-panneau);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   /* onglets des échanges : reçues (vers le bas), envoyées (vers le haut), historique (horloge) */
   html[data-wcs-p=trades] [data-wcs-t^=tab]:is(button)::before{content:"";flex:none;width:15px;height:15px;background:currentColor;-webkit-mask:var(--ti) center/contain no-repeat;mask:var(--ti) center/contain no-repeat}
   html[data-wcs-p=trades] [data-wcs-t=tab0]{--ti:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%272.2%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 15v5h16v-5%27/%3E%3C/svg%3E")}
@@ -4882,7 +4925,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=x]{border-radius:var(--w-r-btn);background:var(--w-rouge-14);color:var(--w-rouge)}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]{gap:var(--w-ec-pil);padding:0;border:0;background:none}
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>button{height:30px;padding:0 11px;border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-doux);font-size:var(--w-t);font-weight:600}
-  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>[aria-selected=true]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-f=tabs]>[aria-selected=true]{background:var(--w-panneau);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   html[data-wcs-fi] [data-wcs-f=cadre]:not([aria-selected=true]),html[data-wcs-fi] [data-wcs-f=panel] section[aria-label="Cadre de la carte"]{display:none} /* cadres du site masqués ; déjà ouvert quand on rallume WikiUI : l'onglet reste, on en sort */
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]{--fw:288px;flex:none;width:var(--fw);height:calc(var(--fw)*1.4)} /* hauteur écrite : avec aspect-ratio, Safari donne 0 à une case dont tout le contenu est en position absolue */
   html[data-wcs-fi] [data-wcs-f=panel] [data-wcs-card]:hover{transform:none}
@@ -4937,7 +4980,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-dk]:not([data-wcs-bo]) [data-wcs-ls]{display:none}
     html[data-wcs-dk][data-wcs] [data-wcs-ls]>li{flex:none;max-width:100%;margin:0;padding:0}
     html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option]{width:auto;max-width:100%;min-height:34px;padding:5px 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-pil);background:var(--w-bouton);color:var(--w-texte);font-size:var(--w-t);font-weight:600}
-    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option][aria-selected=true]{background:var(--w-or-14);border-color:var(--w-or);color:var(--w-or)}
+    html[data-wcs-dk][data-wcs] [data-wcs-ls] [role=option][aria-selected=true]{background:var(--w-bouton);border-color:var(--w-or);color:var(--w-or)}
     /* barre fixe à l'écran : elle ne suit ni le glissement de la page ni le rebond (dockFix) */
     html[data-wcs-fx] [data-wcs-nt]{transform:none!important;will-change:auto!important;animation:none}
     html[data-wcs-fx] [data-wcs-nt=pull]{position:relative;top:var(--wcs-pull,0px);transition:var(--wcs-pullt,none)!important}
@@ -4966,7 +5009,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-pg][data-wcs-dk=""][data-wcs] [data-wcs-d=dock][data-wcs-d]{justify-content:flex-end}
     html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) [data-wcs-d=dock] [data-wcs-d=q][data-wcs-d]{flex:none;width:var(--cible-toucher)}
     html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) [data-wcs-d=dock][data-wcs-d] :is(input[data-wcs-d=q],[data-wcs-d=q]>input){padding:0;border-color:transparent;border-radius:var(--w-r-btn);background:var(--w-bouton) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23F2EFE8%27 stroke-width=%272%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M20 20l-4-4%27/%3E%3C/svg%3E") center/20px no-repeat;color:transparent;text-indent:60px;cursor:pointer}
-    html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q])[data-wcs-qa] [data-wcs-d=dock][data-wcs-d] :is(input[data-wcs-d=q],[data-wcs-d=q]>input){background:var(--w-or-14) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23F5B544%27 stroke-width=%272%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M20 20l-4-4%27/%3E%3C/svg%3E") center/20px no-repeat;box-shadow:inset 0 0 0 1.5px var(--w-or)}
+    html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q])[data-wcs-qa] [data-wcs-d=dock][data-wcs-d] :is(input[data-wcs-d=q],[data-wcs-d=q]>input){background:var(--w-bouton) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23F5B544%27 stroke-width=%272%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M20 20l-4-4%27/%3E%3C/svg%3E") center/20px no-repeat;box-shadow:inset 0 0 0 1.5px var(--w-or)}
     html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) [data-wcs-d=dock][data-wcs-d] [data-wcs-d=q]::placeholder,html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) [data-wcs-d=dock][data-wcs-d] [data-wcs-d=q] ::placeholder{color:transparent}
     html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) [data-wcs-d=dock] [data-wcs-d=q]>:not(input),html[data-wcs-pg][data-wcs-dk=""][data-wcs]:not([data-wcs-q]) main [data-wcs-d=dock] [data-wcs-d=go][data-wcs-d]{display:none}
     html[data-wcs-ow][data-wcs-dk=""][data-wcs] [data-wcs-d=dock] [data-wcs-d=opt][data-wcs-d]{display:none} /* Collection : nos filtres, dans le panneau */
@@ -4977,6 +5020,10 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-en][data-wcs-dk][data-wcs=collection] [data-wcs-el=titre]>h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
     html[data-wcs] [data-wcs-d=page]>.wcx-vw,html[data-wcs-tt] [data-wcs-tp]>.wcx-tt{order:-2;position:sticky;top:0;z-index:30;margin:calc(-1*var(--wcs-ht,72px)) var(--wcs-hr,-16px) 0 var(--wcs-hl,-16px);padding-top:var(--wcs-hp,48px);background:var(--w-verre-plein);box-shadow:var(--w-ombre)}
     html[data-wcs] [data-wcs-d=page]>.wcx-vw::before,html[data-wcs-tt] [data-wcs-tp]>.wcx-tt::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:60vh;background:var(--w-fond)} /* page tirée vers le bas : le bloc continue au-dessus */
+    /* fixé à l'écran (13-entete.js, topFixe) : le contenu passe dessous, la page tirée descend sans lui */
+    html[data-wcs-tf] [data-wcs-tq]>#wcx.wcx-in.wcx-in:is(.wcx-tt,.wcx-vw){position:fixed;inset:var(--wcs-f0,0px) var(--wcs-f2,0px) auto var(--wcs-f1,0px);margin:0}
+    html[data-wcs-tf] [data-wcs-tq][data-wcs-tq]::before{content:"";order:-2;flex:none;display:block;height:calc(var(--wcs-fh,120px) - var(--wcs-ht,72px))}
+    html[data-wcs-tf][data-wcs-tt] [data-wcs-tq]>[data-wcs-tb][data-wcs-tb][data-wcs-tb][data-wcs-tb]{position:fixed;top:calc(var(--wcs-f0,0px) + var(--wcs-fh,120px) - var(--cible-toucher));left:var(--wcs-f1,0px);right:var(--wcs-f2,0px);margin:0}
     html[data-wcs-en][data-wcs] [data-wcs-el=grid]{margin-top:4px}
     html[data-wcs-wg] [data-wcs-gf]{display:none}
   }
@@ -5018,8 +5065,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   #wcx .pflo .chip.li{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}
   #wcx .pflo .chip.li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #wcx .pflo .chip.li svg{flex:none;width:16px;height:16px;transform:rotate(180deg)}
-  #wcx .pflo .chip.non{border-color:var(--w-rouge);background:var(--w-rouge-14);color:var(--w-rouge)}
-  #wcx .sheet .row.rl.ex .chip.on{border-color:var(--w-rouge);background:var(--w-rouge-14);color:var(--w-rouge);text-decoration:line-through}
+  #wcx .pflo .chip.non{border-color:var(--w-rouge);color:var(--w-rouge)}
+  #wcx .sheet .row.rl.ex .chip.on{border-color:var(--w-rouge);color:var(--w-rouge);text-decoration:line-through}
   #wcx .pflo .sfoot{flex-wrap:nowrap;padding:10px 12px 12px;background:none}
   #wcx .pflo .sfoot .btn{flex:1;min-width:0;height:var(--cible-toucher);padding:0 8px;white-space:nowrap}
   #wcx .pflo .sfoot .ic{width:var(--cible-toucher);height:var(--cible-toucher);flex:none}
@@ -5039,7 +5086,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   html[data-wcs-dk] #wcx.wcx-dk.lefty{justify-content:flex-start}
   html[data-wcs-dk] #wcx.wcx-dk .ic,html[data-wcs-dk] #wcx.wcx-dk .ic *{pointer-events:auto}
   #wcx.wcx-dk .ic{width:var(--cible-toucher);height:var(--cible-toucher);background:var(--w-bouton);color:var(--w-texte)}
-  #wcx.wcx-dk .ic.on{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+  #wcx.wcx-dk .ic.on{color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
   #wcx .wrl{display:flex;flex-direction:column;gap:var(--w-ec-bar);margin:8px 0 12px}
   #wcx .wrl>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
   #wcx .wrl span{display:flex;flex-direction:column;min-width:0}
@@ -5139,7 +5186,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   @media (max-width:499px){
     /* numéro de page touché : « Aller à » est ouvert, le même bouton mène à une page précise */
     html[data-wcs-al][data-wcs-fx][data-wcs] main [data-wcs-np]::after{content:"Page…"}
-    html[data-wcs-al][data-wcs-fx][data-wcs] main [data-wcs-np]{border-radius:var(--w-r-btn);background:var(--w-or-14);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+    html[data-wcs-al][data-wcs-fx][data-wcs] main [data-wcs-np]{border-radius:var(--w-r-btn);box-shadow:inset 0 0 0 1.5px var(--w-or)}
     html[data-wcs-al][data-wcs-fx][data-wcs] main [data-wcs-np]::after{color:var(--w-or)}
     /* filtres du site : un panneau à part, 6 px au-dessus de la barre (::before = le panneau, ::after = la barre) */
     html[data-wcs-dk=""][data-wcs][data-wcs-bo] [data-wcs-d=dock][data-wcs-d],html[data-wcs-sa][data-wcs-sb][data-wcs] [data-wcs-s=bar][data-wcs-s][data-wcs-s]{align-items:flex-end}
@@ -5150,7 +5197,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-pg][data-wcs-bo][data-wcs-dk][data-wcs] #wcx.wcx-dk{margin-top:14px}
     html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]>[data-wcs-d=opt]:first-of-type{padding-top:4px}
     /* sélection : la barre du site prend la place de la nôtre */
-    html[data-wcs-sm] main [data-wcs-d=sel][data-wcs-d][data-wcs-d]{background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
+    html[data-wcs-sm] main [data-wcs-d=sel][data-wcs-d][data-wcs-d]{background:var(--w-bouton);color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
     html[data-wcs-sb][data-wcs] :is([data-wcs-d=dock],[data-wcs-pp=bas]){visibility:hidden}
     html[data-wcs-sb][data-wcs] [data-wcs-s=bar][data-wcs-s]{position:fixed;inset:auto 12px var(--wcs-sb,76px);z-index:45;display:flex;flex-flow:row wrap;align-items:center;gap:var(--w-ec-bar);box-sizing:border-box;width:auto;max-width:none;min-height:60px;margin:0;padding:7px 59px 7px 13px;transform:none;translate:none;animation:wcxfade .16s ease;border:1px solid transparent;border-radius:var(--w-r-bloc);background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-size:0}
     html[data-wcs-sb][data-wcs-g][data-wcs] [data-wcs-s=bar][data-wcs-s]{flex-direction:row-reverse;padding:7px 13px 7px 59px}
@@ -5162,7 +5209,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-sb][data-wcs] [data-wcs-s=bar] button[data-wcs-s=page][data-wcs-on]{color:var(--w-or);box-shadow:inset 0 0 0 1.5px var(--w-or)}
     html[data-wcs-sb][data-wcs]:not([data-wcs-sa]) [data-wcs-s=bar] button[data-wcs-s=page]{font-size:0;gap:0}
     html[data-wcs-sb]:not([data-wcs-sa]) [data-wcs-s=bar] button[data-wcs-s=page]>*{display:none}
-    html[data-wcs-sb]:not([data-wcs-sa]) [data-wcs-s=bar] button[data-wcs-s=page]::after{content:"Page";font-size:14px}
+    html[data-wcs-sb]:not([data-wcs-sa]) [data-wcs-s=bar] button[data-wcs-s=page]::after{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--w-tpage) center/contain no-repeat;mask:var(--w-tpage) center/contain no-repeat}
     html[data-wcs-sb]:not([data-wcs-sa]) [data-wcs-s=bar] button:is([data-wcs-s=act],[data-wcs-s=fav],[data-wcs-s=dz])[data-wcs-s]{display:none}
     html[data-wcs-sb][data-wcs-sa][data-wcs] [data-wcs-s=bar] button[data-wcs-s]{order:1;flex:1 1 40%;min-width:0;padding:0 8px;line-height:1.15;white-space:normal}
     html[data-wcs-sb][data-wcs-sa][data-wcs] [data-wcs-s=bar] button[data-wcs-s=fav]{order:2}
@@ -5220,7 +5267,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-tt] [data-wcs-tb][data-wcs-tb][data-wcs-tb][data-wcs-tb]{order:-1;position:sticky;top:var(--wcs-tt,80px);z-index:31;box-sizing:border-box;display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:var(--w-ec-pil);height:var(--cible-toucher);margin:calc(var(--cible-toucher)*-1) var(--wcs-hr,-16px) 0 var(--wcs-hl,-16px);padding:2px 16px 10px;border:0;overflow-x:auto;scrollbar-width:none;background:none}
     html[data-wcs-tt] [data-wcs-tb]::-webkit-scrollbar{display:none}
     html[data-wcs-tt] [data-wcs-tb][data-wcs-tb][data-wcs-tb]>button{flex:none;display:flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 12px;border:1px solid var(--w-trait);border-radius:var(--w-r-pil);background:var(--w-panneau);color:var(--w-texte);font-size:var(--w-t);font-weight:600;white-space:nowrap}
-    html[data-wcs-tt] [data-wcs-tb][data-wcs-tb][data-wcs-tb]>button[class*=border-b-2]{border-color:var(--w-or);background:var(--w-or-14);color:var(--w-or);box-shadow:inset 0 0 0 .5px var(--w-or)}
+    html[data-wcs-tt] [data-wcs-tb][data-wcs-tb][data-wcs-tb]>button[class*=border-b-2]{border-color:var(--w-or);background:var(--w-panneau);color:var(--w-or);box-shadow:inset 0 0 0 .5px var(--w-or)}
     html[data-wcs-tt][data-wcs=marche] [data-wcs-tb][data-wcs-tb][data-wcs-tb]>button{flex:1 0 auto;gap:0;padding:0 4px} /* 4 px au moins : la place libre est partagée entre les onglets */
     html[data-wcs-tt][data-wcs=marche] [data-wcs-tb][data-wcs-tb][data-wcs-tb][data-wcs-tb]{gap:5px}
     html[data-wcs-tt] [data-wcs-tb][data-wcs-tb][data-wcs-tb]>button[data-wcs-lb]{font-size:0}
@@ -5240,7 +5287,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs-tt=e] [data-wcs-el="recap+"]{position:relative;z-index:49;background:var(--w-fond)}
     html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=tabs]{position:relative;z-index:51;display:flex;gap:0;box-sizing:border-box;width:fit-content;height:32px;margin:calc(-43px - var(--wcs-rc,0px)) 16px calc(11px + var(--wcs-rc,0px)) auto;padding:2px;border-radius:var(--w-r-pil);background:var(--w-fond);box-shadow:inset 0 0 0 1px var(--w-trait)}
     html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=tabs]>button{flex:none;display:flex;align-items:center;gap:0;height:28px;padding:0 12px;background:none;color:var(--w-texte);font-size:0}
-    html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=tabs]>button[class*=border-b-2]{background:var(--w-or-14);color:var(--w-or)}
+    html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=tabs]>button[class*=border-b-2]{background:none;color:var(--w-or)}
     html[data-wcs-tt=e] [data-wcs-el=tabs]>[data-wcs-lb]::before{content:attr(data-wcs-lb);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--w-t)/14px Inter,sans-serif}
     html[data-wcs-tt=e] [data-wcs-el=tabs]>[data-wcs-nb]::after{content:attr(data-wcs-nb);margin-left:5px;font:500 var(--w-t)/14px Inter,sans-serif;color:var(--w-doux)}
     html[data-wcs-tt=e] [data-wcs-el=tabs]>[class*=border-b-2]::after{color:inherit}
@@ -5274,10 +5321,25 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     /* Profil du site */
     html[data-wcs-tt][data-wcs-p=profile] [data-wcs-tp][data-wcs-tp][data-wcs-tp]>:not(.wcx-tt){margin-top:12px;margin-bottom:0}
     html[data-wcs-p=profile] [data-wcs-t=ban]{order:1}
-    html[data-wcs-p=profile] #wcx.wcx-ps{order:2}
-    html[data-wcs-p=profile] [data-wcs-t=vit]{order:3}
-    html[data-wcs-p=profile] [data-wcs-t=liens]{order:4}
+    html[data-wcs-p=profile] #wcx.wcx-ps.wcx-in.wcx-in{display:contents}
+    html[data-wcs-p=profile] #wcx.wcx-ps :is(.pq,.pqc){order:2;flex:none;margin-top:12px}
+    html[data-wcs-p=profile] #wcx.wcx-ps .plien{order:4;flex:none}
+    html[data-wcs-p=profile] [data-wcs-t=per][data-wcs-t]{display:grid;place-items:center;width:36px;height:36px;min-width:0;padding:0;border:0;border-radius:var(--w-r-rond);background:color-mix(in srgb,var(--w-bouton) 88%,transparent);color:var(--w-texte);font-size:0;gap:0}
+    html[data-wcs-p=profile] [data-wcs-t=per] svg{width:18px;height:18px;margin:0}
+    html[data-wcs-p=profile] [data-wcs-t=per]>:not(svg):not(:has(svg)){display:none}
+    html[data-wcs-p=profile] [data-wcs-t=etqs][data-wcs-t]{gap:5px}
+    html[data-wcs-p=profile] [data-wcs-t=etqs][data-wcs-t]>*{padding:2px 7px;font-size:var(--w-t);line-height:16px}
+    html[data-wcs-p=profile] [data-wcs-t=liens]:has(>[data-wcs-t=lcol]){display:grid;grid-template-columns:1fr 1fr;gap:var(--w-ec-bar)}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>:is([data-wcs-t=lcol],[data-wcs-t=lami])[data-wcs-t]{display:flex;align-items:center;justify-content:center;gap:8px;min-height:var(--cible-toucher);margin:0;padding:0;border:0;background:var(--w-bouton);color:var(--w-texte);font-size:0;text-decoration:none}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>:is([data-wcs-t=lcol],[data-wcs-t=lami])>*{display:none}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>:is([data-wcs-t=lcol],[data-wcs-t=lami])::before{content:"";width:20px;height:20px;background:var(--w-or);-webkit-mask:var(--w-livre) center/contain no-repeat;mask:var(--w-livre) center/contain no-repeat}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>[data-wcs-t=lami]::before{-webkit-mask-image:var(--w-amis);mask-image:var(--w-amis)}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>[data-wcs-t=lcol]::after{content:"Collection";font:700 15px Inter,sans-serif}
+    html[data-wcs-p=profile] [data-wcs-t=liens]>[data-wcs-t=lami]::after{content:"Amis";font:700 15px Inter,sans-serif}
+    html[data-wcs-p=profile] [data-wcs-t=vit]{order:5}
+    html[data-wcs-p=profile] [data-wcs-t=liens]{order:3}
   }
+  html[data-wcs-p=profile] [data-wcs-t=ban]>:only-child{margin:0;border:0;border-radius:inherit}
   html[data-wcs-p=profile] [data-wcs-t=ban]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
   html[data-wcs-p=profile] [data-wcs-t=vit]{border:1px solid var(--w-trait);border-radius:var(--w-r-bloc);background:var(--w-panneau)}
   html[data-wcs-p=profile] [data-wcs-t=vit] h3:not([data-wcs-card] *){font-family:var(--w-f-titre);color:var(--color-accent,var(--w-or))}

@@ -244,7 +244,7 @@
   }
   /* ---------- page Échanges (0.42) : mise en forme seule, indépendante des fenêtres ouvertes par-dessus ----------
      data-wcs-p sur <html> = page ; data-wcs-t = rôle d'un élément reconnu ; data-wcs-rr = rareté d'une carte citée. Rien n'est déplacé dans la page. */
-  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["profile", /^\/profile\/?$/, "Mon Profil"], ["settings", /^\/settings\/?$/, ""]];
+  const SITEPG = [["trades", /^\/trades\/?$/, "Échanges"], ["profile", /^\/profile(\/[^/]+)?\/?$/, "Mon Profil"], ["settings", /^\/settings\/?$/, ""]];
   let WCSP = "";
   function pageMarks(k, m, h1) {
     const M = new Map(), set = (el, v) => { if (el && !M.has(el)) M.set(el, v); }, txt = x => x.textContent.trim();
