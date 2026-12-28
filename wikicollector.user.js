@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WikiUI — surcouche WikiMasters
 // @namespace    https://albi-reg.github.io/WikiCollector/
-// @version      0.58.0
+// @version      0.58.1
 // @description  Collection personnalisable, vues enregistrables, fiche carte tactile et prix moyens mémorisés pour WikiMasters. Ne joue jamais à ta place.
 // @match        https://www.wiki-masters.com/*
 // @match        https://wiki-masters.com/*
@@ -1629,7 +1629,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis ⋯.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.58.0";
+  const APPV = "0.58.1";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -2578,7 +2578,7 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   let PULL = null; const PULLO = new MutationObserver(() => dockPull());
   function dockPull() {
     if (!PULL) return; const t = (PULL.style.transform.match(/translate(?:Y|3d)?\(([^)]*)\)/) || [])[1] || "0", y = parseFloat(/,/.test(t) ? t.split(",")[1] : t) || 0, tr = (PULL.style.transition.match(/^(?:transform|all)\s+(.+)$/) || [])[1];
-    const a = y ? y + "px" : "0px", b = tr ? "top " + tr : "none"; if (PULL.style.getPropertyValue("--wcs-pull") !== a) PULL.style.setProperty("--wcs-pull", a); if (PULL.style.getPropertyValue("--wcs-pullt") !== b) PULL.style.setProperty("--wcs-pullt", b);
+    const a = y ? y + "px" : "0px", b = tr ? "top " + tr : "none"; if (PULL.style.getPropertyValue("--wcs-pull") !== a) PULL.style.setProperty("--wcs-pull", a); if (PULL.style.getPropertyValue("--wcs-pullt") !== b) PULL.style.setProperty("--wcs-pullt", b); jokCale();
   }
   function dockUnfix() { PULLO.disconnect(); if (PULL) { PULL.style.removeProperty("--wcs-pull"); PULL.style.removeProperty("--wcs-pullt"); } PULL = null; document.documentElement.removeAttribute("data-wcs-fx"); for (const x of document.querySelectorAll("[data-wcs-nt]")) x.removeAttribute("data-wcs-nt"); }
   function dockFix(S, D) {
@@ -2791,9 +2791,32 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
   function topFixe(V, P, S) {
     const de = document.documentElement; if (TOPF && TOPF !== P) topLache(); dockFix(S, V); if (!de.hasAttribute("data-wcs-fx")) return topLache();
     const sr = S.getBoundingClientRect(); TOPF = P; topAttr(P, "data-wcs-tq", ""); topAttr(de, "data-wcs-tf", "");
-    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px");
+    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px"); jokSuit(); jokCale();
   }
-  function topLache() { const de = document.documentElement; if (!TOPF) return; TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
+  /* 0.58.1 : indicateur « tirer pour actualiser » du site (carte joker). Il part du haut de la zone qui défile, donc par-dessus l'en-tête : on le descend sous le bloc (CSS, propriété translate, qui s'ajoute au transform du site).
+     Structure jamais vue : reconnu à sa place (voisin d'un parent de la page, centré, en haut, une image, ni bouton ni titre). data-wcs-jk = 1 page tirée, 0 au repos (caché). Pas reconnu = laissé tel quel */
+  let JOK = null; const JOKO = new MutationObserver(() => { if (!TOPF) return; if (!PULL) for (let e = TOPF; e && e !== document.body; e = e.parentElement) if (/translate/.test(e.style.transform)) { topScan(); break; } jokCale(); });
+  let JOKC = null; // blocs observés
+  function jokCherche() {
+    const c = topScroll(TOPF) || TOPF, R = c.getBoundingClientRect(), y0 = Math.max(0, R.top);
+    for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) for (const x of e.children) {
+      if (x.contains(TOPF) || x === root || /^(HEADER|NAV|SCRIPT|STYLE)$/.test(x.tagName) || x.classList.contains("wcx-in") || x.closest("#wcx")) continue;
+      if (!x.matches("img,svg") && !x.querySelector("img,svg") || x.querySelector("button,a,input,h1,h2,h3,.wcx-in") || x.textContent.trim().length > 24) continue;
+      const g = getComputedStyle(x), r = x.getBoundingClientRect(); if (!/absolute|fixed/.test(g.position) && !x.style.transform && !x.style.height && !x.style.opacity) continue;
+      if (r.width && r.height <= 160 && Math.abs(r.left + r.width / 2 - R.left - R.width / 2) < 40 && r.top > y0 - 130 && r.top < y0 + 130) return x;
+    }
+    return null;
+  }
+  function jokCale() {
+    if (!TOPF) return; const t = !!PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) > 0;
+    if (JOK && !JOK.isConnected) JOK = null; if (!JOK) JOK = jokCherche(); if (JOK) topAttr(JOK, "data-wcs-jk", t ? "1" : "0");
+  }
+  function jokSuit() { // le site peut n'ajouter l'indicateur qu'au moment du geste
+    const L = []; for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) L.push(e); if (JOKC && JOKC.length === L.length && L.every((e, i) => e === JOKC[i])) return;
+    JOKO.disconnect(); for (const e of L) JOKO.observe(e, { childList: true, attributes: true, attributeFilter: ["style"] }); JOKC = L;
+  }
+  function jokOff() { JOKO.disconnect(); JOKC = null; if (JOK) JOK.removeAttribute("data-wcs-jk"); JOK = null; }
+  function topLache() { const de = document.documentElement; if (!TOPF) return; jokOff(); TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {
     topFixe(V, P, S); const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - Math.max(0, sr.top) + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;
@@ -5022,6 +5045,8 @@ ${sel} .rb{display:${z.rarb === false ? "none!important" : "inline-flex"}}
     html[data-wcs] [data-wcs-d=page]>.wcx-vw::before,html[data-wcs-tt] [data-wcs-tp]>.wcx-tt::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:60vh;background:var(--w-fond)} /* page tirée vers le bas : le bloc continue au-dessus */
     /* fixé à l'écran (13-entete.js, topFixe) : le contenu passe dessous, la page tirée descend sans lui */
     html[data-wcs-tf] [data-wcs-tq]>#wcx.wcx-in.wcx-in:is(.wcx-tt,.wcx-vw){position:fixed;inset:var(--wcs-f0,0px) var(--wcs-f2,0px) auto var(--wcs-f1,0px);margin:0}
+    html[data-wcs-tf] [data-wcs-jk][data-wcs-jk][data-wcs-jk]{z-index:29!important;translate:0 var(--wcs-fh,120px)} /* carte « joker » du site : sort de sous l'en-tête */
+    html[data-wcs-tf] [data-wcs-jk="0"]{visibility:hidden}
     html[data-wcs-tf] [data-wcs-tq][data-wcs-tq]::before{content:"";order:-2;flex:none;display:block;height:calc(var(--wcs-fh,120px) - var(--wcs-ht,72px))}
     html[data-wcs-tf][data-wcs-tt] [data-wcs-tq]>[data-wcs-tb][data-wcs-tb][data-wcs-tb][data-wcs-tb]{position:fixed;top:calc(var(--wcs-f0,0px) + var(--wcs-fh,120px) - var(--cible-toucher));left:var(--wcs-f1,0px);right:var(--wcs-f2,0px);margin:0}
     html[data-wcs-en][data-wcs] [data-wcs-el=grid]{margin-top:4px}

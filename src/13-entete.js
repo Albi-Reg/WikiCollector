@@ -14,9 +14,32 @@
   function topFixe(V, P, S) {
     const de = document.documentElement; if (TOPF && TOPF !== P) topLache(); dockFix(S, V); if (!de.hasAttribute("data-wcs-fx")) return topLache();
     const sr = S.getBoundingClientRect(); TOPF = P; topAttr(P, "data-wcs-tq", ""); topAttr(de, "data-wcs-tf", "");
-    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px");
+    topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px"); jokSuit(); jokCale();
   }
-  function topLache() { const de = document.documentElement; if (!TOPF) return; TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
+  /* 0.58.1 : indicateur « tirer pour actualiser » du site (carte joker). Il part du haut de la zone qui défile, donc par-dessus l'en-tête : on le descend sous le bloc (CSS, propriété translate, qui s'ajoute au transform du site).
+     Structure jamais vue : reconnu à sa place (voisin d'un parent de la page, centré, en haut, une image, ni bouton ni titre). data-wcs-jk = 1 page tirée, 0 au repos (caché). Pas reconnu = laissé tel quel */
+  let JOK = null; const JOKO = new MutationObserver(() => { if (!TOPF) return; if (!PULL) for (let e = TOPF; e && e !== document.body; e = e.parentElement) if (/translate/.test(e.style.transform)) { topScan(); break; } jokCale(); });
+  let JOKC = null; // blocs observés
+  function jokCherche() {
+    const c = topScroll(TOPF) || TOPF, R = c.getBoundingClientRect(), y0 = Math.max(0, R.top);
+    for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) for (const x of e.children) {
+      if (x.contains(TOPF) || x === root || /^(HEADER|NAV|SCRIPT|STYLE)$/.test(x.tagName) || x.classList.contains("wcx-in") || x.closest("#wcx")) continue;
+      if (!x.matches("img,svg") && !x.querySelector("img,svg") || x.querySelector("button,a,input,h1,h2,h3,.wcx-in") || x.textContent.trim().length > 24) continue;
+      const g = getComputedStyle(x), r = x.getBoundingClientRect(); if (!/absolute|fixed/.test(g.position) && !x.style.transform && !x.style.height && !x.style.opacity) continue;
+      if (r.width && r.height <= 160 && Math.abs(r.left + r.width / 2 - R.left - R.width / 2) < 40 && r.top > y0 - 130 && r.top < y0 + 130) return x;
+    }
+    return null;
+  }
+  function jokCale() {
+    if (!TOPF) return; const t = !!PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) > 0;
+    if (JOK && !JOK.isConnected) JOK = null; if (!JOK) JOK = jokCherche(); if (JOK) topAttr(JOK, "data-wcs-jk", t ? "1" : "0");
+  }
+  function jokSuit() { // le site peut n'ajouter l'indicateur qu'au moment du geste
+    const L = []; for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) L.push(e); if (JOKC && JOKC.length === L.length && L.every((e, i) => e === JOKC[i])) return;
+    JOKO.disconnect(); for (const e of L) JOKO.observe(e, { childList: true, attributes: true, attributeFilter: ["style"] }); JOKC = L;
+  }
+  function jokOff() { JOKO.disconnect(); JOKC = null; if (JOK) JOK.removeAttribute("data-wcs-jk"); JOK = null; }
+  function topLache() { const de = document.documentElement; if (!TOPF) return; jokOff(); TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {
     topFixe(V, P, S); const fb = root.querySelector(".fabs"), sr = S.getBoundingClientRect(), pr = P.getBoundingClientRect(), cp = getComputedStyle(P), y = Math.round(pr.top + (parseFloat(cp.paddingTop) || 0) - sr.top + S.scrollTop), h = fb ? Math.round(fb.getBoundingClientRect().bottom - Math.max(0, sr.top) + 8) : 44; if (PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) || y < 0) return;

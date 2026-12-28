@@ -18,7 +18,7 @@
   let PULL = null; const PULLO = new MutationObserver(() => dockPull());
   function dockPull() {
     if (!PULL) return; const t = (PULL.style.transform.match(/translate(?:Y|3d)?\(([^)]*)\)/) || [])[1] || "0", y = parseFloat(/,/.test(t) ? t.split(",")[1] : t) || 0, tr = (PULL.style.transition.match(/^(?:transform|all)\s+(.+)$/) || [])[1];
-    const a = y ? y + "px" : "0px", b = tr ? "top " + tr : "none"; if (PULL.style.getPropertyValue("--wcs-pull") !== a) PULL.style.setProperty("--wcs-pull", a); if (PULL.style.getPropertyValue("--wcs-pullt") !== b) PULL.style.setProperty("--wcs-pullt", b);
+    const a = y ? y + "px" : "0px", b = tr ? "top " + tr : "none"; if (PULL.style.getPropertyValue("--wcs-pull") !== a) PULL.style.setProperty("--wcs-pull", a); if (PULL.style.getPropertyValue("--wcs-pullt") !== b) PULL.style.setProperty("--wcs-pullt", b); jokCale();
   }
   function dockUnfix() { PULLO.disconnect(); if (PULL) { PULL.style.removeProperty("--wcs-pull"); PULL.style.removeProperty("--wcs-pullt"); } PULL = null; document.documentElement.removeAttribute("data-wcs-fx"); for (const x of document.querySelectorAll("[data-wcs-nt]")) x.removeAttribute("data-wcs-nt"); }
   function dockFix(S, D) {
