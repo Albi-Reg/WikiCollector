@@ -8,8 +8,7 @@
   /* élément à nous posé dans une page du site, avec les mêmes écouteurs que #wcx ; ses gestes ne remontent pas au site */
   const SITEH = [];
   function siteHost(cls) {
-    let h = SITEH.find(x => x._c === cls); if (h) return h; h = document.createElement("div"); h._c = cls; for (const [n, f, o] of HOSTL) h.addEventListener(n, f, o);
-    for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) h.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); SITEH.push(h); return h;
+    let h = SITEH.find(x => x._c === cls); if (h) return h; h = hote(); h._c = cls; SITEH.push(h); return h;
   }
   let BARH = null, DOCK = null; // DOCK : { S : zone qui défile, D : bloc, bar : barre de sélection du site, y0 }
   const dockOpen = on => { document.documentElement.toggleAttribute("data-wcs-bo", !!on); if (DOCK) { DOCK.y0 = DOCK.S.scrollTop; dockBtn(); dockCale(); dockListe(); } };
@@ -39,7 +38,7 @@
   let DCOL = null;
   function dockCols(k) {
     if (k === "collection") { if (DCOL) DCOL.remove(); return; }
-    if (!DCOL) { DCOL = document.createElement("div"); for (const [n, f, o] of HOSTL) DCOL.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) DCOL.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    if (!DCOL) DCOL = hote();
     const n = siteCols(k), h = `<span>Cartes par ligne</span><div class="dens">${[1, 2, 3, 4].map(c => `<button class="${n === c ? "on" : ""}" data-a="sitecols" data-v="${c}" aria-label="${c} par ligne" aria-pressed="${n === c}">${IC.dens(c)}</button>`).join("")}</div>`;
     if (DCOL.className !== "wcx-in wcx-dc") DCOL.className = "wcx-in wcx-dc"; if (DCOL._h !== h) { DCOL._h = h; DCOL.innerHTML = h; } if (DCOL.parentNode !== DOCK.D) DOCK.D.appendChild(DCOL);
   }
@@ -94,7 +93,7 @@
     for (const x of document.querySelectorAll("[data-wcs-d]")) if (!M.has(x)) x.removeAttribute("data-wcs-d");
     for (const [x, v] of M) if (x.getAttribute("data-wcs-d") !== v) x.setAttribute("data-wcs-d", v);
     const de = document.documentElement; if (!de.hasAttribute("data-wcs-dk")) de.setAttribute("data-wcs-dk", "");
-    if (!BARH) { BARH = document.createElement("div"); for (const [n, f, o] of HOSTL) BARH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) BARH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    if (!BARH) BARH = hote();
     if (DOCK && DOCK.S !== S) { for (const v of ["--wcs-db", "--wcs-dh"]) DOCK.S.style.removeProperty(v); de.removeAttribute("data-wcs-bo"); }
     DOCK = { S, D, P, bar: k === "echange" || document.documentElement.matches("[data-wcs-sb],[data-wcs-fx][data-wcs-sm]") ? null : document.querySelector('[data-wcs-el="selbar"]'), pan: k === "echange", y0: DOCK && DOCK.S === S ? DOCK.y0 : S.scrollTop };
     if (k === "echange") dockUnfix(); else dockFix(S, D); dockPages(z); dockCols(k);
@@ -113,7 +112,7 @@
     for (const e of bar.querySelectorAll("*")) if (!M.has(e) && !e.closest(".wcx-in") && M.has(e.parentNode) && !B.includes(e.parentNode)) M.set(e, "txt");
     for (const x of document.querySelectorAll("[data-wcs-s]")) if (!M.has(x)) x.removeAttribute("data-wcs-s"); for (const [x, v] of M) if (x.getAttribute("data-wcs-s") !== v) x.setAttribute("data-wcs-s", v);
     if (!de.hasAttribute("data-wcs-sb")) { de.setAttribute("data-wcs-sb", ""); dockOpen(false); alSet(false); de.removeAttribute("data-wcs-q"); DOCK.bar = null; dockCale(); }
-    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>${wvReste(n)}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
+    const hid = [...document.querySelectorAll("[data-wcs-gf]")].filter(x => x.querySelector(':scope>[class*="ring-4"]')).length, h = siteHost("wcx-sa"), n = +N[1].replace(/\D/g, ""), o = de.hasAttribute("data-wcs-sa"), t = `<i class="br"></i><span class="sn"><b>${nf(n)}</b> ${hid ? `dont ${nf(hid)} repliée${hid > 1 ? "s" : ""}` : `choisie${n > 1 ? "s" : ""}`}</span><button class="btn" data-a="siteacts" aria-expanded="${o}">Actions</button>${wvReste(n)}${n && WCS && WCS.k === "collection" ? `<button class="btn ghost vt fp" data-a="wvq">₩ Ajouter à la file de prix</button>` : ""}`; h.className = "wcx-in wcx-sa"; if (h._h !== t) { h._h = t; h.innerHTML = t; } if (h.parentNode !== bar) bar.appendChild(h);
     const y = DOCK.D.getBoundingClientRect().bottom, v = parseFloat(de.style.getPropertyValue("--wcs-sb")) || 0, d = Math.round(bar.getBoundingClientRect().bottom - y); if (Math.abs(d) > 1) de.style.setProperty("--wcs-sb", v + d + "px"); // même place que notre barre
   }
   function selOff(on) { const de = document.documentElement; if (!on) for (const a of ["sm", "su"]) de.removeAttribute("data-wcs-" + a); if (!de.hasAttribute("data-wcs-sb")) return; for (const a of ["sb", "sa"]) de.removeAttribute("data-wcs-" + a); siteHost("wcx-sa").remove(); for (const x of document.querySelectorAll("[data-wcs-s]")) x.removeAttribute("data-wcs-s"); }

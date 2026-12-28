@@ -1,6 +1,11 @@
 
   /* ---------- montage ---------- */
-  const HOSTL = [];
+  const HOSTL = [], TOUCH = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"];
+  /* bloc à nous posé dans une page du site : mêmes écouteurs que #wcx, et ses touchers ne remontent pas au site */
+  function hote() {
+    const h = document.createElement("div"); for (const [n, f, o] of HOSTL) h.addEventListener(n, f, o);
+    for (const n of [...TOUCH, "change", "input"]) h.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); return h;
+  }
   function mount() {
     if (document.getElementById("wcx")) return;
     for (const x of document.querySelectorAll("#wcx-css,#wcx-design")) x.remove(); // remontage : sans ça, les anciens styles restent et l'emportent sur le design
@@ -10,7 +15,7 @@
     root.innerHTML = `<div class="fabs"><button class="fab" data-a="ovtoggle" aria-label="WikiUI" aria-pressed="${!UI.off}">${LOGO} WikiUI</button><span class="fabx"></span></div><div class="app"></div><div class="toast"></div>`;
     document.body.appendChild(root); siteGold();
     // ces boutons se touchent pendant qu'une fenêtre du site est ouverte : elle ne doit pas se croire touchée « à côté » et se fermer
-    for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) root.addEventListener(n, ev => { if (ev.target.closest && ev.target.closest(".fabx,.pkp")) ev.stopPropagation(); }, { passive: true });
+    for (const n of TOUCH) root.addEventListener(n, ev => { if (ev.target.closest && ev.target.closest(".fabx,.pkp")) ev.stopPropagation(); }, { passive: true });
     fabX();
     /* on() : écoute #wcx, et aussi nos barres posées dans la fiche du site (HOSTL, repris par ficheBarre) */
     HOSTL.length = 0; const on = (n, f, o) => { root.addEventListener(n, f, o); HOSTL.push([n, f, o]); };

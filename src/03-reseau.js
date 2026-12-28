@@ -13,11 +13,20 @@
     for (const [k, v] of Object.entries(o)) if (typeof v === "number" && /avg|mean|moy/i.test(k)) return v;
     return null;
   }
+  /* détail par semaine pour le graphique du commerce déplié (0.55) : lu dans la même réponse que le prix, gardé pour les 80 dernières cartes.
+     HIST[carte|rareté] = { at, w : [moyenne ou null, ventes, plus bas, plus haut, début de semaine] }. Noms des champs min / max supposés : absents, le graphique montre seulement la moyenne et le volume */
+  let HIST = load("pxh", {});
+  const champ = (o, L, re) => { if (!o) return null; for (const k of L) if (typeof o[k] === "number") return o[k]; for (const [k, v] of Object.entries(o)) if (typeof v === "number" && re.test(k)) return v; return null; };
+  function histGarde(cid, rar, weeks) {
+    if (!weeks.length) return; const w = weeks.slice(-13).map(x => { const n = champ(x, ["count", "sales", "n", "volume"], /count|sales|volume/i), a = n === 0 ? null : pickAvg(x), v = a == null; return [v ? null : Math.round(a), n || 0, v ? null : champ(x, ["min", "min_price", "low", "lowest"], /(^|_)(min|low)/i), v ? null : champ(x, ["max", "max_price", "high", "highest"], /(^|_)(max|high)/i), Date.parse(x && (x.start || x.week || x.week_start || x.date) || "") || 0]; });
+    if (!w.some(x => x[0] != null)) return; HIST[cid + "|" + rar] = { at: Date.now(), w }; const ks = Object.keys(HIST); if (ks.length > 80) for (const k of ks.sort((a, b) => HIST[a].at - HIST[b].at).slice(0, ks.length - 80)) delete HIST[k]; store("pxh", HIST);
+  }
+  const histLu = (cid, r) => HIST[cid + "|" + r] || null;
   function absorbPrice(cardId, json) {
     const by = json && json.by_rarity; if (!by) return;
     const rec = PRICES[cardId] || {};
     for (const [rar, d] of Object.entries(by)) {
-      const weeks = (d && d.weekly) || [];
+      const weeks = (d && d.weekly) || []; try { histGarde(cardId, rar, weeks); } catch (_) {}
       // dernière semaine avec un prix (le site affiche la moyenne de la dernière semaine avec des ventes)
       for (let i = weeks.length - 1; i >= 0; i--) {
         const w = weeks[i], a = (w && (w.count === 0 || w.sales === 0)) ? null : pickAvg(w);
@@ -101,6 +110,7 @@
     for (const part of chunks(ids, 100)) await rest("DELETE", `user_card_tags?tag_id=eq.${tagId}&user_card_id=in.(${part.join(",")})`);
     ids.forEach(id => { const e = DB[id]; if (e) e.tags = (e.tags || []).filter(t => t.id !== tagId); }); saveCards();
   }
+  const recOui = e => confirm(`Recycler cette carte ?\n\n${e.card.wikipedia_title}\n(${RN[rarOf(e)]}, ${e.count || 1} exemplaire${(e.count || 1) > 1 ? "s" : ""})\n\nC'est irréversible.`);
   async function recycle(ids) {
     const r = await nativeFetch("/api/user-cards/bulk-discard", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card_ids: ids }) });
     const j = await r.json().catch(() => ({}));

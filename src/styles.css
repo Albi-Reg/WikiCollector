@@ -1477,10 +1477,7 @@
     #wcx .app.solo .sheet.pflo{left:auto;right:var(--wcs-px,24px);top:var(--wcs-py,120px);bottom:auto;width:374px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--wcs-py,120px) - 16px);margin:0;transform:none}
   }
   /* ---------- 0.54 : page d'une enchère, barre de retour, texte entier ---------- */
-  #wcx .cd .ccr{flex:none;margin-top:-.1em;font-size:.45em;line-height:1.2;color:var(--soft);text-align:center;white-space:nowrap;overflow:hidden}
-  #wcx .cd .ccr a{color:inherit;text-decoration:underline;pointer-events:auto}
-  #wcx .cd.i-full .ccr{position:relative;z-index:1;color:#ffffffcc}
-  #wcx .pkc.pkk svg{width:16px;height:16px;display:block;margin:auto}
+  #wcx .pkc:is(.pkk,.pkx) svg{width:16px;height:16px;display:block;margin:auto}
   #wcx .facts .mkb{color:var(--w-or)}
   #wcx .facts .ib:is(.mkb,.wsb){background:var(--w-bouton)}
   /* barre de retour */
@@ -1501,13 +1498,12 @@
   html[data-wcs-nv=e] [data-wcs-ep=back][data-wcs-nb][data-wcs-nb]{position:fixed;inset:auto;left:var(--nx);top:var(--ny);width:var(--nw);height:var(--nh);margin:0;padding:0;opacity:0;z-index:61}
   @media (max-width:767px){
     html[data-wcs-nv=f] [data-wcs-f=panel][data-wcs-f]{grid-template-rows:repeat(7,auto) minmax(88px,1fr)}
-    html[data-wcs-nv=f] [data-wcs-f=panel][data-wcs-f]>[data-wcs-f=x][data-wcs-f]{width:calc(100vw - 184px);height:44px;margin:0;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(var(--nvx,0px));transition:none;opacity:0}
+    html[data-wcs-nv=f] [data-wcs-f=panel][data-wcs-f]>[data-wcs-f=x][data-wcs-f]{width:var(--nvw,calc(100vw - 184px));height:44px;margin:0;padding:0;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(var(--nvx,0px));transition:none;opacity:0}
   }
   /* page d'une enchère */
   html[data-wcs-ec] [data-wcs-f=vu],html[data-wcs-ec] [data-wcs-ep=wiki]{display:none}
   html[data-wcs-ec] [data-wcs-ep=h1]{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
   html[data-wcs-ec] [data-wcs-ep=vend]{color:var(--w-doux);font-size:13px;text-align:center}
-  html[data-wcs-ec] [data-wcs-ep=sig]{color:var(--w-doux);font-size:var(--w-t)}
   html[data-wcs-ec] :is([data-wcs-ep=info],[data-wcs-ep=mise]){background:var(--w-panneau);border-color:var(--w-trait);border-radius:var(--w-r-bloc)}
   html[data-wcs-ec] [data-wcs-ep=mise] :is(input,button){min-height:44px;border-radius:var(--w-r-btn)}
   html[data-wcs-ec] [data-wcs-ep=page] .wcx-fi{flex:none;min-width:0;width:100%}
@@ -1521,6 +1517,47 @@
     html[data-wcs-ec] [data-wcs-ep=page]{gap:12px}
     html[data-wcs-nv=e] [data-wcs-ep=page]::after{content:"";display:block;flex:none;height:72px}
   }
+  /* ---------- 0.55 : écran « carte » commun, commerce déplié ---------- */
+  #wcx .pkcol [hidden]{display:none}
+  #wcx .pkcol[data-fix]{overflow:hidden;-webkit-mask:none;mask:none}
+  #wcx .pkb.star{color:var(--w-or)}
+  #wcx .pkb.rcy{color:var(--w-rouge);background:color-mix(in srgb,var(--w-rouge) 14%,var(--w-panneau))}
+  #wcx .pkb.rcy:disabled{opacity:.4}
+  #wcx.wcx-nv.solo{left:auto;padding:8px}
+  #wcx.wcx-nv.solo.lefty{left:12px;right:auto}
+  #wcx.wcx-nv.solo .nvr{flex:none;width:60px}
+  #wcx.wcx-nv.solo .nvr svg{width:24px;height:24px;color:var(--w-texte)}
+  html:is([data-wcs-fi],[data-wcs-ec]) [data-wcs-f=nul]{border:0;margin:0;padding:0;min-height:0}
+  #wcx .fcr{display:flex;align-items:center;justify-content:space-between;gap:var(--w-ec-bar);min-height:32px;margin-top:8px;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx .fcr .fsg{display:flex;align-items:center;gap:5px;min-height:32px;white-space:nowrap}
+  #wcx .fcr .fsg svg{width:14px;height:14px}
+  #wcx .fcr .fcc{margin-left:auto;text-align:right}
+  #wcx .fcr a{color:inherit;text-decoration:underline}
+  #wcx .fcom{flex:none;margin-top:10px;padding:0 12px 12px;border-radius:var(--w-r-bloc);background:var(--w-panneau)}
+  #wcx .fcom .fct{display:flex;justify-content:space-between;align-items:flex-end;width:100%;min-height:44px;padding:10px 0 8px;border:0;background:none;color:var(--w-texte);text-align:left}
+  #wcx .fcom small{display:block;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx .fcom .fct b{font:700 20px var(--w-f-num);color:var(--w-or)}
+  #wcx .fcom .fct .r{text-align:right}
+  #wcx .fcom .sm{margin:4px 0;font-size:var(--w-t);color:var(--w-doux)}
+  #wcx .graf{display:block;width:100%;height:auto}
+  #wcx .graf .gl{stroke:var(--w-trait);stroke-width:1}
+  #wcx .graf .gt{fill:var(--w-doux);font:500 10.5px Inter,sans-serif}
+  #wcx .graf .gv{fill:var(--w-trait)}
+  #wcx .graf .gm{stroke:color-mix(in srgb,var(--w-or) 45%,var(--w-panneau));stroke-width:6;stroke-linecap:round}
+  #wcx .graf .ga{fill:none;stroke:var(--w-or);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  #wcx .graf .gp{fill:var(--w-or);stroke:var(--w-panneau);stroke-width:1.5}
+  #wcx .glg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 0 2px}
+  #wcx .glg i{display:flex;align-items:center;gap:5px;font:500 var(--w-t) Inter,sans-serif;color:var(--w-doux)}
+  #wcx .glg i::before{content:"";width:12px;height:4px;border-radius:2px;background:var(--w-or)}
+  #wcx .glg .m::before{background:color-mix(in srgb,var(--w-or) 45%,var(--w-panneau))}
+  #wcx .glg .v::before{height:9px;background:var(--w-trait)}
+  #wcx .fcv{padding-top:10px}
+  #wcx .fcv .chip{margin-top:6px}
+  #wcx .fcv ul{list-style:none;margin:2px 0 0;padding:0}
+  #wcx .fcv li{display:flex;justify-content:space-between;align-items:center;min-height:32px;border-top:1px solid var(--w-trait);font:500 13px Inter,sans-serif;color:var(--w-doux)}
+  #wcx .fcv li:first-child{border-top:0}
+  #wcx .fcv li b{font:700 15px var(--w-f-num);color:var(--w-or)}
+  #wcx .fcom .fmore>div{background:var(--w-bouton)}
   /* le flou est écrit en toutes lettres : Safari ne lit pas toujours une variable dans -webkit-backdrop-filter */
   @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
     #wcx.wcx-nv.wcx-in,#wcx:is(.wcx-vw,.wcx-tt,.wcx-al,.wcx-xv).wcx-in,#wcx .app.solo .sheet.pflo,html[data-wcs]:not([data-wcs-sb]) [data-wcs-el=selbar],html[data-wcs-dk] [data-wcs-ls],html[data-wcs-dk][data-wcs] [data-wcs-d=dock]::after,html[data-wcs-dk][data-wcs][data-wcs-bo] [data-wcs-d=dock]::before,html[data-wcs-sb] [data-wcs-s=bar]::after,html[data-wcs-sa][data-wcs-sb] [data-wcs-s=bar]::before,html[data-wcs-tt=e] [data-wcs-el=panel]>[data-wcs-el=head]::before{background:var(--w-verre);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}

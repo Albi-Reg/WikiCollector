@@ -17,7 +17,7 @@
   let UI = load("ui", { view: "tous", open: false });
   /* 0.51.1 : Ma collection (écran de WikiUI) ne s'ouvre plus que par un appui long sur le bouton Collection du site, et ne revient au rechargement que dans cet onglet, tant qu'on ne l'a pas fermée. Sans ce repère, un panneau ouvert pendant un rechargement la rouvrait à la place de la page. */
   try { if (sessionStorage.getItem("wcx:coll") !== "1") UI.open = false; } catch (e) { UI.open = false; }
-  delete UI.colsite;
+  delete UI.colsite; delete UI.fea; // 0.55 : l'enchère suit la barre d'action de la fiche
   /* Interface développeur (appui long sur ⚙). Mettre à false au lancement officiel : tout ce qui en dépend disparaît. */
   const DEV = true;
   let PAGE = {}, SELALL = false;

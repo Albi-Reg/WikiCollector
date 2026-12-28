@@ -1,21 +1,6 @@
   /* ---------- rendu ---------- */
   const nf = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
   const ago = t => { if (!t) return ""; const d = (Date.now() - t) / 864e5; return d < 1 ? "aujourd'hui" : d < 2 ? "hier" : `il y a ${Math.floor(d)} j`; };
-  const THEMES = [
-    ["sport", "⚽", "#3FA36B", /football|joueu|cycliste|athl|sport|club|championnat|coupe du|ballon|tennis|rugby|handball|basket|boxe|karat|judo|aïkido|olymp|équipe d/],
-    ["cine", "🎬", "#C2547A", /film|série|feuilleton|réalisat|acteur|actrice|cinéma|télévis|animat(eur|rice) de|émission|documentaire|dessin animé|anime|manga/],
-    ["musique", "🎵", "#9B5DE5", /groupe de|chanteu|musici|album|chanson|compositeu|rock|rap|jazz|opéra|orchestre|disque|single|rappeu|dj /],
-    ["lieu", "📍", "#2E86AB", /commune|ville|village|départe|région|pays|province|île|rivière|fleuve|montagne|lac|quartier|capitale|arrondissement|canton|château|église|cathédrale|monument|gare|aéroport|rue |place |pont |parc |musée|stade/],
-    ["nature", "🌿", "#5B8C2A", /espèce|genre d|plante|animal|oiseau|insecte|araign|poisson|mammif|reptile|arbre|champignon|fleur|bactérie|virus|famille d/],
-    ["science", "🔬", "#3A7CA5", /mathémat|physi|chimi|astronom|molécul|composé|théorème|maladie|médic|biolog|astéroïde|galaxie|étoile|planète|comète|gène|protéine|hormone|cancer|syndrome|unité de/],
-    ["arts", "🎨", "#D17A22", /peintre|sculpt|écrivain|roman|poète|poème|livre|littér|manuscrit|typograph|graphiste|architect|tableau|illustrat|dessinat|bande dessinée|imprim|gravure|photograph|œuvre/],
-    ["histoire", "🏛", "#8C6A4F", /guerre|bataille|homme d'état|femme d'état|politique|parti |révolution|émeutes|empire|roi |reine|président|ministre|traité|dynastie|siècle|militaire|général|massacre|attentat|loi |police/],
-    ["religion", "🕯", "#6D5BB5", /relig|dieu|divinité|philosoph|ésotér|théolog|mystique|bible|biblique|saint |sainte|prophète|culte|spiritu|mythologi|talmud|coran|bouddh|hindou/],
-    ["tech", "💻", "#4A6FA5", /logiciel|site |site internet|informati|ordinateur|internet|jeu vidéo|langage de|application|réseau|processeur|smartphone|technolog|robot|algorithme|système d'exploitation/],
-    ["orga", "🏢", "#7A7A7A", /entreprise|société|marque|organisation|association|syndicat|fondation|institution|agence|banque|compagnie|école|université|journal|magazine|chaîne de/],
-    ["cuisine", "🍽", "#C0392B", /plat |cuisine|fromage|vin |boisson|fruit|légume|recette|pâtisserie|bière|alcool|épice|sauce|cépage/],
-    ["personne", "👤", "#A08F6E", /journaliste|humoriste|homme|femme|personnalité|militant|avocat|médecin|chercheu|professeu|ingénieu|explorateu|aventuri|influenceu|youtubeu|mannequin|entrepreneu|écrivaine|né |née /]
-  ];
   /* type de carte déduit de la catégorie (illustrations, regroupement « Type ») */
   const TYPES = [
     ["Vivant", "#3E8E5B", /espece|sous-espece|genre d|famille d|animal|plante|oiseau|insecte|araign|poisson|mammif|reptile|amphibi|arbre|champignon|fleur|bacterie|virus|race d|cultivar|papillon|coleopt|serpent|lezard|requin|baleine|chien|chat |cheval|bovin|algue|mousse|fougere/, '<path d="M5 19c0-8 6-14 14-14 0 8-6 14-14 14z"/><path d="M5 19l8-8"/>'],
@@ -98,7 +83,6 @@
     if (typeOf(c)[0] === "Personne" || /^(homme|femme|personnalite|personne)\b/.test(t)) return "Personnalités";
     const w = simpCat(c.category || "").replace(/^(l'|d')/, "").split(" ").find(x => x && !/^(le|la|les|un|une|des|du|de|l'|d'|en|et|a|au|aux|sur|pour|par)$/.test(normT(x))) || ""; return w ? w.charAt(0).toUpperCase() + w.slice(1) : "∅";
   }
-  const themeOf = c => { const t = ((c.category || "") + " " + (c.wikipedia_title || "")).toLowerCase(); for (const th of THEMES) if (th[3].test(t)) return th; return null; };
   const prox = u => "/_next/image?url=" + encodeURIComponent(u) + "&w=384&q=75";
   const SWORD = '<g transform="rotate(45 12 12)"><path d="M12 1.2 13.9 4V15.6H10.1V4Z"/><path d="M7.4 15.6h9.2M12 15.6v4.4"/><circle cx="12" cy="21.4" r="1.3"/></g>';
   const IC_ATK = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + SWORD + '</svg>';
@@ -132,6 +116,7 @@
     atop: ico('<path d="M6 4h12M12 20V8M7 13l5-5 5 5"/>'), aup: ico('<path d="M12 20V5M6 11l6-6 6 6"/>'), adn: ico('<path d="M12 4v15M6 13l6 6 6-6"/>'), abot: ico('<path d="M6 20h12M12 4v12M7 11l5 5 5-5"/>'),
     tree: ico('<rect x="9" y="3" width="6" height="4.5" rx="1"/><rect x="3" y="16.5" width="6" height="4.5" rx="1"/><rect x="15" y="16.5" width="6" height="4.5" rx="1"/><path d="M12 7.5V12M6 16.5V12h12v4.5"/>'),
     booster: ico('<path d="M6 3.5h12l-1 3H7z"/><path d="M7 6.5h10v14H7z"/><path d="M6 20.5h12"/><path d="M12 10l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>'),
+    pin: ico('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), scrol: ico('<path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/>'), aback: ico('<path d="M20 12H5M11 6l-6 6 6 6"/>'), flag: ico('<path d="M5 21V4h12l-2 4 2 4H5"/>'),
     chart: ico('<path d="M4 4v16h16"/><path d="M8 14l3-4 3 3 5-6"/>'), bell: ico('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20h4"/>'),
     gavel: ico('<path d="m14 13-8.5 8.5a2.1 2.1 0 1 1-3-3L11 10M16 16l6-6M8 8l6-6M9 7l8 8M21 11l-8-8"/>'),
     book: ico('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H18v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H18v-3"/><path d="M8 7.5h6M8 11h6"/>'),
@@ -187,7 +172,7 @@
     let dl = z.desc || 0; // l'image prend la place qui reste : le résumé garde le nombre de lignes choisi
     if (!mini && dl > 3) { // grande carte : jamais au point d'écraser l'image (au moins 9 sur 21, comme sur WikiMasters)
       const nl = Math.min(z.title || 2, Math.ceil(t.length / cpl(ns))), im = z.img === "full" ? 5 : 9;
-      const pris = 2 * D.frame + 1.2 + im + nl * 1.1 * ns0 * ns + (z.tags && (e.tags || []).length ? 1.7 * z.tag + .35 : 0) + (z.sts === "off" ? 0 : 1.75 * z.stat + .35) + (e._cr ? .95 : 0) + .7;
+      const pris = 2 * D.frame + 1.2 + im + nl * 1.1 * ns0 * ns + (z.tags && (e.tags || []).length ? 1.7 * z.tag + .35 : 0) + (z.sts === "off" ? 0 : 1.75 * z.stat + .35) + .7;
       dl = Math.max(3, Math.min(dl, Math.floor((21 - pris) / (.62 * (z.dlh || 1.25)))));
     }
     return { ns: Math.round(ns * 100) / 100, dl };
@@ -205,7 +190,7 @@
       ${hi && fm === "full" && String(z.scrim || "1") !== "0" ? `<i class="scr s${z.scrim || "1"}"></i>` : ""}<div class="nm${LY.ns !== 1 ? " ns" : ""}"${LY.ns !== 1 ? ` style="font-size:${(z.nsz * LY.ns).toFixed(3)}em"` : ""}>${esc(c.wikipedia_title)}</div>
       ${LY.dl ? `<div class="ca" style="-webkit-line-clamp:${LY.dl}">${esc(c._tx || c.category || "")}</div>` : ""}
       ${tagLine(e.tags || [], mini, z.tstyle)}
-      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em></em></i>` : ""}</div>`}${e._cr ? `<div class="ccr">Texte : Wikipédia, <a href="${esc(e._cr)}" target="_blank" rel="noopener license">CC BY-SA 4.0</a></div>` : ""}
+      ${sts === "off" ? "" : `<div class="sb${sts === "num" ? " num" : ""}${fv("dia") ? " dia" : ""}"><b title="Attaque"><span${c.atk >= 10000 ? ' class="w5"' : ""}>${nf(c.atk)}</span>${sts === "num" ? "" : `<u>${IC_ATK}</u>`}</b><b title="Défense">${sts === "num" ? "" : `<u>${IC_DEF}</u>`}<span${c.def >= 10000 ? ' class="w5"' : ""}>${nf(c.def)}</span></b>${fv("dia") ? `<i class="fvd" title="Favori"><em></em></i>` : ""}</div>`}
     </div><div class="sh"></div>${fv("dia") && sts === "off" ? `<i class="fvd lo" title="Favori"><em></em></i>` : ""}
       <div class="tw"><div class="top"><span class="rb bdg bt-${r}${z.rbk ? " bk" : ""}">${r}${e.is_shiny ? '<i class="shy">✦</i>' : ""}</span>${bq !== "off" ? badgeHTML("q", c.q_score, bq, z.qbk) : ""}${bv !== "off" && !vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${p ? `<span class="pr">${nf(p.avg)} W</span>` : ""}<span class="trt">${e.count > 1 ? `<span class="nb">×${e.count}</span>` : ""}${bv !== "off" && vr ? badgeHTML("v", c.pageviews, bv, z.vbk) : ""}${fv("star") ? '<span class="st" title="Favori">★</span>' : ""}</span></div></div></div>`;
   }
@@ -303,7 +288,7 @@
   }
   const HINTS = { sync: "⟳ Synchro rapide : nouvelles cartes, favoris, étiquettes. Appui long : synchro complète (retire aussi les cartes vendues ou recyclées).", selmode: "☑ Sélection : touche les cartes à choisir, puis Actions.", sheet: "☰ Tri, regroupement, filtres et réglages de la vue.", saveview: "Crée une nouvelle vue avec les réglages actuels." };
   function hintOnce(k) { const H = UI.hints || (UI.hints = {}); if (!HINTS[k] || H[k]) return false; H[k] = 1; saveUI(); setTimeout(() => toast(HINTS[k], 4200), 60); return true; }
-  const APPV = "0.54.0";
+  const APPV = "0.55.0";
   setTimeout(() => { try { const t = sessionStorage.getItem("wcx:sell"); if (t && location.pathname.startsWith("/collection")) { sessionStorage.removeItem("wcx:sell"); const cp = sessionStorage.getItem("wcx:sellcp"); sessionStorage.removeItem("wcx:sellcp"); toast(cp ? `Titre ${mB(t)} copié : colle-le dans la recherche du site, puis ouvre sa vente.` : `Vente : ouvre ${mB(t)} dans la collection du site, puis son bouton de vente.`, 7000); } } catch (_) {} }, 2500);
   try { const vv = window.visualViewport; if (vv) { const kb = () => { const h = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); if (root) root.style.setProperty("--kb", (h > 60 ? h : 0) + "px"); }; vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb); } } catch (_) {} // clavier iOS : la barre de recherche des étiquettes reste au-dessus
   /* message en haut de l'écran, un seul à la fois ; o.wm = texte renvoyé tel quel par le serveur WikiMasters (marqué « W ») */
@@ -491,13 +476,6 @@
     return arr.sort((a, b) => (first && on ? on.has(b.id) - on.has(a.id) : 0) || cmp(a, b));
   }
   function allTagsUse() { const use = new Map(); for (const x of all()) for (const t of x.tags || []) { const u = use.get(t.id) || Object.assign({ n: 0 }, t); u.n++; use.set(t.id, u); } for (const t of TAGS) if (!use.has(t.id)) use.set(t.id, Object.assign({ n: 0 }, t)); return [...use.values()]; }
-  function tagOrderHTML() {
-    const mode = UI.tagord || "use";
-    const list = mode === "mine" ? tagOrder(allTagsUse(), null) : [];
-    return `<div class="grp"><span>Étiquettes de la fiche</span><div class="row">${[["use", "Les plus utilisées"], ["alpha", "Alphabétique"], ["mine", "Mon ordre"]].map(([k, l]) => `<button class="chip${mode === k ? " on" : ""}" data-a="tagord" data-v="${k}">${l}</button>`).join("")}</div>
-      <div class="row"><button class="chip${UI.tagfirst !== false ? " on" : ""}" data-a="tagfirst" data-v="1">Étiquettes utilisées en tête</button><button class="chip${UI.tagfirst === false ? " on" : ""}" data-a="tagfirst" data-v="0">Ordre strict</button></div>
-      ${mode === "mine" ? `<div class="tord">${list.map((t, i) => `<div><i style="--c:${esc(t.color)}"></i><span>${esc(t.name)}</span><small>${t.n}</small><button class="ic" data-a="tagmv" data-id="${t.id}" data-d="-1" ${i ? "" : "disabled"} aria-label="Monter">↑</button><button class="ic" data-a="tagmv" data-id="${t.id}" data-d="1" ${i < list.length - 1 ? "" : "disabled"} aria-label="Descendre">↓</button></div>`).join("")}</div>` : ""}</div>`;
-  }
   /* étiquettes automatiques des thèmes : posées à l'ouverture d'un paquet en passant à la carte suivante (UI.autoapply, sinon proposées), proposées dans la fiche ; un refus est mémorisé (THX) */
   let THX = load("thx", {});
   const autoOk = (e, tagId) => !THX[e.id + "|" + tagId] && !(e.tags || []).some(x => x.id === tagId);

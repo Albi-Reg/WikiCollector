@@ -33,6 +33,7 @@ Les morceaux sont recollés tels quels, dans l'ordre de leur numéro, dans une s
 | 08-sensible.js | « Contenu sensible » du site suivi par nos cartes (0.53) |
 | 13-profil-site.js | page Profil du site : blocs de stats, lien vers nos réglages, vitrines (0.53) |
 | 13-parametres.js | rubriques de WikiUI dans la page Paramètres du site (0.51) |
+| 10-commerce.js | commerce déplié : graphique des prix, dernières ventes (0.55) |
 | 13-enchere.js | page d'une enchère du site, sur la structure de la fiche (0.54) |
 | 13-fiche-nav.js | barre de retour ‹ Retour › de la fiche du site et de l'enchère, flèches sans geste simulé (0.54) |
 | 14-interactions.js | act / act0 (toutes les actions) |

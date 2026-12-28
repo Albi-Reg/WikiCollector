@@ -57,7 +57,7 @@
      Écrit pour la main droite ; la main gauche retourne tout à l'affichage. Ajouter un bouton = PKB, puis pkBtn(). */
   let PKP = null, pkT = null;
   function siteText() { let t = ""; for (const n of document.body ? document.body.children : []) if (n !== root && n.tagName !== "SCRIPT" && n.tagName !== "STYLE") t += " " + n.textContent; return t; }
-  const PKS = ["lo", "lu", "ru", "ro"], PKB = { art: "Article Wikipédia", tags: "Étiquettes", themes: "Thèmes", auto: "Étiquette automatique", price: "Prix ₩" };
+  const PKS = ["lo", "lu", "ru", "ro"], PKB = { art: "Article Wikipédia", tags: "Étiquettes", themes: "Thèmes", auto: "Étiquette automatique", price: "Prix ₩", star: "Favori", rcy: "Recycler" }; // enchères, Marché et souhaits : le site n'a pas ces boutons pendant la révélation
   /* le même panneau sert dans la fiche d'une carte du site (0.47) : PKP.fi = élément de la carte. PKP0 : paquet mis de côté pendant ce temps */
   let PKP0 = null;
   function pkFiche(id, el, ent) {
@@ -78,14 +78,15 @@
     o.cols = ["l", "r"].filter(c => (s.cols || []).includes(c)); if (!o.cols.length) o.cols = ["r"];
     return o;
   }
-  /* colonnes d'étiquettes de la fiche du site : réglées à part de celles des paquets, chacune se masque (les deux aussi) */
+  /* colonnes (0.55) : un seul réglage pour le paquet, la fiche du site et l'enchère, écrit pour la main droite. UI.fpc = colonnes affichées, UI.fpk = étiquettes ou thèmes, UI.fpx = fixe (seulement ce qui tient) */
+  const fpFix = c => !!(UI.fpx && UI.fpx[c]);
   const fpCols = () => Array.isArray(UI.fpc) ? ["l", "r"].filter(c => UI.fpc.includes(c)) : pkl().cols;
   const pkSave = s => { UI.pkl = s; saveUI(); };
   const pkFree = s => agLibres(s, PKS, PKB); // boutons encore disponibles
   const pkCard = () => PKP && (PKP.ent || DB[PKP.ids[PKP.i]]) || null; // PKP.ent : carte d'un autre joueur (page d'une enchère), absente de DB
   const carteVue = () => DB[ficheId] || (PKP && PKP.ent && PKP.ent.id === ficheId ? PKP.ent : null);
-  /* fiche : chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; carte d'un autre joueur : toujours les thèmes */
-  const fpKind = c => PKP && PKP.fi && (PKP.ent || UI.fpk && UI.fpk[c] === "themes") ? "themes" : "tags";
+  /* chaque colonne montre les étiquettes ou les thèmes (UI.fpk, écrit pour la main droite) ; carte d'un autre joueur : toujours les thèmes */
+  const fpKind = c => PKP && (PKP.ent || UI.fpk && UI.fpk[c] === "themes") ? "themes" : "tags";
   function themeCol(e) {
     const on = new Set(themesOf(e.card).map(t => t.id)), L = [...(UI.themes || [])].sort((a, b) => on.has(b.id) - on.has(a.id));
     return L.map(t => { const n = (t.name || "").trim(), em = (t.emo || "").trim(), ini = em ? "" : (n.match(/[\p{L}\p{N}]/u) || ["◆"])[0].toUpperCase(); return `<button class="ft emo${ini ? " ini" : ""}${on.has(t.id) ? " on" : ""}" style="${tcol(t.color)}" data-a="pktheme" data-id="${t.id}" title="${esc(n)}" aria-label="Thème ${esc(n)}">${esc(em || ini)}</button>`; }).join("");
@@ -114,6 +115,8 @@
   /* étiquette auto de la carte en vue : { L : étiquettes, x : exclue pour cette carte, on : déjà posée } */
   function pkProp(e) { const x = PKP.ex[e.id]; return x ? { L: x, x: true } : { L: autoTags(e), x: false }; }
   function pkBtn(b, e, at) { // at : attributs communs (place)
+    if (b === "star") return `<button class="pkb star${e.starred ? " on" : ""}" ${at} data-a="pkstar" aria-label="Favori" aria-pressed="${!!e.starred}">${e.starred ? IC.star : IC.staro}</button>`;
+    if (b === "rcy") return `<button class="pkb rcy" ${at} data-a="pkrcy" ${e.starred ? "disabled" : ""} aria-label="Recycler">${IC.recy}</button>`;
     if (b === "art") return `<a class="pkb" ${at} href="${esc(e.card.wikipedia_url)}" target="_blank" rel="noopener" aria-label="Article Wikipédia">${IC.globe}</a>`;
     if (b === "tags") return `<button class="pkb pktg" ${at} data-a="pkall" aria-label="Choisir une étiquette">${IC.tag}</button>`;
     if (b === "themes") return `<button class="pkb pktg" ${at} data-a="pkth" aria-label="Ranger la carte dans un thème">${IC.book}</button>`;
@@ -124,16 +127,16 @@
   }
   function pkHTML() {
     const e = pkCard(); if (!e) return ["", ""];
-    const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; if (fi) { for (const k of PKS) s[k] = null; s.cols = fpCols(); } // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
+    const s = pkl(), ed = !!PKED, lf = lefty(); const fi = PKP.fi, edc = ed || !!fi && !!FED; s.cols = fpCols(); if (fi) for (const k of PKS) s[k] = null; // fiche : seulement les colonnes, tous les boutons sont dans la barre d'action
     const hasAuto = PKS.some(k => s[k] === "auto"), side = c => (c === "r") !== lf ? "r" : "l"; // côté réel à l'écran
     const pp = pkProp(e), prop = pp.x ? [] : pp.L, alt = (UI.automode || "case") === "case" ? autoCands(e).filter(t => !pp.L.some(y => y.id === t.id)) : [];
     const hid = hasAuto ? new Set(pp.L.map(t => t.id)) : new Set(); // l'étiquette proposée est sur son bouton, plus dans la colonne
     const okb = fi && pp.L.length ? `<button class="pkok fok" data-a="fautook" aria-label="Valider les étiquettes automatiques">Auto</button>` : "";
     const main = s.cols.includes("r") ? "r" : "l", mix = s.cols.length > 1 && fpKind("l") !== fpKind("r"); // colonne remplie en premier ; pkSplit() envoie dans l'autre ce qui n'y tient pas
     const cols = (edc ? ["r", "l"] : s.cols).map(c => {
-      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" ${on && s.cols.length < 2 && !fi ? "disabled" : ""} aria-label="${on ? "Retirer" : "Ajouter"} la colonne d'étiquettes de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${fi && on && !PKP.ent ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}` : "";
+      const on = s.cols.includes(c), sd = side(c), tg = edc ? `<button class="pst pkc" data-w="${sd}" data-a="pkcol" data-k="${c}" aria-label="${on ? "Retirer" : "Ajouter"} la colonne de ${sd === "r" ? "droite" : "gauche"}">${on ? EYEOFF : "＋"}</button>${on && !PKP.ent ? `<button class="pst pkc pkk" data-w="${sd}" data-a="pkkind" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpKind(c) === "themes" ? "thèmes, toucher pour les étiquettes" : "étiquettes, toucher pour les thèmes"}">${fpKind(c) === "themes" ? IC.book : IC.tag}</button>` : ""}${on ? `<button class="pst pkc pkx" data-w="${sd}" data-a="pkfix" data-k="${c}" aria-label="Colonne de ${sd === "r" ? "droite" : "gauche"} : ${fpFix(c) ? "fixe, toucher pour la faire défiler" : "défile, toucher pour la fixer"}">${fpFix(c) ? IC.pin : IC.scrol}</button>` : ""}` : "";
       if (!on) return `<div class="pkbg off" data-w="${sd}"></div>${tg}`;
-      return `<div class="pkbg${edc ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main || mix ? " main" : ""}" data-w="${sd}" ${edc ? "inert" : ""}>${fpKind(c) === "themes" ? c === main || mix ? themeCol(e) : "" : c === main || mix ? okb + ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
+      return `<div class="pkbg${edc ? " ed" : ""}" data-w="${sd}"></div><div class="pkcol${c === main || mix ? " main" : ""}" data-w="${sd}" ${fpFix(c) ? "data-fix" : ""} ${edc ? "inert" : ""}>${fpKind(c) === "themes" ? c === main || mix ? themeCol(e) : "" : c === main || mix ? okb + ficheTags(e, prop, false, alt, t => !hid.has(t.id)).replace(/data-a="ftag"/g, 'data-a="pktag"') : ""}</div>${tg}`;
     }).join("");
     const cell = k => {
       const b = s[k], at = `data-k="${k}"`; if (!ed) return b ? pkBtn(b, e, at) : "";
@@ -157,13 +160,22 @@
     if (f.dataset.h !== h) { f.dataset.h = h; f.innerHTML = h; }
   }
   /* PKN étiquettes dans la première colonne, la suite passe en haut de l'autre, qui défile. Icônes de 34 px, un peu moins si la colonne est trop basse pour PKN. Refait seulement si la hauteur ou le contenu change */
-  const PKN = 10;
+  const PKN = 10, pstY = el => el.classList.contains("pkk") ? -15 : el.classList.contains("pkx") ? 29 : -59; // pastilles d'une colonne : masquer, contenu, défilement
+  const pkVoit = (c, n) => { // colonne fixe : n icônes ; une étiquette posée qui serait cachée prend la dernière place
+    const L = [...c.children], ok = x => x.classList.contains("on") || x.classList.contains("prop") || x.classList.contains("fok"), dehors = L.slice(n).filter(ok); let V = L.slice(0, n); for (const x of dehors) { const i = V.map(ok).lastIndexOf(false); if (i < 0) break; V.splice(i, 1); V.push(x); }
+    for (const x of L) x.hidden = !V.includes(x);
+  };
   function pkSplit(p) {
-    const A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A) return;
-    p.style.setProperty("--pki", Math.max(30, Math.min(34, Math.floor((A.clientHeight - 24 - (PKN - 1) * 5) / PKN))) + "px"); if (!B) return;
-    const L = [...A.children, ...B.children], k = A.clientHeight + "|" + L.length; if (A.dataset.h === k) return; A.dataset.h = k;
-    const y = B.scrollTop; A.append(...L.slice(0, PKN)); B.append(...L.slice(PKN)); B.scrollTop = y;
-    const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
+    const T = [...p.querySelectorAll(".pkcol")], A = p.querySelector(".pkcol.main"), B = p.querySelector(".pkcol:not(.main)"); if (!A) return;
+    const pi = Math.max(30, Math.min(34, Math.floor((A.clientHeight - 24 - (PKN - 1) * 5) / PKN))), tient = Math.max(1, Math.floor((A.clientHeight - 24 + 5) / (pi + 5))), fx = c => c.hasAttribute("data-fix"); p.style.setProperty("--pki", pi + "px");
+    const k = A.clientHeight + "|" + T.map(c => c.children.length + (fx(c) ? "x" : "")); if (A.dataset.h === k) return;
+    if (B) {
+      const L = [...A.children, ...B.children], y = B.scrollTop, fB = fx(B) && !fx(A), n = fB || fx(A) ? tient : PKN; // une seule des deux est fixe : elle prend les premières, l'autre défile avec la suite
+      A.append(...(fB ? L.slice(n) : L.slice(0, n))); B.append(...(fB ? L.slice(0, n) : L.slice(n))); B.scrollTop = y;
+      const g = p.querySelector(`.pkbg:not(.ed)[data-w="${B.dataset.w}"]`); if (g) g.style.visibility = B.children.length ? "" : "hidden";
+    }
+    for (const c of T) if (fx(c)) pkVoit(c, tient);
+    A.dataset.h = A.clientHeight + "|" + T.map(c => c.children.length + (fx(c) ? "x" : ""));
   }
   let PKW = load("pkw", {}); // largeur d'écran → plus grande largeur vue du bouton « Encore N cartes »
   /* Panneau accroché à la page (0.48) : PKH, ajouté dans le bloc fixe qui entoure la carte (paquet : autour de la carte qui glisse ; fiche, sur téléphone : autour de la carte).
@@ -178,7 +190,7 @@
     const w = pkHost(); let q = root.querySelector(":scope>.pkp"); if (!q) { q = document.createElement("div"); q.className = "pkp first"; root.appendChild(q); setTimeout(() => q.classList.remove("first"), 400); }
     if (!w) { if (PKH) PKH.remove(); return q; }
     if (!document.getElementById("wcx-site")) siteStyle();
-    if (!PKH) { PKH = document.createElement("div"); PKH.innerHTML = '<div class="pkp"></div>'; for (const [n, f, o] of HOSTL) PKH.addEventListener(n, f, o); for (const n of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "change", "input"]) PKH.addEventListener(n, ev => ev.stopPropagation(), { passive: true }); }
+    if (!PKH) { PKH = hote(); PKH.innerHTML = '<div class="pkp"></div>'; }
     PKH.className = "wcx-in wcx-pk" + (lefty() ? " lefty" : ""); if (PKH.parentNode !== w) w.appendChild(PKH); return PKH.firstElementChild;
   }
   /* placement : tout se mesure sur la page du site (lecture seule). Colonnes : à droite de l'écran, du haut au bas de la carte ; à gauche, dès le dessous de ◈ WikiUI ; sans couvrir un bouton du site.
@@ -221,12 +233,17 @@
         P.set(el, [l, cy - (B + G) * n - B / 2]); U[c] = n; n++;
       }
     }
+    const YY = [];
     for (const [el, [l, y]] of P) { el.style.left = Math.round(l - O.left) + "px"; el.style.top = Math.round(y - O.top) + "px"; }
     for (const c of ["l", "r"]) {
       const L = p.querySelectorAll(`[data-w="${c}"]`); if (!L.length) continue;
-      let a = c === "l" ? Math.max(50, fb + G) : top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? W0 + 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
+      let a = top, b = U[c] ? Math.min(bot, cy - (B + G) * U[c] - B / 2 - G) : Math.min(bot, cy - B / 2 - G); const x0 = c === "l" ? W0 + 5 : W - 53, x1 = x0 + 48, mid = (a + b) / 2;
       for (const q of S) if (q.left < x1 && q.right > x0 && q.bottom > a && q.top < b) { if ((q.top + q.bottom) / 2 < mid) a = Math.max(a, q.bottom + 8); else b = Math.min(b, q.top - 8); }
-      for (const el of L) { const k = el.classList.contains("pkc"); if (C) { el.style.right = "auto"; el.style.left = Math.round((c === "l" ? W0 + (k ? 14 : 5) : W - (k ? 14 : 5) - el.offsetWidth) - O.left) + "px"; } if (k) { el.style.top = Math.round((a + b) / 2 - 15 - O.top) + "px"; continue; } el.style.top = Math.round(a - O.top) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
+      if (c === "l" && a < fb + G) a = fb + G; YY.push([c, L, a, b]);
+    }
+    const a = Math.max(...YY.map(y => y[2])), b = Math.min(...YY.map(y => y[3])); // même hauteur des deux côtés : celle de la carte (Gabriel, 28/12)
+    for (const [c, L] of YY) {
+      for (const el of L) { const k = el.classList.contains("pkc"); if (C) { el.style.right = "auto"; el.style.left = Math.round((c === "l" ? W0 + (k ? 14 : 5) : W - (k ? 14 : 5) - el.offsetWidth) - O.left) + "px"; } if (k) { el.style.top = Math.round((a + b) / 2 + pstY(el) - O.top) + "px"; continue; } el.style.top = Math.round(a - O.top) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
     pkSplit(p);
   }
@@ -241,7 +258,7 @@
     const O = C ? PKH.getBoundingClientRect() : { left: 0, top: 0 }, a = C ? r.top - O.top : Math.max(r.top, 50), b = C ? a + r.height : r.bottom; // les deux colonnes sont identiques : toute la hauteur de la carte
     for (const c of ["l", "r"]) for (const el of p.querySelectorAll(`[data-w="${c}"]`)) {
       const k = el.classList.contains("pkc"); if (out) el.style[c === "l" ? "left" : "right"] = (c === "l" ? xl : W - xr) + (k ? 14 : 5) + "px"; else if (C) { el.style.right = "auto"; el.style.left = Math.round((c === "l" ? k ? 14 : 5 : W - (k ? 14 : 5) - el.offsetWidth) - O.left) + "px"; }
-      if (k) el.style.top = Math.round((a + b) / 2 - 15 + (el.classList.contains("pkk") ? 44 : 0)) + "px"; else { el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
+      if (k) el.style.top = Math.round((a + b) / 2 + pstY(el)) + "px"; else { el.style.top = Math.round(a) + "px"; el.style.height = Math.max(0, Math.round(b - a)) + "px"; }
     }
     pkSplit(p);
   }
