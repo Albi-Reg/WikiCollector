@@ -41,7 +41,7 @@
     if (tab === "fond") to.fond = clone(from.fond); if (tab === "cadre") to.cadre = clone(from.cadre);
   }
   const drPrune = () => { for (const r of Object.keys(DR)) if (same(DR[r], D.look[r])) delete DR[r]; saveDR(); };
-  function lkSave() { if (dFin) { if (!FDR[dFin]) return; finBy(dFin).look = FDR[dFin]; delete FDR[dFin]; saveDesign(); saveFDR(); applyDesign(); toast(`Finition ${mB(finBy(dFin).nom)} enregistrée`); return; } if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); toast(`Apparence ${mB(RN[dRar])} enregistrée\n${nCart(all().filter(e => rarOf(e) === dRar).length)}`); }
+  function lkSave() { if (dFin) { if (!FDR[dFin]) return; finBy(dFin).look = FDR[dFin]; delete FDR[dFin]; saveDesign(); saveFDR(); applyDesign(); toast(`${dFin === SHY ? "Apparence" : "Finition"} ${mB(finBy(dFin).nom)} enregistrée`); return; } if (!DR[dRar]) return; D.look[dRar] = DR[dRar]; delete DR[dRar]; saveDesign(); saveDR(); applyDesign(); toast(`Apparence ${mB(RN[dRar])} enregistrée\n${nCart(all().filter(e => rarOf(e) === dRar).length)}`); }
   function lkSaveAll() {
     if (dFin || !TABN[dTab]) return;
     if (!confirm(`Appliquer l'onglet ${TABN[dTab]} de ${dRar} (grande carte et vignette) aux 6 raretés ?${dTab === "cadre" ? "\nToutes les raretés auront le même cadre." : ""}`)) return;
@@ -54,7 +54,7 @@
       if (FDR[dFin]) { if (!confirm(`Annuler les modifs pas enregistrées de cette finition ?\n\n${f.nom}`)) return; delete FDR[dFin]; saveFDR(); applyDesign(); toast(`Modifs annulées : ${mB(f.nom)}`); return; }
       if (!o) { toast("Rien à annuler : cette finition est enregistrée telle quelle"); return; }
       if (same(f.look, o)) { toast(`${mB(f.nom)} a déjà son apparence d'origine`); return; }
-      if (!confirm(`Remettre cette finition à son apparence d'origine ?\n\n${f.nom}\n\nSes liens et son nom ne changent pas.`)) return; f.look = o; saveDesign(); applyDesign(); toast(`${mB(f.nom)} : apparence d'origine remise`); return;
+      if (!confirm(`Remettre cette finition à son apparence d'origine ?\n\n${f.nom}${dFin === SHY ? "" : "\n\nSes liens et son nom ne changent pas."}`)) return; f.look = o; saveDesign(); applyDesign(); toast(`${mB(f.nom)} : apparence d'origine remise`); return;
     }
     if (DR[dRar]) { if (!confirm(`Annuler les modifs pas enregistrées de ${dRar} ?`)) return; delete DR[dRar]; saveDR(); applyDesign(); toast(`Modifs annulées : ${mB(RN[dRar])}`); return; }
     if (same(D.look[dRar], defLook(dRar))) { toast(`${dRar} a déjà l'apparence WikiUI d'origine`); return; }

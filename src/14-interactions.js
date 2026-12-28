@@ -79,7 +79,7 @@
       case "packquit": PACK = null; ficheId = null; break;
       case "pkth": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: null }; pkRender(); return;
       case "pktheme": if (!PKP) return; PKP.th = true; ficheId = PKP.ids[PKP.i]; thSheet = { q: "", t: el.dataset.id }; pkRender(); return;
-      case "pkkind": { const k = el.dataset.k; UI.fpk = Object.assign({}, UI.fpk, { [k]: fpKind(k) === "themes" ? "tags" : "themes" }); saveUI(); pkRender(); return; }
+      case "pkkind": { const k = el.dataset.k; if (PKP && PKP.ent) { toast("Carte d'un autre joueur : thèmes seulement\nétiquettes ou thèmes : à choisir sur une de tes cartes", 4200); return; } UI.fpk = Object.assign({}, UI.fpk, { [k]: fpKind(k) === "themes" ? "tags" : "themes" }); saveUI(); pkRender(); return; }
       case "pkall": if (!PKP) return; PKP.tag = true; ficheId = PKP.ids[PKP.i]; tagSheet = { q: "" }; loadTags().then(() => pkRender()); pkRender(); return;
       case "pkstar": { const e = PKP && DB[PKP.ids[PKP.i]]; if (!e || busy) return; busy = true; setStar(e.id, !e.starred).catch(err => toast(err.message, 0, err)).finally(() => { busy = false; pkRender(); }); return; }
       case "pkrcy": {
@@ -247,12 +247,12 @@
       case "fedit": FED = {}; break;
       case "fedok": FED = null; break;
       case "siteno": { if (el.dataset.v === "mk" || el.dataset.v === "wish") { if (WCSF) { WCSF.setAttribute("data-wcs-mk", ""); ficheCale(); } toast("Touche " + mB(el.dataset.v === "mk" ? "Marché" : "Liste de souhaits") + ", plus bas dans la page", 3600); return; } const l = el.dataset.v === "disc" ? "Défausser" : "Mettre aux enchères"; if (FSTAR) { toast(`Carte en favori, donc verrouillée\nretire l'étoile pour ${el.dataset.v === "disc" ? "la défausser" : "la vendre"}`, 3600); return; } if (WCSF) { WCSF.setAttribute("data-wcs-vb", ""); ficheCale(); } toast("Touche " + mB(l) + ", plus bas dans la fiche", 3600); return; }
-      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) { delete UI.fpc; delete UI.fpk; delete UI.fpx; delete UI.fsa; } UI.fl = clone(FL0); saveUI(); break;
+      case "fereset": if (!confirm("Remettre la fiche dans l'agencement d'origine de WikiUI ?")) return; FED = {}; if (PKP && PKP.fi) { delete UI.fpc; delete UI.fpk; delete UI.fpx; delete UI.fsa; delete UI.fsx; } UI.fl = clone(FL0); saveUI(); break;
       case "febar": { const k = el.dataset.k, f = fl(), g = feGroup(f, k), j = g[g.indexOf(k) + +el.dataset.d]; if (!j) return; const a = f.order.indexOf(k), b = f.order.indexOf(j); [f.order[a], f.order[b]] = [j, k]; flSave(f); break; }
       case "fehide": { const k = el.dataset.k, f = fl(); if (k === "acts") return; if (f.hide.includes(k)) f.hide = f.hide.filter(x => x !== k); else { f.hide.push(k); if (k === "tags" && !f.acts.includes("tags")) { f.acts.push("tags"); toast("Bouton Étiquettes remis dans la barre d'action :\nc'est le seul accès quand leur barre est masquée"); } } FED = {}; flSave(f); break; }
       case "fecol": { const k = el.dataset.k, f = fl(); f.col = f.col.includes(k) ? f.col.filter(x => x !== k) : flCols(f.col.concat(k)); FED = {}; flSave(f); break; }
       case "ferows": { const f = fl(); f.n = f.n === 2 ? 1 : 2; flSave(f); break; }
-      case "fesel": { const v = el.dataset.k + "|" + el.dataset.b; FED = { sel: FED && FED.sel === v ? null : v }; break; }
+      case "fesel": { const v = el.dataset.k + "|" + el.dataset.b, na = el.dataset.k === "acts" && carteVue() && feNa(el.dataset.b, carteVue()); if (na) toast(`${FLB.acts[el.dataset.b]} : absent de cette carte\n${na}`, 4200); FED = { sel: FED && FED.sel === v ? null : v }; break; }
       case "femv": { const [k, b] = (FED && FED.sel || "").split("|"), f = fl(), L = f[k]; if (!L) return; const i = L.indexOf(b), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; flSave(f); break; }
       case "fedel": { const [k, b] = (FED && FED.sel || "").split("|"), f = fl(); if (!f[k] || !feCanDel(f, k, b)) return; f[k] = f[k].filter(x => x !== b); FED = {}; flSave(f); break; }
       case "feadd": FED = { add: el.dataset.k }; break;
@@ -283,10 +283,10 @@
       case "ovtoggle": UI.off = !UI.off; saveUI(); siteGold(); siteScan(true); { const H = UI.hints || (UI.hints = {}), t1 = !UI.off && !H.param; if (t1) { H.param = 1; saveUI(); } toast(UI.off ? "WikiUI éteinte : WikiMasters reprend la main" : "WikiUI allumée" + (t1 ? "\nses réglages sont dans la page Paramètres du site" : ""), t1 ? 4200 : 0); } break;
       case "dtab": dTab = el.dataset.v; break;
       case "drar": dRar = el.dataset.v; dFin = ""; if (dTab === FTAB) dTab = "cadre"; break;
-      case "dfin": dFin = el.dataset.v; if (dTab === "cadre") dTab = FTAB; break;
+      case "dfin": dFin = el.dataset.v; if (dFin === SHY) { dRar = "L"; if (dTab === "cadre" || dTab === FTAB) dTab = "fond"; } else if (dTab === "cadre") dTab = FTAB; break;
       case "finnew": finNew(); break;
       case "findel": finDel(dFin); break;
-      case "finmv": { const L = D.fins, i = L.findIndex(f => f.id === dFin), j = i + +el.dataset.d; if (i < 0 || !L[j]) return; [L[i], L[j]] = [L[j], L[i]]; saveDesign(); applyDesign(); break; }
+      case "finmv": { const L = D.fins, i = L.findIndex(f => f.id === dFin), j = i + +el.dataset.d; if (i < 0 || !L[j] || L[j].id === SHY) return; [L[i], L[j]] = [L[j], L[i]]; saveDesign(); applyDesign(); break; }
       case "finunl": { const f = finBy(dFin), k = el.dataset.k; if (!f || !f[k]) return; f[k] = f[k].filter(x => x !== el.dataset.id); saveDesign(); break; }
       case "dsize": dSize = el.dataset.v; break;
       case "dset": dset(el.dataset.p, el.dataset.v, el.dataset.t); break;

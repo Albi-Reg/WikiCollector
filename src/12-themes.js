@@ -99,7 +99,7 @@
   }
   function fondHTML() {
     const F = EL().fond;
-    return `<h4>Préréglages</h4><div class="row">${Object.entries(FINS).map(([v, l]) => `<button class="chip fp fp-${v}${same(F, fondPre(v)) ? " on" : ""}" data-a="dpref" data-k="fond" data-v="${v}">${l}</button>`).join("")}</div>
+    return `<h4>Préréglages</h4><div class="row">${Object.entries(FINS).filter(([v]) => v !== SHY).map(([v, l]) => `<button class="chip fp fp-${v}${same(F, fondPre(v)) ? " on" : ""}" data-a="dpref" data-k="fond" data-v="${v}">${l}</button>`).join("")}</div>
       <h4>Papier</h4>${drng("F.alpha", "Opacité du papier", 0, 1, 0.05)}${F.glass ? drng("F.blur", "Flou du verre", 0, 1, 0.05) : ""}
       <h4>Texture</h4><div class="row">${Object.entries(TEX).map(([v, l]) => dchip("F.tex", v, l)).join("")}</div>${F.tex === "none" ? "" : drng("F.texO", "Intensité", 0, 1, 0.05) + drng("F.texS", "Échelle", 0.4, 3, 0.1)}
       <h4>Brillance</h4><div class="row">${Object.entries(SHI).map(([v, l]) => dchip("F.shine", v, l)).join("")}</div>${F.shine === "none" ? "" : `${F.shine === "paillettes" ? "" : drng("F.shO", "Intensité", 0, 1, 0.05)}<div class="row2">${dsel("F.blend", Object.entries(BLEND), "Mélange")}${dsel("F.anim", [[true, "Animée"], [false, "Fixe"]], "Animation", "b")}</div>`}
@@ -111,17 +111,18 @@
   function sideHTML() {
     const m = dSize === "mini", d = dFin ? !!FDR[dFin] : !!DR[dRar], nm = dFin ? esc(finBy(dFin).nom) : RN[dRar];
     return `<div class="dside"><button class="ic" data-a="dsize" data-v="${m ? "big" : "mini"}" aria-label="${m ? "Vignette affichée : passer à la grande carte" : "Grande carte affichée : passer à la vignette"}">${SVGI(SZI[dSize])}</button>
+      <button class="chip${dFin === SHY ? " on" : ""}${FDR[SHY] ? " mod" : ""}" data-a="dfin" data-v="${SHY}" title="Légendaire shiny" aria-label="Légendaire shiny${FDR[SHY] ? ", modifs pas enregistrées" : ""}">L✦</button>
       ${RAR.slice().reverse().map(r => `<button class="chip${!dFin && dRar === r ? " on" : ""}${DR[r] ? " mod" : ""}" data-a="drar" data-v="${r}" title="${RN[r]}"${DR[r] ? ` aria-label="${RN[r]}, modifs pas enregistrées"` : ""}>${r}</button>`).join("")}
       <button class="ic sv${d ? " on" : ""}" data-a="lksave" ${dFin ? "" : `data-long="lksaveall" `}aria-label="Enregistrer pour ${nm}${dFin ? "" : " (appui long : cet onglet pour toutes les raretés)"}">${SVGI('<path d="M4 4h12.5L20 7.5V20H4z"/><path d="M8 4v5h7V4M7.5 20v-6h9v6"/>')}</button>
       <button class="ic" data-a="lkreset" ${dFin ? "" : `data-long="lkresetall" `}aria-label="${(d ? "Annuler les modifs de " : "Apparence d'origine pour ") + nm}${dFin ? "" : " (appui long : toutes les raretés)"}">${SVGI(RESI)}</button></div>`;
   }
   /* colonne des finitions, à l'opposé des raretés ; elle défile au-delà de la hauteur de la carte */
   function finCol() {
-    return `<div class="dfins"><div class="dfs">${D.fins.map(f => `<button class="fro${dFin === f.id ? " on" : ""}${FDR[f.id] ? " mod" : ""}" style="${esc(finSw(FK(f.id)))}" data-a="dfin" data-v="${f.id}" title="${esc(f.nom)}" aria-label="Finition ${esc(f.nom)}${FDR[f.id] ? ", modifs pas enregistrées" : ""}" aria-pressed="${dFin === f.id}">${esc(finIni(f.nom))}</button>`).join("")}</div><button class="fro add" data-a="finnew" title="Nouvelle finition" aria-label="Nouvelle finition, à partir de l'aperçu">＋</button></div>`;
+    return `<div class="dfins"><div class="dfs">${finsV().map(f => `<button class="fro${dFin === f.id ? " on" : ""}${FDR[f.id] ? " mod" : ""}" style="${esc(finSw(FK(f.id)))}" data-a="dfin" data-v="${f.id}" title="${esc(f.nom)}" aria-label="Finition ${esc(f.nom)}${FDR[f.id] ? ", modifs pas enregistrées" : ""}" aria-pressed="${dFin === f.id}">${esc(finIni(f.nom))}</button>`).join("")}</div><button class="fro add" data-a="finnew" title="Nouvelle finition" aria-label="Nouvelle finition, à partir de l'aperçu">＋</button></div>`;
   }
   /* onglet Finition : nom, liens automatiques, priorité */
   function finTabHTML() {
-    const f = finBy(dFin), i = D.fins.indexOf(f), F = FK(dFin), n = all().filter(e => finOf(e) === dFin).length, on = Object.keys(CS).filter(c => CS[c].fin === dFin).length;
+    const V = finsV(), f = finBy(dFin), i = V.indexOf(f), F = FK(dFin), n = all().filter(e => finOf(e) === dFin).length, on = Object.keys(CS).filter(c => CS[c].fin === dFin).length;
     const tg = allTagsUse().sort((a, b) => a.name.localeCompare(b.name, "fr")), TH = UI.themes || [];
     const link = (k, L, nom, vide, choix) => `<h4>${nom}</h4>${f[k].length ? `<div class="row">${f[k].map(id => { const x = L.find(t => t.id === id); return `<button class="chip tagc on" style="${tcol(x && x.color)}" data-a="finunl" data-k="${k}" data-id="${esc(id)}" aria-label="Retirer le lien">${x ? esc((x.emo ? x.emo + " " : "") + x.name) : "introuvable"} ✕</button>`; }).join("")}</div>` : ""}
       ${L.length ? `<select class="fsel finl" data-c="finlk" data-k="${k}" aria-label="${choix}"><option value="">${choix}</option>${L.filter(t => !f[k].includes(t.id)).map(t => `<option value="${esc(t.id)}">${esc((t.emo ? t.emo + " " : "") + t.name)}</option>`).join("")}</select>` : `<p class="sm">${vide}</p>`}`;
@@ -130,16 +131,16 @@
       <p class="sm"><b>${nf(n)}</b> carte${n > 1 ? "s" : ""} ${n > 1 ? "portent" : "porte"} cette finition${on ? `, dont ${nf(on)} choisie${on > 1 ? "s" : ""} une par une` : ""}.</p>
       ${link("tags", tg, "Étiquettes liées", "Aucune étiquette pour l'instant.", "Lier une étiquette…")}
       ${link("themes", TH, "Thèmes liés", "Aucun thème pour l'instant : crée-les dans Réglages > Thèmes.", "Lier un thème…")}
-      <div class="row thpr"><span class="bl">Priorité n° ${i + 1} / ${D.fins.length}</span><button class="chip" data-a="finmv" data-d="-1" ${i ? "" : "disabled"} aria-label="Plus prioritaire">↑</button><button class="chip" data-a="finmv" data-d="1" ${i < D.fins.length - 1 ? "" : "disabled"} aria-label="Moins prioritaire">↓</button></div>
+      <div class="row thpr"><span class="bl">Priorité n° ${i + 1} / ${V.length}</span><button class="chip" data-a="finmv" data-d="-1" ${i ? "" : "disabled"} aria-label="Plus prioritaire">↑</button><button class="chip" data-a="finmv" data-d="1" ${i < V.length - 1 ? "" : "disabled"} aria-label="Moins prioritaire">↓</button></div>
       <p class="sm">Une carte liée prend la finition d'office. Qui l'emporte : le choix fait dans la fiche, puis une étiquette, puis un thème, puis la rareté. Si plusieurs finitions conviennent, la plus prioritaire gagne.</p>
       <p class="sm">Réglé par cette finition : Fond${own.length ? ", " + own.join(", ") : ""}. Le reste suit la rareté de la carte ; le cadre la suit toujours.</p>`;
   }
-  const edNote = () => dFin ? (FDR[dFin] ? "Modifs pas enregistrées : " : "Finition ") + finBy(dFin).nom : DR[dRar] ? `Modifs de ${dRar} pas enregistrées` : `Enregistrer : ${dRar} seulement${TABN[dTab] ? ` · appui long : ${TABN[dTab]} partout` : ""}`;
+  const edNote = () => dFin ? (FDR[dFin] ? "Modifs pas enregistrées : " : dFin === SHY ? "Apparence " : "Finition ") + finBy(dFin).nom : DR[dRar] ? `Modifs de ${dRar} pas enregistrées` : `Enregistrer : ${dRar} seulement${TABN[dTab] ? ` · appui long : ${TABN[dTab]} partout` : ""}`;
   /* pendant qu'un curseur glisse, rien n'est redessiné : seuls la colonne et le mot d'état suivent */
   function edPatch() { const s = root && $R(".ced .dside"), n = root && $R(".ced .ednote span"), c = dFin && root && $R(".dfs .fro.on"); if (s) s.outerHTML = sideHTML(); if (n) n.textContent = edNote(); if (c) { c.style.cssText = finSw(FK(dFin)); c.classList.toggle("mod", !!FDR[dFin]); } }
   function cardsHTML() {
-    const e0 = sampleFor(dRar), e = { ...e0, starred: SFAV }, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = EL()[dSize]; if (dFin && !finBy(dFin)) dFin = "";
-    const PT = dFin ? PTABS.map(t => t[0] === "cadre" ? [FTAB, "Finition"] : t) : PTABS;
+    const e0 = sampleFor(dRar), e = { ...e0, starred: SFAV, is_shiny: dFin === SHY }, SZ = dSize === "mini" ? "vignettes" : "grande carte", z = EL()[dSize]; if (dFin && !finBy(dFin)) dFin = "";
+    const PT = dFin === SHY ? PTABS.filter(t => t[0] !== "cadre") : dFin ? PTABS.map(t => t[0] === "cadre" ? [FTAB, "Finition"] : t) : PTABS;
     if (![...PT, ...DEV_TABS].some(t => t[0] === dTab)) dTab = "img";
     let body = "";
     if (dTab === "img") body = `<h4>Format · ${SZ}</h4><div class="row">${[["auto", "Remplit"], ["half", "Demi-carte"], ["full", "Full art"]].map(([k, l]) => `<button class="chip${(["auto", "half", "full"].includes(z.img) ? z.img : "auto") === k ? " on" : ""}" data-a="dimg" data-k="img" data-v="${k}">${l}</button>`).join("")}</div>

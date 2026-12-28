@@ -1477,6 +1477,7 @@
     #wcx .app.solo .sheet.pflo{left:auto;right:var(--wcs-px,24px);top:var(--wcs-py,120px);bottom:auto;width:374px;max-width:calc(100vw - 24px);max-height:calc(100vh - var(--wcs-py,120px) - 16px);margin:0;transform:none}
   }
   /* ---------- 0.54 : page d'une enchère, barre de retour, texte entier ---------- */
+  #wcx .pkc.na{color:var(--w-doux)}#wcx .pkc.na svg,#wcx .eb.na>.ebi{opacity:.38} /* sans effet sur la carte affichée */
   #wcx .pkc:is(.pkk,.pkx) svg{width:16px;height:16px;display:block;margin:auto}
   #wcx .facts .mkb{color:var(--w-or)}
   #wcx .facts .ib:is(.mkb,.wsb){background:var(--w-bouton)}

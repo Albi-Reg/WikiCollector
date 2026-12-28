@@ -17,7 +17,7 @@
   }
   function enchScan(full) {
     ventesVues(); const id = !UI.off && enchId(), m = id && document.querySelector("main"); if (!m) return enchOff(); if (fichePanel()) return;
-    const hs = [...m.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = hs && hs.closest('[class*="glow-"]'), h1 = m.querySelector("h1"), s = el && siteRead(el); if (!s || !h1 || h1.textContent.trim() !== s.t) return enchOff(); // la page a changé d'adresse mais montre encore la liste : on attend
+    const hs = [...m.querySelectorAll("h3")].find(x => !x.closest(".wcx-in") && x.closest('[class*="glow-"]')), el = hs && hs.closest('[class*="glow-"]'), h1 = m.querySelector("h1"), s = el && siteRead(el); if (!s || !h1 || h1.textContent.replace(/[^\p{L}\p{N})!?.»"]+$/u, "").trim() !== s.t.replace(/[^\p{L}\p{N})!?.»"]+$/u, "").trim()) return enchOff(); // la page a changé d'adresse mais montre encore la liste : on attend
     if (!document.getElementById("wcx-site")) siteStyle(); if (full) WCSix = null;
     let P = el.parentNode; while (P !== m && !P.contains(h1)) P = P.parentNode;
     let c = el; while (c.parentNode !== P && [...c.parentNode.children].filter(x => !x.classList.contains("wcx-in")).length < 2) c = c.parentNode;
