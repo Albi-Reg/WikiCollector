@@ -1190,6 +1190,7 @@
     /* fixé à l'écran (13-entete.js, topFixe) : le contenu passe dessous, la page tirée descend sans lui */
     html[data-wcs-tf] [data-wcs-tq]>#wcx.wcx-in.wcx-in:is(.wcx-tt,.wcx-vw){position:fixed;inset:var(--wcs-f0,0px) var(--wcs-f2,0px) auto var(--wcs-f1,0px);margin:0}
     html[data-wcs-tf] [data-wcs-jk][data-wcs-jk][data-wcs-jk]{z-index:29!important;translate:0 var(--wcs-fh,120px)} /* carte « joker » du site : sort de sous l'en-tête */
+    html[data-wcs-tf] [data-wcs-jz][data-wcs-jz]{z-index:29!important}
     html[data-wcs-tf] [data-wcs-jk="0"]{visibility:hidden}
     html[data-wcs-tf] [data-wcs-tq][data-wcs-tq]::before{content:"";order:-2;flex:none;display:block;height:calc(var(--wcs-fh,120px) - var(--wcs-ht,72px))}
     html[data-wcs-tf][data-wcs-tt] [data-wcs-tq]>[data-wcs-tb][data-wcs-tb][data-wcs-tb][data-wcs-tb]{position:fixed;top:calc(var(--wcs-f0,0px) + var(--wcs-fh,120px) - var(--cible-toucher));left:var(--wcs-f1,0px);right:var(--wcs-f2,0px);margin:0}

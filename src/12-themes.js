@@ -166,5 +166,5 @@
   }
   function playerDesignHTML() {
     return `<div class="design rg"><header class="hd"><button class="ic" data-a="dclose" aria-label="Fermer">${IC.x}</button><div class="tt"><b>Réglages</b><small>WikiUI</small></div></header>
-      <div class="dbody">${rsec("tags", "Étiquettes", tagsMgmtHTML())}${rsec("themes", "Thèmes", themesHTML())}${rsec("ui", "Interface", interfaceHTML())}${rsec("cards", "Affichage des cartes", cardsHTML())}</div></div>`;
+      <div class="dbody">${rsec("tags", "Étiquettes", tagsMgmtHTML)}${rsec("themes", "Thèmes", themesHTML)}${rsec("ui", "Interface", interfaceHTML)}${rsec("cards", "Affichage des cartes", cardsHTML)}</div></div>`;
   }

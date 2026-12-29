@@ -16,29 +16,44 @@
     const sr = S.getBoundingClientRect(); TOPF = P; topAttr(P, "data-wcs-tq", ""); topAttr(de, "data-wcs-tf", "");
     topVar(de, "--wcs-f0", Math.max(0, Math.round(sr.top)) + "px"); topVar(de, "--wcs-f1", Math.max(0, Math.round(sr.left)) + "px"); topVar(de, "--wcs-f2", Math.max(0, Math.round(innerWidth - sr.left - S.clientWidth)) + "px"); topVar(de, "--wcs-fh", V.offsetHeight + "px"); jokSuit(); jokCale();
   }
-  /* 0.58.1 : indicateur « tirer pour actualiser » du site (carte joker). Il part du haut de la zone qui défile, donc par-dessus l'en-tête : on le descend sous le bloc (CSS, propriété translate, qui s'ajoute au transform du site).
-     Structure jamais vue : reconnu à sa place (voisin d'un parent de la page, centré, en haut, une image, ni bouton ni titre). data-wcs-jk = 1 page tirée, 0 au repos (caché). Pas reconnu = laissé tel quel */
+  /* indicateur « tirer pour actualiser » du site (carte joker, sans doute l'emoji 🃏). Il part du haut de la zone qui défile, donc par-dessus l'en-tête : on le descend sous le bloc (CSS, propriété translate, qui s'ajoute au transform du site).
+     Structure jamais vue : cherché PENDANT le geste seulement, à sa place (0.58.2) : petit, centré, derrière la hauteur de l'en-tête, hors du contenu de la page ; image, dessin ou texte court.
+     data-wcs-jk = 1 page tirée, 0 juste après (caché le temps du retour), puis retiré : au repos, rien n'est changé. data-wcs-jz = ses parents, passés derrière l'en-tête */
   let JOK = null; const JOKO = new MutationObserver(() => { if (!TOPF) return; if (!PULL) for (let e = TOPF; e && e !== document.body; e = e.parentElement) if (/translate/.test(e.style.transform)) { topScan(); break; } jokCale(); });
   let JOKC = null; // blocs observés
   function jokCherche() {
-    const c = topScroll(TOPF) || TOPF, R = c.getBoundingClientRect(), y0 = Math.max(0, R.top);
-    for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) for (const x of e.children) {
-      if (x.contains(TOPF) || x === root || /^(HEADER|NAV|SCRIPT|STYLE)$/.test(x.tagName) || x.classList.contains("wcx-in") || x.closest("#wcx")) continue;
-      if (!x.matches("img,svg") && !x.querySelector("img,svg") || x.querySelector("button,a,input,h1,h2,h3,.wcx-in") || x.textContent.trim().length > 24) continue;
-      const g = getComputedStyle(x), r = x.getBoundingClientRect(); if (!/absolute|fixed/.test(g.position) && !x.style.transform && !x.style.height && !x.style.opacity) continue;
-      if (r.width && r.height <= 160 && Math.abs(r.left + r.width / 2 - R.left - R.width / 2) < 40 && r.top > y0 - 130 && r.top < y0 + 130) return x;
+    const c = topScroll(TOPF) || TOPF, R = c.getBoundingClientRect(), y0 = Math.max(0, R.top), cx = R.left + R.width / 2, fh = TOPF.querySelector(":scope>:is(.wcx-tt,.wcx-vw)"), y1 = fh ? fh.getBoundingClientRect().bottom : y0 + 130; let pile = [document.body], n = 0;
+    const place = (r, h) => r.width > 4 && r.height > 4 && r.height <= h && Math.abs(r.left + r.width / 2 - cx) < 24;
+    while (pile.length && n++ < 4000) {
+      const x = pile.pop(); if (x === root || /^(HEADER|NAV|SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(x.tagName) || x.classList.contains("wcx-in") || x.id === "wcx" || x.matches("button,a,input,h1,h2,h3")) continue;
+      if (x.parentNode === TOPF && !/absolute|fixed/.test(getComputedStyle(x).position)) continue; // contenu de la page
+      if (!x.contains(TOPF)) {
+        const svg = x.matches("svg,img,canvas"), r = x.getBoundingClientRect(), y = r.top + r.height / 2, t = x.textContent.trim();
+        if (place(r, 90) && y > y0 - 70 && y < y1 && (svg || (!x.children.length && (t ? t.length <= 24 : /url|gradient/.test(getComputedStyle(x).backgroundImage))))) {
+          let e = x; for (let p = x.parentElement; p && !p.contains(TOPF) && place(p.getBoundingClientRect(), 160) && !p.querySelector("button,a,input,h1,h2,h3"); p = p.parentElement) e = p; // l'indicateur entier, pas seulement son dessin
+          return e;
+        }
+        if (svg) continue;
+      }
+      pile.push(...x.children);
     }
     return null;
   }
+  let JOKt = 0;
+  function jokNet() { clearTimeout(JOKt); JOKt = 0; for (const x of document.querySelectorAll("[data-wcs-jk],[data-wcs-jz]")) { x.removeAttribute("data-wcs-jk"); x.removeAttribute("data-wcs-jz"); } }
   function jokCale() {
     if (!TOPF) return; const t = !!PULL && parseFloat(PULL.style.getPropertyValue("--wcs-pull")) > 0;
-    if (JOK && !JOK.isConnected) JOK = null; if (!JOK) JOK = jokCherche(); if (JOK) topAttr(JOK, "data-wcs-jk", t ? "1" : "0");
+    if (JOK && !JOK.isConnected) { JOK = null; jokNet(); }
+    if (t) {
+      clearTimeout(JOKt); JOKt = 0; if (!JOK) JOK = jokCherche(); if (!JOK) return;
+      topAttr(JOK, "data-wcs-jk", "1"); for (let p = JOK.parentElement; p && !p.contains(TOPF); p = p.parentElement) topAttr(p, "data-wcs-jz", "");
+    } else if (JOK && JOK.hasAttribute("data-wcs-jk") && !JOKt) { topAttr(JOK, "data-wcs-jk", "0"); JOKt = setTimeout(() => { jokNet(); JOK = null; }, 700); }
   }
   function jokSuit() { // le site peut n'ajouter l'indicateur qu'au moment du geste
     const L = []; for (let e = TOPF; e && e !== document.documentElement; e = e.parentElement) L.push(e); if (JOKC && JOKC.length === L.length && L.every((e, i) => e === JOKC[i])) return;
     JOKO.disconnect(); for (const e of L) JOKO.observe(e, { childList: true, attributes: true, attributeFilter: ["style"] }); JOKC = L;
   }
-  function jokOff() { JOKO.disconnect(); JOKC = null; if (JOK) JOK.removeAttribute("data-wcs-jk"); JOK = null; }
+  function jokOff() { JOKO.disconnect(); JOKC = null; jokNet(); JOK = null; }
   function topLache() { const de = document.documentElement; if (!TOPF) return; jokOff(); TOPF.removeAttribute("data-wcs-tq"); TOPF = null; de.removeAttribute("data-wcs-tf"); for (const v of ["--wcs-f0", "--wcs-f1", "--wcs-f2", "--wcs-fh"]) de.style.removeProperty(v); if (!DOCK && !ACT) dockUnfix(); }
   /* place du bloc : toute la largeur de la zone qui défile, titre 8 px sous ◈ WikiUI, à la même hauteur sur toutes les pages */
   function topCale(V, P, S) {

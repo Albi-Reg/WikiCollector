@@ -324,6 +324,7 @@
         return;
       }
     }
+    if (edLeger(a)) return;
     render();
   }
 

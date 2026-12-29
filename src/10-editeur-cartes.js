@@ -24,11 +24,16 @@
     if (b && D[a] && typeof D[a] === "object") D[a][b] = v; else D[a] = v;
     saveDesign(); applyDesignSoon();
   }
+  /* un réglage de l'éditeur ne redessine que l'éditeur, sur place (0.58.2) : ni les étiquettes, ni les thèmes, ni le reste de la page */
+  const EDL = new Set(["dimg", "dset", "dtab", "dpre", "dpref", "dsize", "drar", "dfin", "dbdg", "dtst", "dfav", "favk", "lksave", "lkreset"]);
+  function edLeger(a) {
+    if (!EDL.has(a) || !edOn) return false; const o = $R(".ced"); if (!o) return false; const t = document.createElement("div"); t.innerHTML = cardsHTML(); morph(o, t.firstElementChild); return true;
+  }
   let DRN = false; // un brouillon a changé depuis l'ouverture de l'éditeur
   /* l'aperçu montre les brouillons tant que le Profil est ouvert ; ailleurs, les cartes gardent l'apparence enregistrée */
   function edSync() {
-    const on = !!(UI.open && designOpen) || setOn(); if (on === edOn) return;
-    edOn = on; const n = RAR.filter(r => DR[r]).reverse().concat(D.fins.filter(f => FDR[f.id]).map(f => f.nom)); if (n.length) applyDesign();
+    const on = !!(UI.open && designOpen) || setOn(); if (on === edOn) { if (DRET && edOu() !== DOU) applyDesign(); return; }
+    edOn = on; const n = RAR.filter(r => DR[r]).reverse().concat(D.fins.filter(f => FDR[f.id]).map(f => f.nom)); if (n.length || DRET) applyDesign();
     if (!on && DRN && n.length) toast(`Affichage des cartes : modifs pas enregistrées (${n.map(esc).join(", ")})`);
     DRN = false;
   }
